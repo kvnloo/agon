@@ -1,0 +1,21 @@
+[package]
+name = "agon-gpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Non-authoritative GPU batch physics compute engine (Apple Metal / Vulkan SPIR-V / NVIDIA CUDA / WebGPU WGSL) for massive RL rollouts behind the Agon Determinism Firewall"
+readme = "README.md"
+
+[lib]
+name = "agon_gpu"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agon-gpu-bench"
+path = "src/bin/agon-gpu-bench.rs"
+
+[dependencies]
+agon = { path = "../agon", default-features = false }

@@ -42,6 +42,15 @@ fn fixed64_math_determinism_and_precision() {
     assert!((Fixed64::from_int(2).sqrt().to_f64() - std::f64::consts::SQRT_2).abs() < 1e-8);
     assert!((Fixed64::HALF_PI.sin().to_f64() - 1.0).abs() < 1e-8);
     assert!(Fixed64::HALF_PI.cos().to_f64().abs() < 1e-8);
+    // Regression guard: verify Fixed64::sin/cos across full multi-turn circle including (7*pi/4, 2*pi).
+    for deg in -720..=720 {
+        let rad = (deg as f64).to_radians();
+        let f = Fixed64::from_f64(rad);
+        let s_err = (f.sin().to_f64() - rad.sin()).abs();
+        let c_err = (f.cos().to_f64() - rad.cos()).abs();
+        assert!(s_err < 1e-6, "sin({deg} deg) error {s_err}");
+        assert!(c_err < 1e-6, "cos({deg} deg) error {c_err}");
+    }
     assert_eq!(
         state_hash(&[a, b, Fixed64::PI]),
         state_hash(&[a, b, Fixed64::PI])

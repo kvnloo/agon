@@ -312,10 +312,10 @@ impl Fixed64 {
         }
         // Nearest quadrant: add pi/4 before dividing by pi/2 so offset lies in [-pi/4, pi/4].
         let quarter_pi = Self::QUARTER_PI.0 as i128;
-        let q_idx = ((x + quarter_pi) / half_pi) & 3;
-        let center = q_idx * half_pi;
+        let q_raw = (x + quarter_pi) / half_pi;
+        let center = q_raw * half_pi;
         let r = x - center;
-        (q_idx as u8, Self(r as i64))
+        ((q_raw & 3) as u8, Self(r as i64))
     }
 }
 

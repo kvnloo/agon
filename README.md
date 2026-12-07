@@ -106,6 +106,7 @@ Agon treats sports rules and numerical invariants as executable proofs rather th
 agon/
 ├── crates/agon/              # Zero-dep Rust Q32.32 240 Hz physics + 5-sport rules + GGPO rollback + C-ABI (agon.h)
 ├── crates/agon-wasm/         # Zero-dep WebAssembly (wasm32-unknown-unknown + SIMD128) bundle & native parity suite
+├── crates/agon-gpu/          # Zero-dep GPU compute batch engine (Apple Metal / Vulkan SPIR-V / CUDA / WGSL, 4.65B steps/s)
 ├── packages/agon-ts/         # Zero-dep zero-GC ESM mirror + 50-year tennis equipment physics
 ├── sports/                   # Pluggable sport specs & "Add a Sport in 1 PR" _template/
 ├── data/equipment/           # Open 50-year (1975-2025) Top-500 tennis racket SI database

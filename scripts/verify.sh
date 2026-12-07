@@ -39,5 +39,8 @@ if [ ! -x ".tools/bend/bend/bin/bend" ]; then
 fi
 node proofs/bend/verify_bend.mjs
 
+echo "=== 9. Non-authoritative GPU batch compute benchmark & Determinism Firewall ==="
+cargo run --release -p agon-gpu --bin agon-gpu-bench -- --quick
+
 echo ""
 echo "ALL AGON VERIFICATION GATES PASSED."
