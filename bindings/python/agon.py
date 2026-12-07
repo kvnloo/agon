@@ -42,6 +42,35 @@ class AgonStepSummary(ctypes.Structure):
     ]
 
 
+class AgonTeamTelemetry(ctypes.Structure):
+    _fields_ = [
+        ("ball_carrier_id", ctypes.c_uint8),
+        ("athlete_contacts", ctypes.c_uint8),
+        ("pass_released_by", ctypes.c_uint8),
+        ("pass_receiver_id", ctypes.c_uint8),
+        ("pass_completed", ctypes.c_uint8),
+        ("pass_intercepted", ctypes.c_uint8),
+        ("pass_incomplete", ctypes.c_uint8),
+        ("offside_detected", ctypes.c_uint8),
+        ("offside_athlete_id", ctypes.c_uint8),
+        ("offside_team", ctypes.c_uint8),
+        ("tackle_contact", ctypes.c_uint8),
+        ("tackler_id", ctypes.c_uint8),
+        ("tackled_id", ctypes.c_uint8),
+        ("rebound_athlete_id", ctypes.c_uint8),
+        ("rebound_offensive", ctypes.c_uint8),
+        ("rebound_defensive", ctypes.c_uint8),
+        ("screen_contact", ctypes.c_uint8),
+        ("screen_legal", ctypes.c_uint8),
+        ("screener_id", ctypes.c_uint8),
+        ("screened_id", ctypes.c_uint8),
+        ("_reserved", ctypes.c_uint8 * 4),
+        ("tackle_spot_x", ctypes.c_double),
+        ("offside_line_team0_x", ctypes.c_double),
+        ("offside_line_team1_x", ctypes.c_double),
+    ]
+
+
 class AgonHardwareProfile(ctypes.Structure):
     _fields_ = [
         ("arch_id", ctypes.c_uint8),
@@ -124,6 +153,24 @@ class AgonLib:
         L.agon_world_active_athletes.argtypes = [ctypes.c_void_p]
         L.agon_world_active_athletes.restype = ctypes.c_uint8
         L.agon_world_athlete_pos.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.POINTER(ctypes.c_double)]
+        L.agon_world_give_possession.argtypes = [ctypes.c_void_p, ctypes.c_uint8]
+        L.agon_world_give_possession.restype = ctypes.c_uint8
+        L.agon_world_ball_carrier.argtypes = [ctypes.c_void_p]
+        L.agon_world_ball_carrier.restype = ctypes.c_uint8
+        L.agon_world_set_athlete_pose.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint8,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+        ]
+        L.agon_world_set_athlete_pose.restype = ctypes.c_uint8
+        L.agon_world_set_los_x.argtypes = [ctypes.c_void_p, ctypes.c_double]
+        L.agon_world_soccer_offside_mask.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8]
+        L.agon_world_soccer_offside_mask.restype = ctypes.c_uint32
+        L.agon_world_last_team_telemetry.argtypes = [ctypes.c_void_p]
+        L.agon_world_last_team_telemetry.restype = AgonTeamTelemetry
         L.agon_world_free.argtypes = [ctypes.c_void_p]
         L.agon_world_launch_ball.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
         L.agon_world_step.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
@@ -199,6 +246,25 @@ class AgonWorld:
         p = (ctypes.c_double * 3)()
         self._lib.agon_world_athlete_pos(self._ptr, athlete_idx, p)
         return (p[0], p[1], p[2])
+
+    def give_possession(self, athlete_idx: int) -> bool:
+        return bool(self._lib.agon_world_give_possession(self._ptr, athlete_idx))
+
+    @property
+    def ball_carrier(self) -> int:
+        return int(self._lib.agon_world_ball_carrier(self._ptr))
+
+    def set_athlete_pose(self, athlete_idx: int, px: float, pz: float, vx: float = 0.0, vz: float = 0.0) -> bool:
+        return bool(self._lib.agon_world_set_athlete_pose(self._ptr, athlete_idx, px, pz, vx, vz))
+
+    def set_los_x(self, los_x: float) -> None:
+        self._lib.agon_world_set_los_x(self._ptr, los_x)
+
+    def soccer_offside_mask(self, attacking_team: int, passer_id: int) -> int:
+        return int(self._lib.agon_world_soccer_offside_mask(self._ptr, attacking_team, passer_id))
+
+    def last_team_telemetry(self) -> AgonTeamTelemetry:
+        return self._lib.agon_world_last_team_telemetry(self._ptr)
 
     def launch(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
         self._lib.agon_world_launch_ball(self._ptr, *pos, *vel, *omega)

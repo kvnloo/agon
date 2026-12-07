@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 import {
   hashToHex,
   loadAgonWasm,
+  SPORT_BASKETBALL_NBA_FIBA,
+  SPORT_SOCCER_FIFA,
   SPORT_TENNIS_ITF,
   SURFACE_DEFAULT,
 } from '../js/agon_wasm.mjs';
@@ -572,4 +574,80 @@ test('8. Negative sabotage control: 1-ULP (2^-32 m = 0.23 nm) perturbation is im
     clean.free();
     sabotaged.free();
   }
+});
+
+test('9. Team-sport multi-body physics parity (5v5 Basketball screen/pass + 11v11 Soccer FIFA Law 11 offside)', () => {
+  const tm = ORACLE.team_multi_body;
+
+  // 1. 5v5 Basketball: legal stationary screen + chest pass handoff bit-exact with native ARM64
+  const bball = WASM.createWorld({
+    sportId: SPORT_BASKETBALL_NBA_FIBA,
+    surfaceId: SURFACE_DEFAULT,
+    seed: 0xA401n,
+    simHz: 240,
+    athletesPerTeam: 5,
+  });
+  try {
+    assert.equal(bball.setAthletePose(0, -2.0, 0.0, 0.0, 0.0), true);
+    assert.equal(bball.setAthletePose(1, -2.0, 4.0, 0.0, 0.0), true);
+    assert.equal(bball.setAthletePose(4, 0.0, 0.0, 0.0, 0.0), true);
+    assert.equal(bball.setAthletePose(5, 0.30, 0.0, -4.0, 0.0), true);
+    for (let d = 6; d < 10; d++) {
+      bball.setAthletePose(d, 8.0, (d - 7.5) * 1.5, 0.0, 0.0);
+    }
+    assert.equal(bball.givePossession(0), true);
+    bball.step(1);
+    const scrFlags = bball.lastTeamFlags();
+    assert.notEqual(scrFlags & (1n << 23n), 0n, 'WASM must emit screen_contact');
+    assert.notEqual(scrFlags & (1n << 24n), 0n, 'WASM must classify stationary screen as legal');
+
+    bball.setInput(0, 0.0, 0.0, 0.0, 1.0, 4, false, true, false); // ShotType::Pass = 4
+    bball.step(1);
+    bball.clearInputs();
+    bball.step(120);
+    assert.equal(bball.ballCarrier, tm.bball_carrier);
+    assert.equal(bball.stateHashHex(), tm.bball_hash, '5v5 Basketball screen/pass WASM hash mismatch');
+  } finally {
+    bball.free();
+  }
+
+  // 2. 11v11 Soccer: FIFA Law 11 moment-of-pass offside detection bit-exact with native ARM64
+  const soccer = WASM.createWorld({
+    sportId: SPORT_SOCCER_FIFA,
+    surfaceId: SURFACE_DEFAULT,
+    seed: 0xA402n,
+    simHz: 240,
+    athletesPerTeam: 11,
+  });
+  try {
+    for (let d = 11; d < 22; d++) {
+      const p = soccer.readAthletePos(d);
+      if (Math.abs(p[2]) < 3.0 && p[0] < 45.0) {
+        soccer.setAthletePose(d, p[0], 12.0, 0.0, 0.0);
+      }
+    }
+    soccer.setAthletePose(7, 28.0, 0.0, 0.0, 0.0);
+    soccer.givePossession(7);
+    soccer.setAthletePose(9, 39.0, 0.0, 0.0, 0.0);
+    assert.equal(soccer.soccerOffsideMask(0, 7), tm.soccer_offside_mask);
+
+    soccer.setInput(7, 0.0, 0.0, 1.0, 0.0, 4, false, true, false);
+    soccer.step(1);
+    soccer.clearInputs();
+    soccer.setInput(9, -1.0, 0.0, 0.0, 0.0, 0, false, false, false);
+    let offsideTick = 0;
+    for (let t = 1; t <= 240; t++) {
+      soccer.step(1);
+      if ((soccer.lastTeamFlags() & (1n << 19n)) !== 0n && offsideTick === 0) {
+        offsideTick = t;
+      }
+    }
+    assert.equal(offsideTick, tm.soccer_offside_tick, 'WASM FIFA Law 11 offside tick mismatch');
+    assert.equal(soccer.stateHashHex(), tm.soccer_hash, '11v11 Soccer offside WASM hash mismatch');
+  } finally {
+    soccer.free();
+  }
+  console.log(
+    `  [Team Multi-Body Parity] 5v5 Basketball (${tm.bball_hash}) + 11v11 Soccer offside@t=${tm.soccer_offside_tick} (${tm.soccer_hash}): BIT-EXACT`,
+  );
 });

@@ -33,13 +33,34 @@ def main() -> None:
             st = rules.point_won(0)
         assert st.games_0 == 1 and st.games_1 == 0
 
-    # 2b. Full team rosters via C-ABI (5v5 Basketball = 10, 11v11 Soccer = 22)
+    # 2b. Full team rosters + multi-body possession & FIFA Law 11 offside via C-ABI
     with lib.world(SPORT_BASKETBALL_NBA_FIBA, seed=11, athletes_per_team=5) as bball:
         assert bball.active_athletes == 10
         assert bball.athlete_pos(0)[0] < 0.0 and bball.athlete_pos(5)[0] > 0.0
+        assert bball.give_possession(0)
+        assert bball.ball_carrier == 0
+        # Place two players overlapping -> step separates them cleanly!
+        assert bball.set_athlete_pose(1, 0.0, 0.0, 0.0, 0.0)
+        assert bball.set_athlete_pose(6, 0.2, 0.0, -3.0, 0.0)
+        bball.step(1)
+        p1 = bball.athlete_pos(1)
+        p6 = bball.athlete_pos(6)
+        assert abs(p6[0] - p1[0]) >= 0.67, f"Expected >=0.68m body separation, got {abs(p6[0] - p1[0])}"
+        tel = bball.last_team_telemetry()
+        assert tel.athlete_contacts >= 1 and tel.screen_contact == 1 and tel.screen_legal == 1
     with lib.world(SPORT_SOCCER_FIFA, seed=12, athletes_per_team=11) as soccer:
         assert soccer.active_athletes == 22
         assert soccer.athlete_pos(0)[0] < -40.0 and soccer.athlete_pos(11)[0] > 40.0
+        # Striker #9 beyond Team 1's second-last defender (+36.5m) -> flagged offside!
+        assert soccer.set_athlete_pose(7, 10.0, 0.0)
+        assert soccer.give_possession(7)
+        assert soccer.set_athlete_pose(9, 40.0, 0.0)
+        mask = soccer.soccer_offside_mask(0, 7)
+        assert (mask & (1 << 9)) != 0, f"Expected striker #9 offside bit set in {mask:#x}"
+        # Pull striker #9 back level with 2nd-last defender (+36.5m) -> onside!
+        assert soccer.set_athlete_pose(9, 36.5, 0.0)
+        mask_on = soccer.soccer_offside_mask(0, 7)
+        assert (mask_on & (1 << 9)) == 0, f"Level striker must be ONSIDE, got {mask_on:#x}"
 
     # 3. 2,048-world multi-core parallel SoA batch from Python (491,520 world-steps!)
     with lib.batch(SPORT_TENNIS_ITF, count=2048, seed=7) as batch:

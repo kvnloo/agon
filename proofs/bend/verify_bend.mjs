@@ -150,8 +150,10 @@ function main() {
       bendBin,
       name: 'football-4th-down-no-turnover',
       description: 'Football 4th-down short of line-to-gain fails to flip possession',
-      target: 'FootballDrive{flip_team(poss), D1{}, 10n, sa, sb}',
-      replacement: 'FootballDrive{poss, D1{}, 10n, sa, sb}',
+      target:
+        '        case D3{}:\n          FootballDrive{poss, D4{}, Nat.sub(to_go, yards), sa, sb}\n        case D4{}:\n          FootballDrive{flip_team(poss), D1{}, 10n, sa, sb}',
+      replacement:
+        '        case D3{}:\n          FootballDrive{poss, D4{}, Nat.sub(to_go, yards), sa, sb}\n        case D4{}:\n          FootballDrive{poss, D1{}, 10n, sa, sb}',
       expectedFailedLaw: 'L.football_fourth_down_turnover_flips_possession',
     }),
     runSabotageControl({
@@ -169,6 +171,22 @@ function main() {
       target: 'NvzFaultAwarded{flip_team(volleyer)}',
       replacement: 'NvzPlayContinues{MomentumClear{}}',
       expectedFailedLaw: 'L.pickleball_nvz_momentum_carry_in_faults_volleyer',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'soccer-offside-ignores-own-half',
+      description: 'FIFA Law 11 offside check erroneously flags an attacker standing in their own half',
+      target: 'def soccer_is_offside(in_opp_half: Bool, ahead_of_ball: Bool, ahead_of_second_last_def: Bool) -> Bool:\n  match in_opp_half:\n    case False{}:\n      False{}',
+      replacement: 'def soccer_is_offside(in_opp_half: Bool, ahead_of_ball: Bool, ahead_of_second_last_def: Bool) -> Bool:\n  match in_opp_half:\n    case False{}:\n      True{}',
+      expectedFailedLaw: 'L.soccer_offside_own_half_never_offside',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'basketball-def-rebound-keeps-possession',
+      description: 'Basketball defensive rebound erroneously fails to flip possession to the rebounding defense',
+      target: 'case DefRebound{}:\n          BasketballState{flip_team(poss), 24n, sa, sb}',
+      replacement: 'case DefRebound{}:\n          BasketballState{poss, 24n, sa, sb}',
+      expectedFailedLaw: 'L.basketball_def_rebound_flips_and_resets_24',
     }),
   ];
 

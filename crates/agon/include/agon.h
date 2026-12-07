@@ -66,6 +66,33 @@ typedef struct AgonStepSummary {
     uint8_t sweet_spot_strike;
 } AgonStepSummary;
 
+typedef struct AgonTeamTelemetryFfi {
+    uint8_t ball_carrier_id;
+    uint8_t athlete_contacts;
+    uint8_t pass_released_by;
+    uint8_t pass_receiver_id;
+    uint8_t pass_completed;
+    uint8_t pass_intercepted;
+    uint8_t pass_incomplete;
+    uint8_t offside_detected;
+    uint8_t offside_athlete_id;
+    uint8_t offside_team;
+    uint8_t tackle_contact;
+    uint8_t tackler_id;
+    uint8_t tackled_id;
+    uint8_t rebound_athlete_id;
+    uint8_t rebound_offensive;
+    uint8_t rebound_defensive;
+    uint8_t screen_contact;
+    uint8_t screen_legal;
+    uint8_t screener_id;
+    uint8_t screened_id;
+    uint8_t _reserved[4];
+    double tackle_spot_x;
+    double offside_line_team0_x;
+    double offside_line_team1_x;
+} AgonTeamTelemetryFfi;
+
 typedef struct AgonPickleballEventFfi {
     uint8_t kind;
     uint8_t player_id;
@@ -116,6 +143,29 @@ AgonStepSummary agon_world_step_with_input(
     AgonAthleteInputFfi input,
     uint32_t steps
 );
+AgonStepSummary agon_world_step_all_inputs(
+    AgonWorldHandle* handle,
+    const AgonAthleteInputFfi* inputs_ptr,
+    uint8_t input_count,
+    uint32_t steps
+);
+uint8_t agon_world_give_possession(AgonWorldHandle* handle, uint8_t athlete_idx);
+uint8_t agon_world_ball_carrier(const AgonWorldHandle* handle);
+uint8_t agon_world_set_athlete_pose(
+    AgonWorldHandle* handle,
+    uint8_t athlete_idx,
+    double px,
+    double pz,
+    double vx,
+    double vz
+);
+void agon_world_set_los_x(AgonWorldHandle* handle, double los_x);
+uint32_t agon_world_soccer_offside_mask(
+    const AgonWorldHandle* handle,
+    uint8_t attacking_team,
+    uint8_t passer_id
+);
+AgonTeamTelemetryFfi agon_world_last_team_telemetry(const AgonWorldHandle* handle);
 void agon_world_launch_ball(
     AgonWorldHandle* handle,
     double px, double py, double pz,

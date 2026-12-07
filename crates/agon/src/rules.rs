@@ -65,6 +65,8 @@ pub enum FaultReason {
     TurnoverOnDowns = 13,
     NvzMomentumFault = 14,
     DoubleFault = 15,
+    IllegalScreen = 16,
+    IncompletePass = 17,
 }
 
 /// Outcome returned by every pure `RuleProfile::transition`.
@@ -1431,6 +1433,7 @@ pub enum FootballEvent {
         yards_gained_x10: i32,
         turnover_fumble_or_int: bool,
     },
+    IncompletePass,
     FieldGoalAttempt {
         made: bool,
     },
@@ -1466,6 +1469,22 @@ impl FootballRuleProfile {
     fn compute_line_to_gain(possession: u8, los: i32) -> i32 {
         let d = Self::dir(possession);
         (los + d * 100).clamp(-500, 500)
+    }
+
+    /// Convert a signed SI meter delta `(to_x - from_x)` along `possession`'s attacking direction
+    /// into exact NFL tenths of a yard (`1 yd = 0.9144 m`).
+    pub fn yards_tenths_from_x_delta(possession: u8, from_x: Fixed64, to_x: Fixed64) -> i32 {
+        let d = Fixed64::from_int(Self::dir(possession) as i64);
+        let meters_gained = (to_x - from_x) * d;
+        // 10 tenths-of-yard / 0.9144 m = 10.936132983377078 tenths-of-yard per meter.
+        let tenths = meters_gained * Fixed64::from_f64(10.936_132_983_377_078);
+        let half = Fixed64::HALF;
+        let rounded = if tenths >= Fixed64::ZERO {
+            (tenths + half).floor_int()
+        } else {
+            -(((-tenths) + half).floor_int())
+        };
+        rounded.clamp(-1200, 1200) as i32
     }
 
     fn kickoff_reset(next: &mut FootballState, receiving_team: u8) {
@@ -1646,6 +1665,36 @@ impl RuleProfile for FootballRuleProfile {
                     }
                 }
             }
+            FootballEvent::IncompletePass => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let def = 1 - ((next.possession & 1) as usize);
+                if next.down < 4 {
+                    next.down += 1;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: Some(FaultReason::IncompletePass),
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    next.possession = def as u8;
+                    next.down = 1;
+                    next.line_to_gain_tenths_yd =
+                        Self::compute_line_to_gain(next.possession, next.los_tenths_yd);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: Some(FaultReason::TurnoverOnDowns),
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
             FootballEvent::FieldGoalAttempt { made } => {
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
@@ -1799,6 +1848,8 @@ pub enum BasketballEvent {
     StartGame,
     BasketScored { scoring_team: u8, points: u8 },
     OffensiveRebound,
+    DefensiveRebound,
+    IllegalScreen,
     Turnover,
     TickClock { dt_ms: u32 },
     ContestResult,
@@ -1905,6 +1956,30 @@ impl RuleProfile for BasketballRuleProfile {
                     winner: None,
                     point_awarded_to: None,
                     fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::DefensiveRebound => {
+                next.possession = 1 - (next.possession & 1);
+                next.shot_clock_ms = self.config.shot_clock_ms;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::IllegalScreen => {
+                next.possession = 1 - (next.possession & 1);
+                next.shot_clock_ms = self.config.shot_clock_ms;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: Some(FaultReason::IllegalScreen),
                     state_changed: true,
                     state: next,
                 }

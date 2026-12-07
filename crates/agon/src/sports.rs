@@ -271,6 +271,48 @@ pub struct GoalSpec {
     pub cor_post: Fixed64,
 }
 
+/// Sport-blind multi-body team physics specification (athlete-athlete contact separation,
+/// ball possession/dribbling, passing/catching, tackling, offside, rebounds, and screens).
+///
+/// Disabled (`enabled: false`) for 1v1/2v2 net-divided racket sports (`TennisItf`, `PickleballUsapa2026`)
+/// so single-player & parallel SoA stepping pay zero hot-loop overhead.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct TeamPhysicsSpec {
+    pub enabled: bool,
+    /// Cylindrical athlete body collision radius on XZ plane `(m)`.
+    pub body_radius_m: Fixed64,
+    /// Passive athlete-athlete normal restitution `[0, 1]`.
+    pub body_restitution: Fixed64,
+    /// Horizontal XZ ball control / catch / trap capture radius `(m)`.
+    pub control_radius_m: Fixed64,
+    /// Maximum ball height `y` for catching, trapping, or rebounding `(m)`.
+    pub control_height_m: Fixed64,
+    /// Forward pocket offset ahead of `athlete.facing` while dribbling/carrying `(m)`.
+    pub dribble_offset_m: Fixed64,
+    /// Nominal carry / release height above turf or floor `(m)`.
+    pub carry_height_m: Fixed64,
+    /// True if carrier bounces the ball harmonically during dribble (Basketball).
+    pub dribble_bounces: bool,
+    /// Carrier speed multiplier relative to off-ball sprint speed `(0, 1]`.
+    pub carrier_speed_scale: Fixed64,
+    /// Base pass release horizontal speed `(m/s)`.
+    pub pass_speed_mps: Fixed64,
+    /// Base pass release vertical loft velocity `(m/s)`.
+    pub pass_loft_mps: Fixed64,
+    /// Axial spiral spin magnitude on pass release `(rad/s)` (prolate Football spiral).
+    pub pass_axial_spin: Fixed64,
+    /// Opponent tackle / steal contact reach `(m)`.
+    pub tackle_reach_m: Fixed64,
+    /// Maximum screener horizontal speed `(m/s)` for a legal stationary screen (`0` = disabled).
+    pub screen_max_speed_mps: Fixed64,
+    /// FIFA Law 11 moment-of-pass offside sensor enabled.
+    pub offside_enabled: bool,
+    /// NBA/FIBA post-rim/backboard offensive vs defensive rebound sensor enabled.
+    pub rebound_enabled: bool,
+    /// NFL forward pass completion/incomplete/interception & tackle down-by-contact enabled.
+    pub forward_pass_enabled: bool,
+}
+
 /// Complete physical specification passed to the sport-blind `WorldKernel`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct SportSpec {
@@ -281,6 +323,7 @@ pub struct SportSpec {
     pub net: NetColliderSpec,
     pub hoop: HoopSpec,
     pub goal: GoalSpec,
+    pub team_physics: TeamPhysicsSpec,
 }
 
 impl SurfaceSpec {
@@ -400,6 +443,7 @@ impl SportSpec {
                     },
                     hoop: HoopSpec::none(),
                     goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
                 }
             }
             SportId::PickleballUsapa2026 => {
@@ -436,6 +480,7 @@ impl SportSpec {
                     },
                     hoop: HoopSpec::none(),
                     goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
                 }
             }
             SportId::SoccerFifa => {
@@ -470,6 +515,25 @@ impl SportSpec {
                         upright_top_y: Fixed64::from_f64(2.44),
                         post_radius: Fixed64::from_f64(0.060),
                         cor_post: Fixed64::from_f64(0.76),
+                    },
+                    team_physics: TeamPhysicsSpec {
+                        enabled: true,
+                        body_radius_m: Fixed64::from_f64(0.36),
+                        body_restitution: Fixed64::from_f64(0.20),
+                        control_radius_m: Fixed64::from_f64(0.95),
+                        control_height_m: Fixed64::from_f64(2.15),
+                        dribble_offset_m: Fixed64::from_f64(0.58),
+                        carry_height_m: Fixed64::from_f64(0.110),
+                        dribble_bounces: false,
+                        carrier_speed_scale: Fixed64::from_f64(0.92),
+                        pass_speed_mps: Fixed64::from_f64(18.5),
+                        pass_loft_mps: Fixed64::from_f64(1.2),
+                        pass_axial_spin: Fixed64::ZERO,
+                        tackle_reach_m: Fixed64::from_f64(1.30),
+                        screen_max_speed_mps: Fixed64::ZERO,
+                        offside_enabled: true,
+                        rebound_enabled: false,
+                        forward_pass_enabled: false,
                     },
                 }
             }
@@ -507,6 +571,25 @@ impl SportSpec {
                         upright_top_y: Fixed64::from_f64(10.67),
                         post_radius: Fixed64::from_f64(0.055),
                         cor_post: Fixed64::from_f64(0.72),
+                    },
+                    team_physics: TeamPhysicsSpec {
+                        enabled: true,
+                        body_radius_m: Fixed64::from_f64(0.42),
+                        body_restitution: Fixed64::from_f64(0.25),
+                        control_radius_m: Fixed64::from_f64(1.15),
+                        control_height_m: Fixed64::from_f64(2.65),
+                        dribble_offset_m: Fixed64::from_f64(0.32),
+                        carry_height_m: Fixed64::from_f64(1.35),
+                        dribble_bounces: false,
+                        carrier_speed_scale: Fixed64::from_f64(0.95),
+                        pass_speed_mps: Fixed64::from_f64(23.0),
+                        pass_loft_mps: Fixed64::from_f64(6.5),
+                        pass_axial_spin: Fixed64::from_f64(55.0),
+                        tackle_reach_m: Fixed64::from_f64(1.45),
+                        screen_max_speed_mps: Fixed64::ZERO,
+                        offside_enabled: false,
+                        rebound_enabled: false,
+                        forward_pass_enabled: true,
                     },
                 }
             }
@@ -549,6 +632,25 @@ impl SportSpec {
                         three_pt_corner_z: Fixed64::from_f64(6.71),
                     },
                     goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec {
+                        enabled: true,
+                        body_radius_m: Fixed64::from_f64(0.34),
+                        body_restitution: Fixed64::from_f64(0.15),
+                        control_radius_m: Fixed64::from_f64(0.95),
+                        control_height_m: Fixed64::from_f64(3.25),
+                        dribble_offset_m: Fixed64::from_f64(0.48),
+                        carry_height_m: Fixed64::from_f64(0.92),
+                        dribble_bounces: true,
+                        carrier_speed_scale: Fixed64::from_f64(0.93),
+                        pass_speed_mps: Fixed64::from_f64(13.5),
+                        pass_loft_mps: Fixed64::from_f64(2.2),
+                        pass_axial_spin: Fixed64::ZERO,
+                        tackle_reach_m: Fixed64::from_f64(1.15),
+                        screen_max_speed_mps: Fixed64::from_f64(0.45),
+                        offside_enabled: false,
+                        rebound_enabled: true,
+                        forward_pass_enabled: false,
+                    },
                 }
             }
         }
@@ -614,6 +716,30 @@ impl GoalSpec {
             upright_top_y: Fixed64::ZERO,
             post_radius: Fixed64::ZERO,
             cor_post: Fixed64::ZERO,
+        }
+    }
+}
+
+impl TeamPhysicsSpec {
+    pub const fn none() -> Self {
+        Self {
+            enabled: false,
+            body_radius_m: Fixed64::ZERO,
+            body_restitution: Fixed64::ZERO,
+            control_radius_m: Fixed64::ZERO,
+            control_height_m: Fixed64::ZERO,
+            dribble_offset_m: Fixed64::ZERO,
+            carry_height_m: Fixed64::ZERO,
+            dribble_bounces: false,
+            carrier_speed_scale: Fixed64::ONE,
+            pass_speed_mps: Fixed64::ZERO,
+            pass_loft_mps: Fixed64::ZERO,
+            pass_axial_spin: Fixed64::ZERO,
+            tackle_reach_m: Fixed64::ZERO,
+            screen_max_speed_mps: Fixed64::ZERO,
+            offside_enabled: false,
+            rebound_enabled: false,
+            forward_pass_enabled: false,
         }
     }
 }

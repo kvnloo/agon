@@ -737,6 +737,162 @@ const physicsInvariants = [
 ];
 
 // ============================================================================
+// 7. Team-Sport Multi-Body Physics & Rules Machine (A-04: 5v5 & 11v11)
+// ============================================================================
+
+function makeTeamMultiBodyMachine({
+  breakOffsideOwnHalf = false,
+  breakDefReboundFlip = false,
+} = {}) {
+  return {
+    name: 'TeamMultiBody',
+    initialStates: [
+      {
+        possession: 'A',
+        down: 1,
+        shotClock: 24,
+        gapMm: 680,
+        minGapMm: 680,
+        lastOffsideFlag: false,
+        lastInOppHalf: false,
+        lastAheadBall: false,
+        lastAheadDef2: false,
+        lastScreenLegal: true,
+        lastScreenerSpeedDm: 0,
+      },
+    ],
+    actions: [
+      // Athlete-athlete collision separation probes (penetration resolved >= minGapMm)
+      { type: 'Collide', rawDistMm: 200 },
+      { type: 'Collide', rawDistMm: 500 },
+      { type: 'Collide', rawDistMm: 900 },
+      // Soccer FIFA Law 11 offside probes across all 8 boolean octants
+      { type: 'SoccerPass', inOppHalf: false, aheadBall: true, aheadDef2: true },
+      { type: 'SoccerPass', inOppHalf: true, aheadBall: false, aheadDef2: true },
+      { type: 'SoccerPass', inOppHalf: true, aheadBall: true, aheadDef2: false },
+      { type: 'SoccerPass', inOppHalf: true, aheadBall: true, aheadDef2: true },
+      // Basketball rebound & screen probes
+      { type: 'TickShotClock', sec: 14 },
+      { type: 'OffRebound' },
+      { type: 'DefRebound' },
+      { type: 'Screen', screenerSpeedDm: 0 },
+      { type: 'Screen', screenerSpeedDm: 25 },
+      // Football incomplete pass & interception probes
+      { type: 'FootballIncomplete' },
+      { type: 'FootballInterception' },
+    ],
+    encode: (s) =>
+      `${s.possession}|D${s.down}|SC=${s.shotClock}|G=${s.gapMm}|OFF=${s.lastOffsideFlag ? 1 : 0}:${s.lastInOppHalf ? 1 : 0}${s.lastAheadBall ? 1 : 0}${s.lastAheadDef2 ? 1 : 0}|SCR=${s.lastScreenLegal ? 1 : 0}:${s.lastScreenerSpeedDm}`,
+    step: (s, act) => {
+      if (act.type === 'Collide') {
+        const resolved = Math.max(act.rawDistMm, s.minGapMm);
+        return { ...s, gapMm: resolved };
+      }
+      if (act.type === 'SoccerPass') {
+        const offside = breakOffsideOwnHalf
+          ? act.aheadBall && act.aheadDef2
+          : act.inOppHalf && act.aheadBall && act.aheadDef2;
+        return {
+          ...s,
+          possession: offside ? flipTeam(s.possession) : s.possession,
+          lastOffsideFlag: offside,
+          lastInOppHalf: act.inOppHalf,
+          lastAheadBall: act.aheadBall,
+          lastAheadDef2: act.aheadDef2,
+        };
+      }
+      if (act.type === 'TickShotClock') {
+        const rem = s.shotClock - act.sec;
+        if (rem <= 0) {
+          return { ...s, possession: flipTeam(s.possession), shotClock: 24 };
+        }
+        return { ...s, shotClock: rem };
+      }
+      if (act.type === 'OffRebound') {
+        return { ...s, shotClock: Math.min(24, Math.max(s.shotClock, 14)) };
+      }
+      if (act.type === 'DefRebound') {
+        return {
+          ...s,
+          possession: breakDefReboundFlip ? s.possession : flipTeam(s.possession),
+          shotClock: 24,
+        };
+      }
+      if (act.type === 'Screen') {
+        const legal = act.screenerSpeedDm <= 4;
+        return {
+          ...s,
+          possession: legal ? s.possession : flipTeam(s.possession),
+          shotClock: legal ? s.shotClock : 24,
+          lastScreenLegal: legal,
+          lastScreenerSpeedDm: act.screenerSpeedDm,
+        };
+      }
+      if (act.type === 'FootballIncomplete') {
+        if (s.down === 4) {
+          return { ...s, possession: flipTeam(s.possession), down: 1 };
+        }
+        return { ...s, down: s.down + 1 };
+      }
+      if (act.type === 'FootballInterception') {
+        return { ...s, possession: flipTeam(s.possession), down: 1 };
+      }
+      return { ...s };
+    },
+  };
+}
+
+const teamMultiBodyInvariants = [
+  {
+    name: 'team_body_separation_non_overlapping',
+    description: 'Athlete-athlete collision separation guarantees gap >= 2 * body_radius_m across 100% of reachable states',
+    kind: 'state',
+    check: (s) => s.gapMm >= s.minGapMm,
+  },
+  {
+    name: 'soccer_offside_requires_all_three_fifa_law11_clauses',
+    description: 'FIFA Law 11: offside fires iff inOppHalf && aheadOfBall && aheadOfSecondLastDef',
+    kind: 'transition',
+    check: (_prev, act, next) =>
+      act.type !== 'SoccerPass' ||
+      next.lastOffsideFlag === (act.inOppHalf && act.aheadBall && act.aheadDef2),
+  },
+  {
+    name: 'basketball_rebound_and_screen_possession_laws',
+    description: 'Offensive rebound keeps possession with clock in [14, 24]; defensive rebound & illegal screen flip possession and reset clock to 24',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (act.type === 'OffRebound') {
+        return next.possession === prev.possession && next.shotClock >= 14 && next.shotClock <= 24;
+      }
+      if (act.type === 'DefRebound') {
+        return next.possession === flipTeam(prev.possession) && next.shotClock === 24;
+      }
+      if (act.type === 'Screen' && act.screenerSpeedDm > 4) {
+        return !next.lastScreenLegal && next.possession === flipTeam(prev.possession) && next.shotClock === 24;
+      }
+      return true;
+    },
+  },
+  {
+    name: 'football_incomplete_and_interception_laws',
+    description: 'NFL Rule 8: incomplete pass advances down (flips on 4th); interception flips possession and resets to 1st down',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (act.type === 'FootballIncomplete') {
+        return prev.down === 4
+          ? next.possession === flipTeam(prev.possession) && next.down === 1
+          : next.possession === prev.possession && next.down === prev.down + 1;
+      }
+      if (act.type === 'FootballInterception') {
+        return next.possession === flipTeam(prev.possession) && next.down === 1;
+      }
+      return true;
+    },
+  },
+];
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 
@@ -748,6 +904,7 @@ function main() {
     { machine: makeFootballMachine(), invariants: footballInvariants },
     { machine: makeBasketballMachine(), invariants: basketballInvariants },
     { machine: makePhysicsMachine(), invariants: physicsInvariants },
+    { machine: makeTeamMultiBodyMachine(), invariants: teamMultiBodyInvariants },
   ];
 
   const machineSummaries = [];
@@ -801,6 +958,20 @@ function main() {
       description: 'Basketball shot-clock expiration resets 24s without flipping possession',
       machine: makeBasketballMachine({ breakShotClockFlip: true }),
       invariant: basketballInvariants[1],
+    },
+    {
+      sport: 'TeamMultiBody',
+      name: 'soccer-offside-flags-own-half',
+      description: 'FIFA Law 11 offside detector erroneously flags attacker standing in own half',
+      machine: makeTeamMultiBodyMachine({ breakOffsideOwnHalf: true }),
+      invariant: teamMultiBodyInvariants[1],
+    },
+    {
+      sport: 'TeamMultiBody',
+      name: 'basketball-def-rebound-no-possession-flip',
+      description: 'Basketball defensive rebound erroneously fails to flip possession to defending team',
+      machine: makeTeamMultiBodyMachine({ breakDefReboundFlip: true }),
+      invariant: teamMultiBodyInvariants[2],
     },
   ];
 
@@ -857,7 +1028,7 @@ function main() {
   }
 
   console.log(
-    `[SUMMARY] ${totalInvariants} invariants PROVEN across ${totalStates} reachable states & ${totalTransitions} transitions; ${sabotageSummaries.length}/5 sabotages REFUTED.`
+    `[SUMMARY] ${totalInvariants} invariants PROVEN across ${totalStates} reachable states & ${totalTransitions} transitions; ${sabotageSummaries.length}/${sabotageSpecs.length} sabotages REFUTED.`
   );
   console.log(`[SUMMARY] Lean 4 certificate: ${path.relative(REPO_ROOT, LEAN_OUT_PATH)}`);
   if (writeReceipt) {

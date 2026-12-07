@@ -352,6 +352,34 @@ export class AgonWasmWorld {
     }
   }
 
+  givePossession(athleteIdx) {
+    return this._ex.agon_wasm_world_give_possession(this._ptr, athleteIdx >>> 0) === 1;
+  }
+
+  get ballCarrier() {
+    return this._ex.agon_wasm_world_ball_carrier(this._ptr) >>> 0;
+  }
+
+  setAthletePose(athleteIdx, px, pz, vx = 0, vz = 0) {
+    return (
+      this._ex.agon_wasm_world_set_athlete_pose(this._ptr, athleteIdx >>> 0, px, pz, vx, vz) === 1
+    );
+  }
+
+  soccerOffsideMask(attackingTeam, passerId) {
+    return (
+      this._ex.agon_wasm_world_soccer_offside_mask(
+        this._ptr,
+        attackingTeam >>> 0,
+        passerId >>> 0,
+      ) >>> 0
+    );
+  }
+
+  lastTeamFlags() {
+    return BigInt.asUintN(64, this._ex.agon_wasm_world_last_team_flags(this._ptr));
+  }
+
   free() {
     if (this._ptr) {
       this._ex.agon_wasm_world_free(this._ptr);

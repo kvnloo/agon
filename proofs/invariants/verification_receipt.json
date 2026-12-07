@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-12-07T01:10:12.598Z",
+  "verifiedAt": "2026-12-07T09:42:10.192Z",
   "summary": {
-    "sportsAndPhysicsSuites": 6,
-    "totalInvariantsProven": 22,
-    "totalReachableStates": 150714,
-    "totalTransitionsChecked": 2090346,
-    "sabotageControlsRefuted": 5
+    "sportsAndPhysicsSuites": 7,
+    "totalInvariantsProven": 26,
+    "totalReachableStates": 151194,
+    "totalTransitionsChecked": 2097066,
+    "sabotageControlsRefuted": 7
   },
   "leanCertificate": "proofs/invariants/lean/AgonLaws.lean",
   "machines": [
@@ -14,7 +14,7 @@
       "reachableStates": 30237,
       "transitionsChecked": 60154,
       "maxDepth": 82,
-      "elapsedMs": 38.41,
+      "elapsedMs": 46.31,
       "allProven": true,
       "results": [
         {
@@ -26,7 +26,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 38.41,
+          "elapsedMs": 46.31,
           "counterexample": null
         },
         {
@@ -38,7 +38,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 38.41,
+          "elapsedMs": 46.31,
           "counterexample": null
         },
         {
@@ -50,7 +50,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 38.41,
+          "elapsedMs": 46.31,
           "counterexample": null
         },
         {
@@ -62,7 +62,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 38.41,
+          "elapsedMs": 46.31,
           "counterexample": null
         },
         {
@@ -74,7 +74,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 38.41,
+          "elapsedMs": 46.31,
           "counterexample": null
         }
       ]
@@ -84,7 +84,7 @@
       "reachableStates": 33311,
       "transitionsChecked": 66532,
       "maxDepth": 144,
-      "elapsedMs": 37.31,
+      "elapsedMs": 39.79,
       "allProven": true,
       "results": [
         {
@@ -96,7 +96,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 37.31,
+          "elapsedMs": 39.79,
           "counterexample": null
         },
         {
@@ -108,7 +108,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 37.31,
+          "elapsedMs": 39.79,
           "counterexample": null
         },
         {
@@ -120,7 +120,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 37.31,
+          "elapsedMs": 39.79,
           "counterexample": null
         },
         {
@@ -132,7 +132,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 37.31,
+          "elapsedMs": 39.79,
           "counterexample": null
         }
       ]
@@ -142,7 +142,7 @@
       "reachableStates": 396,
       "transitionsChecked": 1068,
       "maxDepth": 20,
-      "elapsedMs": 0.43,
+      "elapsedMs": 0.49,
       "allProven": true,
       "results": [
         {
@@ -154,7 +154,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.43,
+          "elapsedMs": 0.49,
           "counterexample": null
         },
         {
@@ -166,7 +166,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.43,
+          "elapsedMs": 0.49,
           "counterexample": null
         },
         {
@@ -178,7 +178,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.43,
+          "elapsedMs": 0.49,
           "counterexample": null
         }
       ]
@@ -188,7 +188,7 @@
       "reachableStates": 13230,
       "transitionsChecked": 85680,
       "maxDepth": 22,
-      "elapsedMs": 18.58,
+      "elapsedMs": 21.98,
       "allProven": true,
       "results": [
         {
@@ -200,7 +200,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 18.58,
+          "elapsedMs": 21.98,
           "counterexample": null
         },
         {
@@ -212,7 +212,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 18.58,
+          "elapsedMs": 21.98,
           "counterexample": null
         },
         {
@@ -224,7 +224,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 18.58,
+          "elapsedMs": 21.98,
           "counterexample": null
         },
         {
@@ -236,7 +236,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 18.58,
+          "elapsedMs": 21.98,
           "counterexample": null
         }
       ]
@@ -246,7 +246,7 @@
       "reachableStates": 8112,
       "transitionsChecked": 44928,
       "maxDepth": 21,
-      "elapsedMs": 10.68,
+      "elapsedMs": 14.22,
       "allProven": true,
       "results": [
         {
@@ -258,7 +258,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 10.68,
+          "elapsedMs": 14.22,
           "counterexample": null
         },
         {
@@ -270,7 +270,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 10.68,
+          "elapsedMs": 14.22,
           "counterexample": null
         },
         {
@@ -282,7 +282,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 10.68,
+          "elapsedMs": 14.22,
           "counterexample": null
         }
       ]
@@ -292,7 +292,7 @@
       "reachableStates": 65428,
       "transitionsChecked": 1831984,
       "maxDepth": 25,
-      "elapsedMs": 551.75,
+      "elapsedMs": 462.13,
       "allProven": true,
       "results": [
         {
@@ -304,7 +304,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 551.75,
+          "elapsedMs": 462.13,
           "counterexample": null
         },
         {
@@ -316,7 +316,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 551.75,
+          "elapsedMs": 462.13,
           "counterexample": null
         },
         {
@@ -328,7 +328,65 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 551.75,
+          "elapsedMs": 462.13,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "TeamMultiBody",
+      "reachableStates": 480,
+      "transitionsChecked": 6720,
+      "maxDepth": 9,
+      "elapsedMs": 1.96,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "team_body_separation_non_overlapping",
+          "description": "Athlete-athlete collision separation guarantees gap >= 2 * body_radius_m across 100% of reachable states",
+          "kind": "state",
+          "machineName": "TeamMultiBody",
+          "reachableStates": 480,
+          "transitionsChecked": 6720,
+          "maxDepth": 9,
+          "elapsedMs": 1.96,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "soccer_offside_requires_all_three_fifa_law11_clauses",
+          "description": "FIFA Law 11: offside fires iff inOppHalf && aheadOfBall && aheadOfSecondLastDef",
+          "kind": "transition",
+          "machineName": "TeamMultiBody",
+          "reachableStates": 480,
+          "transitionsChecked": 6720,
+          "maxDepth": 9,
+          "elapsedMs": 1.96,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "basketball_rebound_and_screen_possession_laws",
+          "description": "Offensive rebound keeps possession with clock in [14, 24]; defensive rebound & illegal screen flip possession and reset clock to 24",
+          "kind": "transition",
+          "machineName": "TeamMultiBody",
+          "reachableStates": 480,
+          "transitionsChecked": 6720,
+          "maxDepth": 9,
+          "elapsedMs": 1.96,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "football_incomplete_and_interception_laws",
+          "description": "NFL Rule 8: incomplete pass advances down (flips on 4th); interception flips possession and resets to 1st down",
+          "kind": "transition",
+          "machineName": "TeamMultiBody",
+          "reachableStates": 480,
+          "transitionsChecked": 6720,
+          "maxDepth": 9,
+          "elapsedMs": 1.96,
           "counterexample": null
         }
       ]
@@ -341,7 +399,7 @@
       "description": "Pickleball set win drops win-by-2 margin check (margin-violation sabotage)",
       "invariantName": "pickleball_over_requires_target_and_margin",
       "refuted": true,
-      "elapsedMs": 29.88,
+      "elapsedMs": 20.82,
       "reachableBeforeRefutation": 24069,
       "counterexample": {
         "stepCount": 32,
@@ -1802,7 +1860,7 @@
       "description": "Tennis (ITF) opponent winning from Ad loses set/game instead of returning to Deuce",
       "invariantName": "tennis_deuce_ad_symmetry",
       "refuted": true,
-      "elapsedMs": 56.08,
+      "elapsedMs": 37.9,
       "reachableBeforeRefutation": 33311,
       "counterexample": {
         "stepCount": 8,
@@ -2189,7 +2247,7 @@
       "description": "Soccer FullTime fails to absorb GoalA event",
       "invariantName": "soccer_fulltime_absorption",
       "refuted": true,
-      "elapsedMs": 0.38,
+      "elapsedMs": 0.3,
       "reachableBeforeRefutation": 396,
       "counterexample": {
         "stepCount": 11,
@@ -2438,7 +2496,7 @@
       "description": "American Football 4th-down short of line-to-gain fails to flip possession",
       "invariantName": "football_fourth_down_turnover_flips_possession",
       "refuted": true,
-      "elapsedMs": 13.33,
+      "elapsedMs": 9.76,
       "reachableBeforeRefutation": 8805,
       "counterexample": {
         "stepCount": 4,
@@ -2551,7 +2609,7 @@
       "description": "Basketball shot-clock expiration resets 24s without flipping possession",
       "invariantName": "basketball_shot_clock_expiry_flips_and_resets",
       "refuted": true,
-      "elapsedMs": 4.23,
+      "elapsedMs": 5.76,
       "reachableBeforeRefutation": 5208,
       "counterexample": {
         "stepCount": 2,
@@ -2606,6 +2664,155 @@
           "shotClock": 24,
           "scoreA": 0,
           "scoreB": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "TeamMultiBody",
+      "name": "soccer-offside-flags-own-half",
+      "description": "FIFA Law 11 offside detector erroneously flags attacker standing in own half",
+      "invariantName": "soccer_offside_requires_all_three_fifa_law11_clauses",
+      "refuted": true,
+      "elapsedMs": 1.78,
+      "reachableBeforeRefutation": 480,
+      "counterexample": {
+        "stepCount": 1,
+        "initialState": {
+          "possession": "A",
+          "down": 1,
+          "shotClock": 24,
+          "gapMm": 680,
+          "minGapMm": 680,
+          "lastOffsideFlag": false,
+          "lastInOppHalf": false,
+          "lastAheadBall": false,
+          "lastAheadDef2": false,
+          "lastScreenLegal": true,
+          "lastScreenerSpeedDm": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "SoccerPass",
+              "inOppHalf": false,
+              "aheadBall": true,
+              "aheadDef2": true
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 1,
+              "shotClock": 24,
+              "gapMm": 680,
+              "minGapMm": 680,
+              "lastOffsideFlag": false,
+              "lastInOppHalf": false,
+              "lastAheadBall": false,
+              "lastAheadDef2": false,
+              "lastScreenLegal": true,
+              "lastScreenerSpeedDm": 0
+            },
+            "toState": {
+              "possession": "B",
+              "down": 1,
+              "shotClock": 24,
+              "gapMm": 680,
+              "minGapMm": 680,
+              "lastOffsideFlag": true,
+              "lastInOppHalf": false,
+              "lastAheadBall": true,
+              "lastAheadDef2": true,
+              "lastScreenLegal": true,
+              "lastScreenerSpeedDm": 0
+            }
+          }
+        ],
+        "failingState": {
+          "possession": "B",
+          "down": 1,
+          "shotClock": 24,
+          "gapMm": 680,
+          "minGapMm": 680,
+          "lastOffsideFlag": true,
+          "lastInOppHalf": false,
+          "lastAheadBall": true,
+          "lastAheadDef2": true,
+          "lastScreenLegal": true,
+          "lastScreenerSpeedDm": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "TeamMultiBody",
+      "name": "basketball-def-rebound-no-possession-flip",
+      "description": "Basketball defensive rebound erroneously fails to flip possession to defending team",
+      "invariantName": "basketball_rebound_and_screen_possession_laws",
+      "refuted": true,
+      "elapsedMs": 1.42,
+      "reachableBeforeRefutation": 480,
+      "counterexample": {
+        "stepCount": 1,
+        "initialState": {
+          "possession": "A",
+          "down": 1,
+          "shotClock": 24,
+          "gapMm": 680,
+          "minGapMm": 680,
+          "lastOffsideFlag": false,
+          "lastInOppHalf": false,
+          "lastAheadBall": false,
+          "lastAheadDef2": false,
+          "lastScreenLegal": true,
+          "lastScreenerSpeedDm": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "DefRebound"
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 1,
+              "shotClock": 24,
+              "gapMm": 680,
+              "minGapMm": 680,
+              "lastOffsideFlag": false,
+              "lastInOppHalf": false,
+              "lastAheadBall": false,
+              "lastAheadDef2": false,
+              "lastScreenLegal": true,
+              "lastScreenerSpeedDm": 0
+            },
+            "toState": {
+              "possession": "A",
+              "down": 1,
+              "shotClock": 24,
+              "gapMm": 680,
+              "minGapMm": 680,
+              "lastOffsideFlag": false,
+              "lastInOppHalf": false,
+              "lastAheadBall": false,
+              "lastAheadDef2": false,
+              "lastScreenLegal": true,
+              "lastScreenerSpeedDm": 0
+            }
+          }
+        ],
+        "failingState": {
+          "possession": "A",
+          "down": 1,
+          "shotClock": 24,
+          "gapMm": 680,
+          "minGapMm": 680,
+          "lastOffsideFlag": false,
+          "lastInOppHalf": false,
+          "lastAheadBall": false,
+          "lastAheadDef2": false,
+          "lastScreenLegal": true,
+          "lastScreenerSpeedDm": 0
         },
         "reason": "Predicate returned false"
       }

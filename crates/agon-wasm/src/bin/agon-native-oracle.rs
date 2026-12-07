@@ -536,6 +536,85 @@ fn run_rule_kernels() -> String {
     )
 }
 
+fn run_team_multi_body_parity() -> String {
+    // 1. 5v5 Basketball: possession + legal stationary screen + pass release & catch
+    let mut bball = WorldState::with_regulation_roster(SportId::BasketballNbaFiba, None, 0xA401, 240);
+    bball.set_athlete_pose(0, Vec3Fixed::from_f64(-2.0, 0.0, 0.0), Vec3Fixed::ZERO);
+    bball.set_athlete_pose(1, Vec3Fixed::from_f64(-2.0, 0.0, 4.0), Vec3Fixed::ZERO);
+    bball.set_athlete_pose(4, Vec3Fixed::from_f64(0.0, 0.0, 0.0), Vec3Fixed::ZERO);
+    bball.set_athlete_pose(5, Vec3Fixed::from_f64(0.30, 0.0, 0.0), Vec3Fixed::from_f64(-4.0, 0.0, 0.0));
+    for d in 6..10 {
+        bball.set_athlete_pose(d as u8, Vec3Fixed::from_f64(8.0, 0.0, (d as f64 - 7.5) * 1.5), Vec3Fixed::ZERO);
+    }
+    bball.give_ball_possession(0);
+    let mut b_ctrl = [AthleteInput::default(); MAX_ATHLETES];
+    let obs_scr = step_world(&mut bball, &b_ctrl);
+    assert!(obs_scr.screen_contact && obs_scr.screen_legal);
+    b_ctrl[0] = AthleteInput {
+        aim_x: Fixed64::ZERO,
+        aim_z: Fixed64::ONE,
+        shot_type: ShotType::Pass,
+        strike_pressed: true,
+        ..AthleteInput::default()
+    };
+    step_world(&mut bball, &b_ctrl);
+    b_ctrl[0] = AthleteInput::default();
+    for _ in 0..120 {
+        step_world(&mut bball, &b_ctrl);
+    }
+    let bball_hash = world_state_hash(&bball);
+    let bball_carrier = bball.ball.carrier_id;
+
+    // 2. 11v11 Soccer: FIFA Law 11 offside mask + pass release & offside detection
+    let mut soccer = WorldState::with_regulation_roster(SportId::SoccerFifa, None, 0xA402, 240);
+    for d in 11..22 {
+        let p = soccer.athletes[d].pos;
+        if p.z.abs() < Fixed64::from_f64(3.0) && p.x < Fixed64::from_f64(45.0) {
+            soccer.set_athlete_pose(d as u8, Vec3Fixed::new(p.x, Fixed64::ZERO, Fixed64::from_f64(12.0)), Vec3Fixed::ZERO);
+        }
+    }
+    soccer.set_athlete_pose(7, Vec3Fixed::from_f64(28.0, 0.0, 0.0), Vec3Fixed::ZERO);
+    soccer.give_ball_possession(7);
+    soccer.set_athlete_pose(9, Vec3Fixed::from_f64(39.0, 0.0, 0.0), Vec3Fixed::ZERO);
+    let offside_mask = soccer.compute_soccer_offside_mask(0, 7);
+    let mut s_ctrl = [AthleteInput::default(); MAX_ATHLETES];
+    s_ctrl[7] = AthleteInput {
+        aim_x: Fixed64::ONE,
+        aim_z: Fixed64::ZERO,
+        shot_type: ShotType::Pass,
+        strike_pressed: true,
+        ..AthleteInput::default()
+    };
+    step_world(&mut soccer, &s_ctrl);
+    s_ctrl[7] = AthleteInput::default();
+    s_ctrl[9].move_x = Fixed64::NEG_ONE;
+    let mut offside_tick = 0u64;
+    for t in 1..=240u64 {
+        let obs = step_world(&mut soccer, &s_ctrl);
+        if obs.offside_detected && offside_tick == 0 {
+            offside_tick = t;
+        }
+    }
+    let soccer_hash = world_state_hash(&soccer);
+
+    format!(
+        concat!(
+            "{{\n",
+            "    \"bball_hash\": \"{}\",\n",
+            "    \"bball_carrier\": {},\n",
+            "    \"soccer_offside_mask\": {},\n",
+            "    \"soccer_offside_tick\": {},\n",
+            "    \"soccer_hash\": \"{}\"\n",
+            "  }}"
+        ),
+        hex64(bball_hash),
+        bball_carrier,
+        offside_mask,
+        offside_tick,
+        hex64(soccer_hash),
+    )
+}
+
 fn main() {
     let hw = HardwareProfile::detect();
     println!(
@@ -548,7 +627,8 @@ fn main() {
             "  \"team_rosters\": {},\n",
             "  \"batch_soa\": {},\n",
             "  \"ggpo_cross_arch\": {},\n",
-            "  \"rule_kernels\": {}\n",
+            "  \"rule_kernels\": {},\n",
+            "  \"team_multi_body\": {}\n",
             "}}"
         ),
         hw.arch_slug(),
@@ -558,6 +638,7 @@ fn main() {
         run_team_rosters_and_rates(),
         run_batch_soa_simd(),
         run_ggpo_cross_arch(),
-        run_rule_kernels()
+        run_rule_kernels(),
+        run_team_multi_body_parity()
     );
 }

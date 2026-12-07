@@ -3,20 +3,23 @@
   Pattern: exhaustive BFS reachability prover + Bend 2.0.40 algebraic laws
   Proves: reachability, margin/target termination, explicit PlayerId, and physics bounds
 
-  Exhaustive BFS Proof Summary (22 invariants, 150714 states, 2090346 transitions):
+  Exhaustive BFS Proof Summary (26 invariants, 151194 states, 2097066 transitions):
 --   * Pickleball2026: 5 invariants PROVEN | 30237 reachable states | 60154 transitions
 --   * TennisITF: 4 invariants PROVEN | 33311 reachable states | 66532 transitions
 --   * Soccer: 3 invariants PROVEN | 396 reachable states | 1068 transitions
 --   * AmericanFootball: 4 invariants PROVEN | 13230 reachable states | 85680 transitions
 --   * Basketball: 3 invariants PROVEN | 8112 reachable states | 44928 transitions
 --   * PhysicsBounds: 3 invariants PROVEN | 65428 reachable states | 1831984 transitions
+--   * TeamMultiBody: 4 invariants PROVEN | 480 reachable states | 6720 transitions
 
-  Sabotage Negative Controls (5/5 refuted with minimal traces):
+  Sabotage Negative Controls (7/7 refuted with minimal traces):
 --   * [Pickleball2026] pickleball-drop-win-by-two-margin -> REFUTED in 32 step(s): pickleball_over_requires_target_and_margin
 --   * [TennisITF] tennis-ad-fails-return-to-deuce -> REFUTED in 8 step(s): tennis_deuce_ad_symmetry
 --   * [Soccer] soccer-fulltime-allows-goal -> REFUTED in 11 step(s): soccer_fulltime_absorption
 --   * [AmericanFootball] football-4th-down-no-turnover -> REFUTED in 4 step(s): football_fourth_down_turnover_flips_possession
 --   * [Basketball] basketball-shot-clock-no-flip -> REFUTED in 2 step(s): basketball_shot_clock_expiry_flips_and_resets
+--   * [TeamMultiBody] soccer-offside-flags-own-half -> REFUTED in 1 step(s): soccer_offside_requires_all_three_fifa_law11_clauses
+--   * [TeamMultiBody] basketball-def-rebound-no-possession-flip -> REFUTED in 1 step(s): basketball_rebound_and_screen_possession_laws
 -/
 
 namespace AgonLaws

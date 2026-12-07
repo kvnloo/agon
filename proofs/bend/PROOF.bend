@@ -200,3 +200,43 @@ def L.pickleball_nvz_momentum_carry_in_faults_volleyer(t):
 
 def L.pickleball_nvz_entry_without_volley_momentum_is_legal(t):
   {==}
+
+# --- Team-Sport Multi-Body Physics & Rules Proofs (A-04) ---
+
+def nat_ge_refl(+n: Nat) -> {Nat.is_ge(n, n) == True{} : Bool}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      nat_ge_refl(p)
+
+def nat_max_ge_right(+a: Nat, +b: Nat) -> {Nat.is_ge(M.nat_max(a, b), b) == True{} : Bool}:
+  match a b:
+    case 0n y:
+      nat_ge_refl(y)
+    case 1n+ap 0n:
+      {==}
+    case 1n+ap 1n+bp:
+      nat_max_ge_right(ap, bp)
+
+def L.soccer_offside_own_half_never_offside(ahead_ball, ahead_def):
+  {==}
+
+def L.soccer_offside_behind_ball_never_offside(in_opp_half, ahead_def):
+  match in_opp_half:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def L.football_incomplete_fourth_down_flips_possession(poss, to_go, sa, sb):
+  {==}
+
+def L.basketball_off_rebound_clock_at_least_14(poss, sc, sa, sb):
+  nat_max_ge_right(sc, 14n)
+
+def L.basketball_def_rebound_flips_and_resets_24(poss, sc, sa, sb):
+  {==}
+
+def L.team_collision_separation_non_overlapping(dist, min_dist):
+  nat_max_ge_right(dist, min_dist)

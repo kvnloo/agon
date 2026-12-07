@@ -408,9 +408,21 @@ type FootballDrive is Data:
 
 type FootballPlay is Data:
   GainYards{yards: Nat}
+  IncompletePass{}
   Touchdown{}
   FieldGoal{}
   Safety{}
+
+def football_incomplete_step(+poss: Team, d: Down, to_go: Nat, sa: Nat, sb: Nat) -> FootballDrive:
+  match d:
+    case D1{}:
+      FootballDrive{poss, D2{}, to_go, sa, sb}
+    case D2{}:
+      FootballDrive{poss, D3{}, to_go, sa, sb}
+    case D3{}:
+      FootballDrive{poss, D4{}, to_go, sa, sb}
+    case D4{}:
+      FootballDrive{flip_team(poss), D1{}, 10n, sa, sb}
 
 def football_gain_step(first_down: Bool, +poss: Team, d: Down, +to_go: Nat, +yards: Nat, sa: Nat, sb: Nat) -> FootballDrive:
   match first_down:
@@ -443,6 +455,8 @@ def football_score_play(play: FootballPlay, +poss: Team, sa: Nat, sb: Nat) -> Fo
       FootballDrive{A{}, D1{}, 10n, 2n+sa, sb}
     case GainYards{y} _:
       FootballDrive{poss, D1{}, 10n, sa, sb}
+    case IncompletePass{} _:
+      FootballDrive{poss, D1{}, 10n, sa, sb}
 
 def step_football_play(st: FootballDrive, play: FootballPlay) -> FootballDrive:
   match st:
@@ -450,6 +464,8 @@ def step_football_play(st: FootballDrive, play: FootballPlay) -> FootballDrive:
       match play:
         case GainYards{+yards}:
           football_gain_step(Nat.is_ge(yards, to_go), poss, down, to_go, yards, sa, sb)
+        case IncompletePass{}:
+          football_incomplete_step(poss, down, to_go, sa, sb)
         case Touchdown{}:
           football_score_play(Touchdown{}, poss, sa, sb)
         case FieldGoal{}:
@@ -479,6 +495,23 @@ type BasketballState is Data:
 type BasketballEvent is Data:
   MadeShot{val: ShotVal}
   TickClock{sec: Nat}
+  OffRebound{}
+  DefRebound{}
+  IllegalScreen{}
+
+def nat_max(+a: Nat, +b: Nat) -> Nat:
+  match a b:
+    case 0n y:
+      y
+    case 1n+ap 0n:
+      1n+ap
+    case 1n+ap 1n+bp:
+      1n+nat_max(ap, bp)
+
+def bball_shot_clock(st: BasketballState) -> Nat:
+  match st:
+    case BasketballState{poss, sc, sa, sb}:
+      sc
 
 def bball_clock_step(expired: Bool, poss: Team, rem: Nat, sa: Nat, sb: Nat) -> BasketballState:
   match expired:
@@ -510,6 +543,12 @@ def step_basketball(st: BasketballState, ev: BasketballEvent) -> BasketballState
           bball_score_shot(v, poss, sa, sb)
         case TickClock{+sec}:
           bball_clock_step(Nat.is_le(sc, sec), poss, Nat.sub(sc, sec), sa, sb)
+        case OffRebound{}:
+          BasketballState{poss, nat_max(sc, 14n), sa, sb}
+        case DefRebound{}:
+          BasketballState{flip_team(poss), 24n, sa, sb}
+        case IllegalScreen{}:
+          BasketballState{flip_team(poss), 24n, sa, sb}
 
 # --- 6. Discrete Physics Bound Model ---
 
@@ -608,3 +647,19 @@ def step_pickle_nvz_momentum(mom: NvzMomentum, ev: NvzEvent) -> NvzMomentumResul
           nvz_step_in_check(team_eq(actor, volleyer), volleyer)
         case NvzReestablishBalance{}:
           NvzPlayContinues{MomentumClear{}}
+
+# --- 8. Team-Sport Multi-Body Physics & Rules (A-04) ---
+
+def soccer_is_offside(in_opp_half: Bool, ahead_of_ball: Bool, ahead_of_second_last_def: Bool) -> Bool:
+  match in_opp_half:
+    case False{}:
+      False{}
+    case True{}:
+      match ahead_of_ball:
+        case False{}:
+          False{}
+        case True{}:
+          ahead_of_second_last_def
+
+def separate_gap(+dist: Nat, +min_dist: Nat) -> Nat:
+  nat_max(dist, min_dist)

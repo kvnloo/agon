@@ -47,5 +47,5 @@ pub use rules::{
 };
 pub use sports::{
     AeroModel, ArenaBounds, BallSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId, SportSpec,
-    SurfaceKind, SurfaceSpec,
+    SurfaceKind, SurfaceSpec, TeamPhysicsSpec,
 };

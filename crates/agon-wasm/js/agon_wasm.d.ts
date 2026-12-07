@@ -119,6 +119,11 @@ export class AgonWasmWorld {
     dstPos: number[] | Float64Array,
     dstVel?: number[] | Float64Array | null,
   ): void;
+  givePossession(athleteIdx: number): boolean;
+  readonly ballCarrier: number;
+  setAthletePose(athleteIdx: number, px: number, pz: number, vx?: number, vz?: number): boolean;
+  soccerOffsideMask(attackingTeam: number, passerId: number): number;
+  lastTeamFlags(): bigint;
   free(): void;
 }
 

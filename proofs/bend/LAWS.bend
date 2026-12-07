@@ -241,3 +241,41 @@ law pickleball_nvz_momentum_carry_in_faults_volleyer:
 law pickleball_nvz_entry_without_volley_momentum_is_legal:
   for t: M.Team
   {M.step_pickle_nvz_momentum(M.MomentumClear{}, M.NvzStepIn{t}) == M.NvzPlayContinues{M.MomentumClear{}} : M.NvzMomentumResult}
+
+# --- Team-Sport Multi-Body Physics & Rules Laws (A-04) (6) ---
+
+law soccer_offside_own_half_never_offside:
+  for ahead_ball: Bool
+  for ahead_def: Bool
+  {M.soccer_is_offside(False{}, ahead_ball, ahead_def) == False{} : Bool}
+
+law soccer_offside_behind_ball_never_offside:
+  for in_opp_half: Bool
+  for ahead_def: Bool
+  {M.soccer_is_offside(in_opp_half, False{}, ahead_def) == False{} : Bool}
+
+law football_incomplete_fourth_down_flips_possession:
+  for +poss: M.Team
+  for +to_go: Nat
+  for sa: Nat
+  for sb: Nat
+  {M.step_football_play(M.FootballDrive{poss, M.D4{}, to_go, sa, sb}, M.IncompletePass{}) == M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb} : M.FootballDrive}
+
+law basketball_off_rebound_clock_at_least_14:
+  for +poss: M.Team
+  for +sc: Nat
+  for sa: Nat
+  for sb: Nat
+  {Nat.is_ge(M.bball_shot_clock(M.step_basketball(M.BasketballState{poss, sc, sa, sb}, M.OffRebound{})), 14n) == True{} : Bool}
+
+law basketball_def_rebound_flips_and_resets_24:
+  for +poss: M.Team
+  for +sc: Nat
+  for sa: Nat
+  for sb: Nat
+  {M.step_basketball(M.BasketballState{poss, sc, sa, sb}, M.DefRebound{}) == M.BasketballState{M.flip_team(poss), 24n, sa, sb} : M.BasketballState}
+
+law team_collision_separation_non_overlapping:
+  for +dist: Nat
+  for +min_dist: Nat
+  {Nat.is_ge(M.separate_gap(dist, min_dist), min_dist) == True{} : Bool}

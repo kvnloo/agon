@@ -18,9 +18,10 @@ use crate::rules::{
 };
 use crate::sports::{SportId, SurfaceKind};
 
-/// Opaque FFI handle owning a deterministic `WorldState`.
+/// Opaque FFI handle owning a deterministic `WorldState` and its latest tick observation.
 pub struct AgonWorldHandle {
     world: WorldState,
+    last_obs: WorldObservation,
 }
 
 /// Opaque FFI handle owning a multi-world `WorldBatch` (SoA + multi-core work-stealing).
@@ -91,6 +92,67 @@ pub struct AgonStepSummary {
     pub shot_points: u8,
     pub athlete_struck: u8,
     pub sweet_spot_strike: u8,
+}
+
+/// C-ABI team-sport multi-body telemetry snapshot (5v5 Basketball & 11v11 Soccer/Football).
+#[repr(C)]
+#[derive(Copy, Clone, Debug)]
+pub struct AgonTeamTelemetryFfi {
+    pub ball_carrier_id: u8,
+    pub athlete_contacts: u8,
+    pub pass_released_by: u8,
+    pub pass_receiver_id: u8,
+    pub pass_completed: u8,
+    pub pass_intercepted: u8,
+    pub pass_incomplete: u8,
+    pub offside_detected: u8,
+    pub offside_athlete_id: u8,
+    pub offside_team: u8,
+    pub tackle_contact: u8,
+    pub tackler_id: u8,
+    pub tackled_id: u8,
+    pub rebound_athlete_id: u8,
+    pub rebound_offensive: u8,
+    pub rebound_defensive: u8,
+    pub screen_contact: u8,
+    pub screen_legal: u8,
+    pub screener_id: u8,
+    pub screened_id: u8,
+    pub _reserved: [u8; 4],
+    pub tackle_spot_x: f64,
+    pub offside_line_team0_x: f64,
+    pub offside_line_team1_x: f64,
+}
+
+impl Default for AgonTeamTelemetryFfi {
+    fn default() -> Self {
+        Self {
+            ball_carrier_id: u8::MAX,
+            athlete_contacts: 0,
+            pass_released_by: u8::MAX,
+            pass_receiver_id: u8::MAX,
+            pass_completed: 0,
+            pass_intercepted: 0,
+            pass_incomplete: 0,
+            offside_detected: 0,
+            offside_athlete_id: u8::MAX,
+            offside_team: u8::MAX,
+            tackle_contact: 0,
+            tackler_id: u8::MAX,
+            tackled_id: u8::MAX,
+            rebound_athlete_id: u8::MAX,
+            rebound_offensive: 0,
+            rebound_defensive: 0,
+            screen_contact: 0,
+            screen_legal: 0,
+            screener_id: u8::MAX,
+            screened_id: u8::MAX,
+            _reserved: [0; 4],
+            tackle_spot_x: 0.0,
+            offside_line_team0_x: 0.0,
+            offside_line_team1_x: 0.0,
+        }
+    }
 }
 
 /// C-ABI event payload for `agon_rule_step_pickleball`.
@@ -179,6 +241,7 @@ pub extern "C" fn agon_world_new_team(
     let surface = SurfaceKind::from_u8(surface_id);
     let handle = Box::new(AgonWorldHandle {
         world: WorldState::with_team_roster(sport, surface, seed, sim_hz, athletes_per_team),
+        last_obs: WorldObservation::default(),
     });
     Box::into_raw(handle)
 }
@@ -271,6 +334,7 @@ pub extern "C" fn agon_world_reset(
     let surface = SurfaceKind::from_u8(surface_id);
     unsafe {
         (*handle).world = WorldState::new(sport, surface, seed);
+        (*handle).last_obs = WorldObservation::default();
     }
 }
 
@@ -291,13 +355,14 @@ pub extern "C" fn agon_world_step(handle: *mut AgonWorldHandle, steps: u32) -> A
     if handle.is_null() {
         return AgonStepSummary::default();
     }
-    let world = unsafe { &mut (*handle).world };
+    let h = unsafe { &mut *handle };
     let mut last_obs = WorldObservation::default();
     let count = steps.max(1);
     for _ in 0..count {
-        last_obs = step_world(world, &NEUTRAL_CONTROLS);
+        last_obs = step_world(&mut h.world, &NEUTRAL_CONTROLS);
     }
-    summarize(world, last_obs)
+    h.last_obs = last_obs;
+    summarize(&h.world, last_obs)
 }
 
 /// Step the physics kernel forward by `steps` 240 Hz ticks with control input for `athlete_idx`.
@@ -311,25 +376,152 @@ pub extern "C" fn agon_world_step_with_input(
     if handle.is_null() {
         return AgonStepSummary::default();
     }
-    let world = unsafe { &mut (*handle).world };
+    let h = unsafe { &mut *handle };
     let mut controls = [AthleteInput::default(); MAX_ATHLETES];
     let idx = (athlete_idx as usize).min(MAX_ATHLETES - 1);
-    controls[idx] = AthleteInput {
-        move_x: Fixed64::from_f64(input.move_x),
-        move_z: Fixed64::from_f64(input.move_z),
-        aim_x: Fixed64::from_f64(input.aim_x),
-        aim_z: Fixed64::from_f64(input.aim_z),
-        shot_type: ShotType::from_u8(input.shot_type),
-        charge_held: input.charge_held != 0,
-        strike_pressed: input.strike_pressed != 0,
-        dive_pressed: input.dive_pressed != 0,
-    };
+    controls[idx] = input_from_ffi(input);
     let mut last_obs = WorldObservation::default();
     let count = steps.max(1);
     for _ in 0..count {
-        last_obs = step_world(world, &controls);
+        last_obs = step_world(&mut h.world, &controls);
     }
-    summarize(world, last_obs)
+    h.last_obs = last_obs;
+    summarize(&h.world, last_obs)
+}
+
+/// Step the physics kernel forward by `steps` ticks with simultaneous control inputs for
+/// `0..input_count` athletes (ideal for 5v5 Basketball & 11v11 Soccer/Football).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_step_all_inputs(
+    handle: *mut AgonWorldHandle,
+    inputs_ptr: *const AgonAthleteInputFfi,
+    input_count: u8,
+    steps: u32,
+) -> AgonStepSummary {
+    if handle.is_null() {
+        return AgonStepSummary::default();
+    }
+    let h = unsafe { &mut *handle };
+    let mut controls = [AthleteInput::default(); MAX_ATHLETES];
+    if !inputs_ptr.is_null() {
+        let n = (input_count as usize).min(MAX_ATHLETES);
+        for (i, slot) in controls.iter_mut().enumerate().take(n) {
+            let inp = unsafe { *inputs_ptr.add(i) };
+            *slot = input_from_ffi(inp);
+        }
+    }
+    let mut last_obs = WorldObservation::default();
+    let count = steps.max(1);
+    for _ in 0..count {
+        last_obs = step_world(&mut h.world, &controls);
+    }
+    h.last_obs = last_obs;
+    summarize(&h.world, last_obs)
+}
+
+/// Assign clean ball possession (dribble/carry) to active athlete `athlete_idx`. Returns `1` on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_give_possession(
+    handle: *mut AgonWorldHandle,
+    athlete_idx: u8,
+) -> u8 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    h.world.give_ball_possession(athlete_idx) as u8
+}
+
+/// Return current ball carrier athlete index (`255` when loose or in flight).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_ball_carrier(handle: *const AgonWorldHandle) -> u8 {
+    if handle.is_null() {
+        return u8::MAX;
+    }
+    unsafe { (*handle).world.ball.carrier_id }
+}
+
+/// Deterministically set athlete `athlete_idx` XZ position `(px, pz)` and velocity `(vx, vz)` in SI units.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_set_athlete_pose(
+    handle: *mut AgonWorldHandle,
+    athlete_idx: u8,
+    px: f64,
+    pz: f64,
+    vx: f64,
+    vz: f64,
+) -> u8 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    h.world.set_athlete_pose(
+        athlete_idx,
+        Vec3Fixed::from_f64(px, 0.0, pz),
+        Vec3Fixed::from_f64(vx, 0.0, vz),
+    ) as u8
+}
+
+/// Set NFL line-of-scrimmage X coordinate `(m)` for forward-pass and tackle-spot yardage.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_set_los_x(handle: *mut AgonWorldHandle, los_x: f64) {
+    if handle.is_null() {
+        return;
+    }
+    unsafe {
+        (*handle).world.set_line_of_scrimmage_x(Fixed64::from_f64(los_x));
+    }
+}
+
+/// Compute 22-bit FIFA Law 11 offside position mask for teammates of `attacking_team` (`0` or `1`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_soccer_offside_mask(
+    handle: *const AgonWorldHandle,
+    attacking_team: u8,
+    passer_id: u8,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    unsafe { (*handle).world.compute_soccer_offside_mask(attacking_team, passer_id) }
+}
+
+/// Read the latest team-sport multi-body telemetry snapshot (contacts, passes, offside, tackles, rebounds, screens).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_last_team_telemetry(
+    handle: *const AgonWorldHandle,
+) -> AgonTeamTelemetryFfi {
+    if handle.is_null() {
+        return AgonTeamTelemetryFfi::default();
+    }
+    let h = unsafe { &*handle };
+    let obs = h.last_obs;
+    AgonTeamTelemetryFfi {
+        ball_carrier_id: h.world.ball.carrier_id,
+        athlete_contacts: obs.athlete_contacts,
+        pass_released_by: obs.pass_released_by,
+        pass_receiver_id: obs.pass_receiver_id,
+        pass_completed: obs.pass_completed as u8,
+        pass_intercepted: obs.pass_intercepted as u8,
+        pass_incomplete: obs.pass_incomplete as u8,
+        offside_detected: obs.offside_detected as u8,
+        offside_athlete_id: obs.offside_athlete_id,
+        offside_team: obs.offside_team,
+        tackle_contact: obs.tackle_contact as u8,
+        tackler_id: obs.tackler_id,
+        tackled_id: obs.tackled_id,
+        rebound_athlete_id: obs.rebound_athlete_id,
+        rebound_offensive: obs.rebound_offensive as u8,
+        rebound_defensive: obs.rebound_defensive as u8,
+        screen_contact: obs.screen_contact as u8,
+        screen_legal: obs.screen_legal as u8,
+        screener_id: obs.screener_id,
+        screened_id: obs.screened_id,
+        _reserved: [0; 4],
+        tackle_spot_x: obs.tackle_spot_x.to_f64(),
+        offside_line_team0_x: h.world.soccer_offside_line_x(0).to_f64(),
+        offside_line_team1_x: h.world.soccer_offside_line_x(1).to_f64(),
+    }
 }
 
 /// Launch the ball at an exact `(pos, vel, omega)` in SI meters / rad/s.

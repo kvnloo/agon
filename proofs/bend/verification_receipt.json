@@ -4,7 +4,7 @@
   "releaseTag": "v2.0.40",
   "binaryPath": ".tools/bend/bend/bin/bend",
   "binarySha256": "c362cdac355d84f51278db97cb29a3b2e0be084d59b76a5cff013199b3513539",
-  "lawCount": 24,
+  "lawCount": 34,
   "laws": [
     "terminal_contest_absorbed",
     "over_has_one_winner",
@@ -29,13 +29,23 @@
     "basketball_possession_flip_involutive",
     "physics_passive_bounce_non_amplifying",
     "physics_bounce_sign_never_downward",
-    "physics_net_clearance_requires_strict_above"
+    "physics_net_clearance_requires_strict_above",
+    "tennis_serve_let_preserves_fault_count",
+    "tennis_double_fault_awards_receiver_and_resets",
+    "pickleball_nvz_momentum_carry_in_faults_volleyer",
+    "pickleball_nvz_entry_without_volley_momentum_is_legal",
+    "soccer_offside_own_half_never_offside",
+    "soccer_offside_behind_ball_never_offside",
+    "football_incomplete_fourth_down_flips_possession",
+    "basketball_off_rebound_clock_at_least_14",
+    "basketball_def_rebound_flips_and_resets_24",
+    "team_collision_separation_non_overlapping"
   ],
   "proofCheck": {
     "command": ".tools/bend/bend/bin/bend proofs/bend/PROOF.bend --check-only",
     "status": "ALL PROOFS CHECK",
     "exitCode": 0,
-    "elapsedMs": 126.77,
+    "elapsedMs": 90.77,
     "output": "ALL PROOFS CHECK\nUse --verdict for mathematical validity."
   },
   "parityCheck": {
@@ -43,7 +53,7 @@
     "matchedExpected": true,
     "lineCount": 20,
     "exitCode": 0,
-    "elapsedMs": 118.17
+    "elapsedMs": 115.2
   },
   "sabotageControls": [
     {
@@ -52,7 +62,7 @@
       "expectedFailedLaw": "L.pickleball_side_out_receiving_keeps_score",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 126.99,
+      "elapsedMs": 87.81,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (1n+score_a, score_b)\n- observed : (score_a, score_b)\nContext:\n- sets_to_win : Nat\n- sets_a      : Nat\n- sets_b      : Nat\n- score_a     : Nat\n- score_b     : Nat\n- server_id   : M.PlayerId\n- target      : Nat"
     },
     {
@@ -61,8 +71,44 @@
       "expectedFailedLaw": "L.football_fourth_down_turnover_flips_possession",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 171.66,
+      "elapsedMs": 82.32,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.FootballDrive{poss, M.D1{}, 10n, sa, sb}\n- observed : M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb}\nContext:\n- poss  : M.Team\n- to_go : Nat\n- yards : Nat\n- sa    : Nat\n- sb    : Nat\n- h     : {Cmp.is_ge(Nat.cmp(yards, to_go)) == False{} : Bool}\nLocation: L.football_fourth_down_turnover_flips_possession"
+    },
+    {
+      "name": "tennis-let-counts-as-fault",
+      "description": "Tennis service let erroneously increments serve_faults instead of replaying same serve",
+      "expectedFailedLaw": "L.tennis_serve_let_preserves_fault_count",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 87.73,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.TServeState{server, 1n+faults, False{}, None{}}\n- observed : M.TServeState{server, faults, False{}, None{}}\nContext:\n- server : M.Team\n- faults : Nat\n- live   : Bool\n- pw     : Maybe<&2, M.Team>\nLocation: L.tennis_serve_let_preserves_fault_count\n188 | def L.tennis_serve_let_preserves_fault_count(server, faults, live, pw):\n189>|   {==}"
+    },
+    {
+      "name": "pickleball-nvz-momentum-ignored",
+      "description": "Pickleball NVZ momentum carry-in erroneously lets volleyer continue rally without fault",
+      "expectedFailedLaw": "L.pickleball_nvz_momentum_carry_in_faults_volleyer",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 97.43,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.NvzPlayContinues{M.MomentumClear{}}\n- observed : M.NvzFaultAwarded{M.B{}}\nLocation: L.pickleball_nvz_momentum_carry_in_faults_volleyer\n196 |     case M.A{}:\n197>|       {==}\n    |       ^^^^\n198 |     case M.B{}:\nNote: the left side of the equality is the expected, the right side is the observed."
+    },
+    {
+      "name": "soccer-offside-ignores-own-half",
+      "description": "FIFA Law 11 offside check erroneously flags an attacker standing in their own half",
+      "expectedFailedLaw": "L.soccer_offside_own_half_never_offside",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 85.3,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : True{}\n- observed : False{}\nContext:\n- ahead_ball : Bool\n- ahead_def  : Bool\nLocation: L.soccer_offside_own_half_never_offside\n222 | def L.soccer_offside_own_half_never_offside(ahead_ball, ahead_def):\n223>|   {==}\n    |   ^^^^\n224 | "
+    },
+    {
+      "name": "basketball-def-rebound-keeps-possession",
+      "description": "Basketball defensive rebound erroneously fails to flip possession to the rebounding defense",
+      "expectedFailedLaw": "L.basketball_def_rebound_flips_and_resets_24",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 91.5,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.BasketballState{poss, 24n, sa, sb}\n- observed : M.BasketballState{M.flip_team(poss), 24n, sa, sb}\nContext:\n- poss : M.Team\n- sc   : Nat\n- sa   : Nat\n- sb   : Nat\nLocation: L.basketball_def_rebound_flips_and_resets_24\n238 | def L.basketball_def_rebound_flips_and_resets_24(poss, sc, sa, sb):\n239>|   {==}"
     }
   ]
 }

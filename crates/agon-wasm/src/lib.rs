@@ -60,6 +60,7 @@ pub struct WasmStepOut {
 pub struct WasmWorldHandle {
     world: WorldState,
     inputs: [AthleteInput; MAX_ATHLETES],
+    last_obs: WorldObservation,
     out: WasmStepOut,
 }
 
@@ -106,6 +107,7 @@ fn pack_observation_flags(obs: WorldObservation) -> u64 {
 
 #[inline]
 fn sync_world_out(handle: &mut WasmWorldHandle, obs: WorldObservation) -> u64 {
+    handle.last_obs = obs;
     let hash = world_state_hash(&handle.world);
     handle.out.tick = handle.world.tick;
     handle.out.state_hash = hash;
@@ -230,6 +232,7 @@ pub extern "C" fn agon_wasm_world_new(
     let mut handle = Box::new(WasmWorldHandle {
         world,
         inputs: [AthleteInput::default(); MAX_ATHLETES],
+        last_obs: WorldObservation::default(),
         out: WasmStepOut::default(),
     });
     sync_world_out(&mut handle, WorldObservation::default());
@@ -463,6 +466,130 @@ pub extern "C" fn agon_wasm_world_out_ptr(handle: *const WasmWorldHandle) -> *co
         return core::ptr::null();
     }
     unsafe { &(*handle).out as *const WasmStepOut }
+}
+
+/// Assign clean ball possession (dribble/carry) to active athlete `athlete_idx`. Returns `1` on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_give_possession(
+    handle: *mut WasmWorldHandle,
+    athlete_idx: u32,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let ok = h.world.give_ball_possession((athlete_idx & 0xFF) as u8);
+    if ok {
+        sync_world_out(h, WorldObservation::default());
+        1
+    } else {
+        0
+    }
+}
+
+/// Return current ball carrier athlete index (`255` when loose or in flight).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_ball_carrier(handle: *const WasmWorldHandle) -> u32 {
+    if handle.is_null() {
+        return u8::MAX as u32;
+    }
+    unsafe { (*handle).world.ball.carrier_id as u32 }
+}
+
+/// Deterministically set athlete `athlete_idx` XZ position `(px, pz)` and velocity `(vx, vz)` in SI units.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_set_athlete_pose(
+    handle: *mut WasmWorldHandle,
+    athlete_idx: u32,
+    px: f64,
+    pz: f64,
+    vx: f64,
+    vz: f64,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    h.world.set_athlete_pose(
+        (athlete_idx & 0xFF) as u8,
+        Vec3Fixed::from_f64(px, 0.0, pz),
+        Vec3Fixed::from_f64(vx, 0.0, vz),
+    ) as u32
+}
+
+/// Compute 22-bit FIFA Law 11 offside position mask for teammates of `attacking_team` (`0` or `1`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_soccer_offside_mask(
+    handle: *const WasmWorldHandle,
+    attacking_team: u32,
+    passer_id: u32,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    unsafe {
+        (*handle)
+            .world
+            .compute_soccer_offside_mask((attacking_team & 1) as u8, (passer_id & 0xFF) as u8)
+    }
+}
+
+/// Return bit-packed team-sport multi-body observation flags from the most recent `step`:
+/// - bits `0..8`: `ball_carrier_id` (`255` = loose)
+/// - bits `8..16`: `athlete_contacts`
+/// - bit  `16`: `pass_completed`
+/// - bit  `17`: `pass_intercepted`
+/// - bit  `18`: `pass_incomplete`
+/// - bit  `19`: `offside_detected`
+/// - bit  `20`: `tackle_contact`
+/// - bit  `21`: `rebound_offensive`
+/// - bit  `22`: `rebound_defensive`
+/// - bit  `23`: `screen_contact`
+/// - bit  `24`: `screen_legal`
+/// - bits `32..40`: `pass_receiver_id` (`255` = none)
+/// - bits `40..48`: `offside_athlete_id` (`255` = none)
+/// - bits `48..56`: `tackler_id` (`255` = none)
+/// - bits `56..64`: `rebound_athlete_id` (`255` = none)
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_last_team_flags(handle: *const WasmWorldHandle) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &*handle };
+    let obs = h.last_obs;
+    let mut f = (h.world.ball.carrier_id as u64) | ((obs.athlete_contacts as u64) << 8);
+    if obs.pass_completed {
+        f |= 1 << 16;
+    }
+    if obs.pass_intercepted {
+        f |= 1 << 17;
+    }
+    if obs.pass_incomplete {
+        f |= 1 << 18;
+    }
+    if obs.offside_detected {
+        f |= 1 << 19;
+    }
+    if obs.tackle_contact {
+        f |= 1 << 20;
+    }
+    if obs.rebound_offensive {
+        f |= 1 << 21;
+    }
+    if obs.rebound_defensive {
+        f |= 1 << 22;
+    }
+    if obs.screen_contact {
+        f |= 1 << 23;
+    }
+    if obs.screen_legal {
+        f |= 1 << 24;
+    }
+    f |= (obs.pass_receiver_id as u64) << 32;
+    f |= (obs.offside_athlete_id as u64) << 40;
+    f |= (obs.tackler_id as u64) << 48;
+    f |= (obs.rebound_athlete_id as u64) << 56;
+    f
 }
 
 // ============================================================================

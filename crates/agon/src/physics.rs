@@ -147,6 +147,18 @@ pub struct BallState {
     pub last_hitter_id: u8,
     pub last_hitting_team: u8,
     pub in_flight: bool,
+    /// Active ball carrier / dribbler athlete index (`u8::MAX` when ball is loose or in flight).
+    pub carrier_id: u8,
+    /// Athlete index who released the active pass/shot (`u8::MAX` if none).
+    pub pass_origin_id: u8,
+    /// Team index (`0` or `1`) that released the active pass/shot (`u8::MAX` if none).
+    pub pass_origin_team: u8,
+    /// True after ball hits rim or backboard on a live shot (cleared on score or rebound pickup).
+    pub touched_rim_or_board: bool,
+    /// True after a released ball touches the ground (distinguishes air catch vs incomplete pass).
+    pub touched_ground_since_release: bool,
+    /// Remaining ticks before `pass_origin_id` may re-acquire their own released ball.
+    pub release_cooldown_ticks: u16,
 }
 
 impl Default for BallState {
@@ -160,6 +172,12 @@ impl Default for BallState {
             last_hitter_id: u8::MAX,
             last_hitting_team: u8::MAX,
             in_flight: false,
+            carrier_id: u8::MAX,
+            pass_origin_id: u8::MAX,
+            pass_origin_team: u8::MAX,
+            touched_rim_or_board: false,
+            touched_ground_since_release: false,
+            release_cooldown_ticks: 0,
         }
     }
 }
@@ -197,12 +215,21 @@ pub struct WorldState {
     /// `10` for 5v5 Basketball, `22` for 11v11 Soccer/Football). Hot loops only touch `0..active_athlete_count`
     /// so 1v1/2v2 pays zero latency penalty for 11v11 capacity.
     pub active_athlete_count: u8,
+    /// FIFA Law 11 moment-of-pass offside bitmask (`bit i == 1` iff athlete `i` was in an offside
+    /// position at the exact instant their teammate released the pass).
+    pub offside_snapshot_mask: u32,
+    /// NFL line-of-scrimmage X coordinate `(m)` for forward-pass and tackle-spot yardage sensors.
+    pub line_of_scrimmage_x: Fixed64,
+    /// Shooting team (`0` or `1`, `u8::MAX` = none) for offensive vs defensive rebound classification.
+    pub last_shooter_team: u8,
+    /// Brief tackle/steal immunity ticks after fresh ball acquisition to prevent tick ping-pong.
+    pub tackle_cooldown_ticks: u16,
     pub athletes: [AthleteState; MAX_ATHLETES],
 }
 
 /// Sport-blind physics observations emitted by `step_world` for `SportRuleProfile` consumption.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct WorldObservation {
     pub tick: u64,
     pub collision: CollisionKind,
@@ -226,6 +253,90 @@ pub struct WorldObservation {
     pub sweet_spot_strike: bool,
     pub pre_bounce_ke: Fixed64,
     pub post_bounce_ke: Fixed64,
+    // --- Team-sport multi-body telemetry (5v5 Basketball & 11v11 Soccer/Football) ---
+    /// Current ball carrier athlete index at end of tick (`u8::MAX` if loose/in-flight).
+    pub ball_carrier_id: u8,
+    /// Number of pairwise athlete-athlete body contacts resolved on this tick.
+    pub athlete_contacts: u8,
+    /// Athlete index that released a pass on this tick (`u8::MAX` if none).
+    pub pass_released_by: u8,
+    /// Athlete index that caught/intercepted a pass on this tick (`u8::MAX` if none).
+    pub pass_receiver_id: u8,
+    pub pass_completed: bool,
+    pub pass_intercepted: bool,
+    pub pass_incomplete: bool,
+    /// FIFA Law 11: true when a player flagged offside at moment of pass touches/receives it.
+    pub offside_detected: bool,
+    pub offside_athlete_id: u8,
+    pub offside_team: u8,
+    /// Tackle or steal contact resolved against the ball carrier on this tick.
+    pub tackle_contact: bool,
+    pub tackler_id: u8,
+    pub tackled_id: u8,
+    pub tackle_spot_x: Fixed64,
+    /// Basketball post-rim/backboard rebound acquisition sensor.
+    pub rebound_athlete_id: u8,
+    pub rebound_offensive: bool,
+    pub rebound_defensive: bool,
+    /// Basketball screen (pick) contact sensor (`screen_legal == true` iff screener was stationary).
+    pub screen_contact: bool,
+    pub screen_legal: bool,
+    pub screener_id: u8,
+    pub screened_id: u8,
+}
+
+impl Default for WorldObservation {
+    fn default() -> Self {
+        Self::empty(0)
+    }
+}
+
+impl WorldObservation {
+    #[inline]
+    pub const fn empty(tick: u64) -> Self {
+        Self {
+            tick,
+            collision: CollisionKind::None,
+            collision_pos: Vec3Fixed::ZERO,
+            bounced_ground: false,
+            bounce_in_bounds: false,
+            crossed_net: false,
+            crossed_net_dir: 0,
+            hit_net_mesh: false,
+            hit_net_cord: false,
+            hit_net_post: false,
+            hit_backboard: false,
+            hit_rim: false,
+            hit_goal_post: false,
+            scored_side: 0,
+            shot_points: 0,
+            athlete_struck: u8::MAX,
+            sweet_spot_strike: false,
+            pre_bounce_ke: Fixed64::ZERO,
+            post_bounce_ke: Fixed64::ZERO,
+            ball_carrier_id: u8::MAX,
+            athlete_contacts: 0,
+            pass_released_by: u8::MAX,
+            pass_receiver_id: u8::MAX,
+            pass_completed: false,
+            pass_intercepted: false,
+            pass_incomplete: false,
+            offside_detected: false,
+            offside_athlete_id: u8::MAX,
+            offside_team: u8::MAX,
+            tackle_contact: false,
+            tackler_id: u8::MAX,
+            tackled_id: u8::MAX,
+            tackle_spot_x: Fixed64::ZERO,
+            rebound_athlete_id: u8::MAX,
+            rebound_offensive: false,
+            rebound_defensive: false,
+            screen_contact: false,
+            screen_legal: false,
+            screener_id: u8::MAX,
+            screened_id: u8::MAX,
+        }
+    }
 }
 
 impl WorldState {
@@ -309,18 +420,16 @@ impl WorldState {
             tick_accum_q32: Fixed64::ZERO,
             ball: BallState {
                 pos: start_pos,
-                vel: Vec3Fixed::ZERO,
-                omega: Vec3Fixed::ZERO,
-                orientation: Vec3Fixed::UNIT_X,
-                shot_origin: Vec3Fixed::ZERO,
-                last_hitter_id: u8::MAX,
-                last_hitting_team: u8::MAX,
-                in_flight: false,
+                ..BallState::default()
             },
             prev_ball_pos: start_pos,
             prev_ball_vel: Vec3Fixed::ZERO,
             prev_had_collision: false,
             active_athlete_count,
+            offside_snapshot_mask: 0,
+            line_of_scrimmage_x: Fixed64::ZERO,
+            last_shooter_team: u8::MAX,
+            tackle_cooldown_ticks: 0,
             athletes,
         }
     }
@@ -337,6 +446,15 @@ impl WorldState {
         self.ball.vel = vel;
         self.ball.omega = omega;
         self.ball.shot_origin = clamped_pos;
+        self.ball.carrier_id = u8::MAX;
+        self.ball.pass_origin_id = u8::MAX;
+        self.ball.pass_origin_team = u8::MAX;
+        self.ball.touched_rim_or_board = false;
+        self.ball.touched_ground_since_release = false;
+        self.ball.release_cooldown_ticks = 0;
+        self.offside_snapshot_mask = 0;
+        self.last_shooter_team = u8::MAX;
+        self.tackle_cooldown_ticks = 0;
         self.prev_ball_pos = clamped_pos;
         self.prev_ball_vel = vel;
         self.prev_had_collision = false;
@@ -347,6 +465,251 @@ impl WorldState {
             self.ball.orientation = Vec3Fixed::UNIT_X;
         }
         self.ball.in_flight = true;
+    }
+
+    /// Assign clean ball possession (dribble/carry) to active athlete `athlete_idx`.
+    /// Returns `true` if the athlete is active and now carries the ball.
+    pub fn give_ball_possession(&mut self, athlete_idx: u8) -> bool {
+        let idx = athlete_idx as usize;
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        if idx >= active_n || !self.athletes[idx].active {
+            return false;
+        }
+        let a = self.athletes[idx];
+        let tp = self.spec.team_physics;
+        let offset = if tp.enabled { tp.dribble_offset_m } else { Fixed64::HALF };
+        let carry_y = if tp.enabled {
+            tp.carry_height_m.max(self.spec.ball.radius_m)
+        } else {
+            self.spec.ball.radius_m + Fixed64::ONE
+        };
+        let face = if a.facing.norm_sq() > Fixed64::EPSILON {
+            a.facing
+        } else if a.team == 0 {
+            Vec3Fixed::UNIT_X
+        } else {
+            Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO)
+        };
+        let ball_pos = Vec3Fixed::new(
+            a.pos.x + face.x * offset,
+            carry_y,
+            a.pos.z + face.z * offset,
+        );
+        self.ball.pos = ball_pos;
+        self.ball.vel = a.vel;
+        self.ball.omega = Vec3Fixed::ZERO;
+        self.ball.orientation = face;
+        self.ball.shot_origin = ball_pos;
+        self.ball.carrier_id = a.id;
+        self.ball.last_hitter_id = a.id;
+        self.ball.last_hitting_team = a.team;
+        self.ball.pass_origin_id = u8::MAX;
+        self.ball.pass_origin_team = u8::MAX;
+        self.ball.touched_rim_or_board = false;
+        self.ball.touched_ground_since_release = false;
+        self.ball.release_cooldown_ticks = 0;
+        self.ball.in_flight = false;
+        self.offside_snapshot_mask = 0;
+        self.last_shooter_team = u8::MAX;
+        self.tackle_cooldown_ticks = 0;
+        self.prev_ball_pos = ball_pos;
+        self.prev_ball_vel = a.vel;
+        self.prev_had_collision = false;
+        true
+    }
+
+    /// Deterministically place active athlete `athlete_idx` at `(pos, vel)` clamped to arena runoff.
+    pub fn set_athlete_pose(&mut self, athlete_idx: u8, pos: Vec3Fixed, vel: Vec3Fixed) -> bool {
+        let idx = athlete_idx as usize;
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        if idx >= active_n || !self.athletes[idx].active {
+            return false;
+        }
+        let runoff_x = self.spec.arena.half_length_x + Fixed64::from_int(3);
+        let runoff_z = self.spec.arena.half_width_z + Fixed64::from_int(3);
+        let a = &mut self.athletes[idx];
+        a.pos = Vec3Fixed::new(
+            pos.x.clamp(-runoff_x, runoff_x),
+            Fixed64::ZERO,
+            pos.z.clamp(-runoff_z, runoff_z),
+        );
+        a.vel = Vec3Fixed::new(vel.x, Fixed64::ZERO, vel.z);
+        if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
+            a.facing = a.vel.normalized();
+        }
+        true
+    }
+
+    /// Set the NFL line-of-scrimmage X coordinate `(m)` for forward-pass and tackle-spot yardage.
+    #[inline]
+    pub fn set_line_of_scrimmage_x(&mut self, x: Fixed64) {
+        self.line_of_scrimmage_x = x.clamp(-self.spec.arena.endzone_line_x, self.spec.arena.endzone_line_x);
+    }
+
+    /// Release an explicit pass/shot from `passer_idx` along unit `aim` direction with SI `(speed, loft_vy, omega)`.
+    /// Snapshots FIFA Law 11 `offside_snapshot_mask` at the exact instant of release for Soccer.
+    pub fn release_pass(
+        &mut self,
+        passer_idx: u8,
+        aim: Vec3Fixed,
+        speed: Fixed64,
+        loft_vy: Fixed64,
+        omega: Vec3Fixed,
+    ) -> bool {
+        let idx = passer_idx as usize;
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        if idx >= active_n || !self.athletes[idx].active {
+            return false;
+        }
+        let a = self.athletes[idx];
+        let dir = Vec3Fixed::new(aim.x, Fixed64::ZERO, aim.z).normalized();
+        let dir = if dir.norm_sq() > Fixed64::EPSILON {
+            dir
+        } else if a.team == 0 {
+            Vec3Fixed::UNIT_X
+        } else {
+            Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO)
+        };
+        let tp = self.spec.team_physics;
+        let offset = if tp.enabled { tp.dribble_offset_m } else { Fixed64::HALF };
+        let release_y = if tp.enabled {
+            tp.carry_height_m.max(self.spec.ball.radius_m)
+        } else {
+            self.spec.ball.radius_m + Fixed64::ONE
+        };
+        let release_pos = Vec3Fixed::new(
+            a.pos.x + dir.x * offset,
+            release_y,
+            a.pos.z + dir.z * offset,
+        );
+        let release_vel = Vec3Fixed::new(dir.x * speed, loft_vy, dir.z * speed);
+
+        self.launch_ball(release_pos, release_vel, omega);
+        self.ball.last_hitter_id = a.id;
+        self.ball.last_hitting_team = a.team;
+        self.ball.pass_origin_id = a.id;
+        self.ball.pass_origin_team = a.team;
+        self.ball.release_cooldown_ticks = (self.sim_hz / 8).max(1) as u16;
+        self.last_shooter_team = a.team;
+        if tp.offside_enabled {
+            self.offside_snapshot_mask = self.compute_soccer_offside_mask(a.team, a.id);
+        }
+        true
+    }
+
+    /// FIFA Law 11: X coordinate of the second-last defending opponent for `attacking_team`.
+    /// Team 0 attacks `+x` (defenders are Team 1 near `+half_length_x`); Team 1 attacks `-x`.
+    pub fn soccer_second_last_defender_x(&self, attacking_team: u8) -> Fixed64 {
+        let atk = attacking_team & 1;
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        let mut count = 0usize;
+        if atk == 0 {
+            let mut max1 = Fixed64::MIN;
+            let mut max2 = Fixed64::MIN;
+            for a in &self.athletes[..active_n] {
+                if !a.active || (a.team & 1) == atk {
+                    continue;
+                }
+                count += 1;
+                if a.pos.x >= max1 {
+                    max2 = max1;
+                    max1 = a.pos.x;
+                } else if a.pos.x > max2 {
+                    max2 = a.pos.x;
+                }
+            }
+            if count >= 2 {
+                max2
+            } else if count == 1 {
+                max1
+            } else {
+                self.spec.arena.half_length_x
+            }
+        } else {
+            let mut min1 = Fixed64::MAX;
+            let mut min2 = Fixed64::MAX;
+            for a in &self.athletes[..active_n] {
+                if !a.active || (a.team & 1) == atk {
+                    continue;
+                }
+                count += 1;
+                if a.pos.x <= min1 {
+                    min2 = min1;
+                    min1 = a.pos.x;
+                } else if a.pos.x < min2 {
+                    min2 = a.pos.x;
+                }
+            }
+            if count >= 2 {
+                min2
+            } else if count == 1 {
+                min1
+            } else {
+                -self.spec.arena.half_length_x
+            }
+        }
+    }
+
+    /// FIFA Law 11 effective offside line X coordinate for `attacking_team`:
+    /// `max(0, ball.x, second_last_defender_x)` for Team 0 (`+x`), mirrored for Team 1 (`-x`).
+    pub fn soccer_offside_line_x(&self, attacking_team: u8) -> Fixed64 {
+        let def2 = self.soccer_second_last_defender_x(attacking_team);
+        if (attacking_team & 1) == 0 {
+            Fixed64::ZERO.max(self.ball.pos.x).max(def2)
+        } else {
+            Fixed64::ZERO.min(self.ball.pos.x).min(def2)
+        }
+    }
+
+    /// FIFA Law 11 exact offside position check for `athlete_idx` when `attacking_team` plays a pass.
+    /// Returns `true` iff the athlete is an active teammate (`!= passer_id`) strictly:
+    /// 1. In the opponents' half of the field (`x > 0` for Team 0; `x < 0` for Team 1),
+    /// 2. Nearer the opponents' goal line than the ball, AND
+    /// 3. Nearer the opponents' goal line than the second-last opponent (level is ONSIDE!).
+    pub fn is_athlete_in_offside_position(
+        &self,
+        athlete_idx: usize,
+        attacking_team: u8,
+        passer_id: u8,
+    ) -> bool {
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        if athlete_idx >= active_n {
+            return false;
+        }
+        let a = &self.athletes[athlete_idx];
+        let atk = attacking_team & 1;
+        if !a.active || (a.team & 1) != atk || a.id == passer_id {
+            return false;
+        }
+        let line_x = self.soccer_offside_line_x(atk);
+        if atk == 0 {
+            a.pos.x > line_x
+        } else {
+            a.pos.x < line_x
+        }
+    }
+
+    /// Compute the 22-bit FIFA Law 11 offside bitmask across all active teammates of `attacking_team`.
+    pub fn compute_soccer_offside_mask(&self, attacking_team: u8, passer_id: u8) -> u32 {
+        let active_n = (self.active_athlete_count as usize).min(MAX_ATHLETES);
+        let atk = attacking_team & 1;
+        let line_x = self.soccer_offside_line_x(atk);
+        let mut mask = 0u32;
+        for idx in 0..active_n {
+            let a = &self.athletes[idx];
+            if !a.active || (a.team & 1) != atk || a.id == passer_id {
+                continue;
+            }
+            let offside = if atk == 0 {
+                a.pos.x > line_x
+            } else {
+                a.pos.x < line_x
+            };
+            if offside {
+                mask |= 1u32 << idx;
+            }
+        }
+        mask
     }
 
     /// Frameless continuous-time evaluator for ANY display refresh rate (60 Hz, VRR, 1000 Hz, beam-racing).
@@ -477,6 +840,20 @@ pub fn world_state_hash(world: &WorldState) -> u64 {
     h.write_u8(world.ball.last_hitter_id);
     h.write_u8(world.ball.last_hitting_team);
     h.write_u8(world.ball.in_flight as u8);
+
+    // Team-sport multi-body state (gated on `team_physics.enabled` so 1v1 racket sports pay 0 ns).
+    if world.spec.team_physics.enabled {
+        h.write_u8(world.ball.carrier_id);
+        h.write_u8(world.ball.pass_origin_id);
+        h.write_u8(world.ball.pass_origin_team);
+        h.write_u8(world.ball.touched_rim_or_board as u8);
+        h.write_u8(world.ball.touched_ground_since_release as u8);
+        h.write_u16(world.ball.release_cooldown_ticks);
+        h.write_u32(world.offside_snapshot_mask);
+        h.write_fixed(world.line_of_scrimmage_x);
+        h.write_u8(world.last_shooter_team);
+        h.write_u16(world.tackle_cooldown_ticks);
+    }
 
     // Active athletes only (0..active_athlete_count) so 1v1/2v2 pays zero hashing overhead.
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
@@ -649,48 +1026,98 @@ fn build_team_formation(spec: &SportSpec, per_team: usize) -> [AthleteState; MAX
 /// Advance `world` by exactly one simulation tick (`world.dt = 1 / world.sim_hz`),
 /// returning sport-blind observations.
 pub fn step_world(world: &mut WorldState, controls: &[AthleteInput; MAX_ATHLETES]) -> WorldObservation {
-    let mut obs = WorldObservation {
-        tick: world.tick,
-        athlete_struck: u8::MAX,
-        ..WorldObservation::default()
-    };
+    let mut obs = WorldObservation::empty(world.tick);
 
     // Capture start-of-tick ball kinematics for frameless Cubic Hermite C¹ render evaluation.
     world.prev_ball_pos = world.ball.pos;
     world.prev_ball_vel = world.ball.vel;
 
-    // 1. Update athlete locomotion, early charge, dive lunge, and ball strikes.
-    step_athletes(world, controls, &mut obs);
-
-    // 2. Integrate ball aerodynamics & gravity via 4th-order Runge-Kutta over `world.dt`.
-    let p0 = world.ball.pos;
-    let (v_rk4, w_rk4, ori_rk4, dp_rk4) = rk4_integrate_ball(world);
-    world.ball.vel = v_rk4;
-    world.ball.omega = w_rk4;
-    world.ball.orientation = ori_rk4;
-
-    // 3. Swept CCD / TOI resolution over trajectory segment p0 -> p0 + dp_rk4.
-    resolve_swept_ccd(world, p0, dp_rk4, &mut obs);
-    world.prev_had_collision = obs.collision != CollisionKind::None || obs.athlete_struck != u8::MAX;
-
-    // 4. Net crossing check (when net collider is present and ball was not blocked).
-    if world.spec.net.present {
-        let p1_x = world.ball.pos.x;
-        if p0.x < Fixed64::ZERO && p1_x >= Fixed64::ZERO {
-            obs.crossed_net = true;
-            obs.crossed_net_dir = 1;
-        } else if p0.x > Fixed64::ZERO && p1_x <= Fixed64::ZERO {
-            obs.crossed_net = true;
-            obs.crossed_net_dir = -1;
+    let team_enabled = world.spec.team_physics.enabled;
+    if team_enabled {
+        if world.ball.release_cooldown_ticks > 0 {
+            world.ball.release_cooldown_ticks -= 1;
+        }
+        if world.tackle_cooldown_ticks > 0 {
+            world.tackle_cooldown_ticks -= 1;
         }
     }
 
-    // 5. Scoring sensor checks (basketball hoop & soccer/football goal crossing).
-    check_scoring_sensors(world, p0, &mut obs);
+    // 1. Update athlete locomotion, early charge, dive lunge, and ball strikes/pass releases.
+    step_athletes(world, controls, &mut obs);
 
-    // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
-    clamp_containment(world);
+    // 1b. Team-sport multi-body contact separation, basketball screens, and tackle/steal contacts.
+    if team_enabled {
+        let carrier_collided_opp = resolve_athlete_collisions_and_screens(world, &mut obs);
+        resolve_tackle_and_steal_contacts(world, controls, carrier_collided_opp, &mut obs);
+    }
 
+    // 2. Ball integration: smooth dribble/carry pocket if possessed, freeze on NFL tackle dead ball,
+    //    otherwise RK4 + swept CCD.
+    if team_enabled && world.ball.carrier_id != u8::MAX {
+        step_carried_ball(world);
+    } else if team_enabled && obs.tackle_contact && world.spec.team_physics.forward_pass_enabled {
+        // NFL tackle down-by-contact: play ends immediately with ball dead at tackle spot.
+        world.prev_had_collision = true;
+    } else {
+        // Integrate ball aerodynamics & gravity via 4th-order Runge-Kutta over `world.dt`.
+        let p0 = world.ball.pos;
+        let (v_rk4, w_rk4, ori_rk4, dp_rk4) = rk4_integrate_ball(world);
+        world.ball.vel = v_rk4;
+        world.ball.omega = w_rk4;
+        world.ball.orientation = ori_rk4;
+
+        // 3. Swept CCD / TOI resolution over trajectory segment p0 -> p0 + dp_rk4.
+        resolve_swept_ccd(world, p0, dp_rk4, &mut obs);
+        world.prev_had_collision = obs.collision != CollisionKind::None || obs.athlete_struck != u8::MAX;
+
+        if team_enabled {
+            if obs.hit_rim || obs.hit_backboard {
+                world.ball.touched_rim_or_board = true;
+            }
+            if obs.bounced_ground {
+                if world.spec.team_physics.forward_pass_enabled
+                    && world.ball.pass_origin_id != u8::MAX
+                    && !world.ball.touched_ground_since_release
+                {
+                    // NFL Rule 8: Forward pass hitting the turf before reception is incomplete.
+                    obs.pass_incomplete = true;
+                    world.ball.pass_origin_id = u8::MAX;
+                    world.ball.pass_origin_team = u8::MAX;
+                }
+                world.ball.touched_ground_since_release = true;
+            }
+        }
+
+        // 4. Net crossing check (when net collider is present and ball was not blocked).
+        if world.spec.net.present {
+            let p1_x = world.ball.pos.x;
+            if p0.x < Fixed64::ZERO && p1_x >= Fixed64::ZERO {
+                obs.crossed_net = true;
+                obs.crossed_net_dir = 1;
+            } else if p0.x > Fixed64::ZERO && p1_x <= Fixed64::ZERO {
+                obs.crossed_net = true;
+                obs.crossed_net_dir = -1;
+            }
+        }
+
+        // 5. Scoring sensor checks (basketball hoop & soccer/football goal crossing).
+        check_scoring_sensors(world, p0, &mut obs);
+        if team_enabled && obs.scored_side != 0 {
+            world.ball.touched_rim_or_board = false;
+            world.last_shooter_team = u8::MAX;
+            world.offside_snapshot_mask = 0;
+        }
+
+        // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
+        clamp_containment(world);
+
+        // 7. Team-sport loose-ball pickup, pass reception, interception, offside & rebound sensors.
+        if team_enabled && obs.scored_side == 0 {
+            resolve_ball_capture_and_sensors(world, controls, &mut obs);
+        }
+    }
+
+    obs.ball_carrier_id = world.ball.carrier_id;
     world.tick = world.tick.wrapping_add(1);
     obs.tick = world.tick;
     obs
@@ -715,11 +1142,7 @@ pub fn step_world_accum(
     }
     world.tick_accum_q32 += ticks_delta;
 
-    let mut last_obs = WorldObservation {
-        tick: world.tick,
-        athlete_struck: u8::MAX,
-        ..WorldObservation::default()
-    };
+    let mut last_obs = WorldObservation::empty(world.tick);
 
     let mut steps_run = 0u32;
     while world.tick_accum_q32 >= Fixed64::ONE && steps_run < max_substeps {
@@ -761,10 +1184,43 @@ fn merge_observations(acc: &mut WorldObservation, step: WorldObservation) {
         acc.athlete_struck = step.athlete_struck;
         acc.sweet_spot_strike |= step.sweet_spot_strike;
     }
+    acc.ball_carrier_id = step.ball_carrier_id;
+    acc.athlete_contacts = acc.athlete_contacts.saturating_add(step.athlete_contacts);
+    if step.pass_released_by != u8::MAX {
+        acc.pass_released_by = step.pass_released_by;
+    }
+    if step.pass_receiver_id != u8::MAX {
+        acc.pass_receiver_id = step.pass_receiver_id;
+    }
+    acc.pass_completed |= step.pass_completed;
+    acc.pass_intercepted |= step.pass_intercepted;
+    acc.pass_incomplete |= step.pass_incomplete;
+    if step.offside_detected {
+        acc.offside_detected = true;
+        acc.offside_athlete_id = step.offside_athlete_id;
+        acc.offside_team = step.offside_team;
+    }
+    if step.tackle_contact {
+        acc.tackle_contact = true;
+        acc.tackler_id = step.tackler_id;
+        acc.tackled_id = step.tackled_id;
+        acc.tackle_spot_x = step.tackle_spot_x;
+    }
+    if step.rebound_athlete_id != u8::MAX {
+        acc.rebound_athlete_id = step.rebound_athlete_id;
+        acc.rebound_offensive |= step.rebound_offensive;
+        acc.rebound_defensive |= step.rebound_defensive;
+    }
+    if step.screen_contact {
+        acc.screen_contact = true;
+        acc.screen_legal = step.screen_legal;
+        acc.screener_id = step.screener_id;
+        acc.screened_id = step.screened_id;
+    }
 }
 
 /// Arcade-crisp athlete locomotion controller: tight momentum, early shot charge,
-/// sweet-spot detection, dive lunge, and post-dive recovery lock.
+/// sweet-spot detection, dive lunge, post-dive recovery lock, and carrier pass/shot release.
 fn step_athletes(
     world: &mut WorldState,
     controls: &[AthleteInput; MAX_ATHLETES],
@@ -772,6 +1228,7 @@ fn step_athletes(
 ) {
     let surf = world.spec.surface;
     let arena = world.spec.arena;
+    let tp = world.spec.team_physics;
     let charge_rate = Fixed64::from_f64(4.5); // ~0.22s to full charge
     let dive_speed = Fixed64::from_f64(9.5);
     let dive_dur = Fixed64::from_f64(0.22);
@@ -783,12 +1240,15 @@ fn step_athletes(
     let dive_reach = Fixed64::from_f64(2.95);
 
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    let mut pending_offside_snapshot: Option<(u8, u8)> = None;
+
     for idx in 0..active_n {
         let a = &mut world.athletes[idx];
         if !a.active {
             continue;
         }
         let inp = controls[idx];
+        let is_carrier = tp.enabled && world.ball.carrier_id == a.id;
 
         // Update dive & recovery timers
         if a.dive_timer > Fixed64::ZERO {
@@ -818,7 +1278,7 @@ fn step_athletes(
             };
 
         if a.recovery_timer > Fixed64::ZERO {
-            // Slide deceleration during dive recovery
+            // Slide deceleration during dive or tackle recovery
             if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
                 let v_mag = a.vel.norm();
                 let drop = surf.athlete_decel * dt;
@@ -829,8 +1289,13 @@ fn step_athletes(
                 }
             }
         } else {
+            let max_speed = if is_carrier {
+                surf.athlete_max_speed * tp.carrier_speed_scale
+            } else {
+                surf.athlete_max_speed
+            };
             let target_vel = if has_move {
-                move_dir.scale(surf.athlete_max_speed)
+                move_dir.scale(max_speed)
             } else {
                 Vec3Fixed::ZERO
             };
@@ -870,7 +1335,8 @@ fn step_athletes(
             dist_xz = Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).norm();
 
             let should_dive = inp.dive_pressed
-                || (inp.strike_pressed
+                || (!is_carrier
+                    && inp.strike_pressed
                     && dist_xz > normal_reach
                     && dist_xz <= dive_reach
                     && a.recovery_timer == Fixed64::ZERO);
@@ -900,9 +1366,89 @@ fn step_athletes(
             a.pos.z = a.pos.z.clamp(-runoff_z, runoff_z);
         }
 
-        // Strike contact execution
+        // Carrier pass / shot release (team sports when this athlete possesses the ball)
+        if is_carrier && inp.strike_pressed && a.recovery_timer == Fixed64::ZERO {
+            let sweet = a.charge >= sweet_min && a.charge <= sweet_max;
+            let power_mult = Fixed64::ONE
+                + a.charge * Fixed64::from_f64(0.22)
+                + if sweet { Fixed64::from_f64(0.15) } else { Fixed64::ZERO };
+            let target_dir_x = if a.team == 0 { Fixed64::ONE } else { Fixed64::NEG_ONE };
+            let raw_aim = if inp.aim_x.abs() > Fixed64::EPSILON || inp.aim_z.abs() > Fixed64::EPSILON {
+                Vec3Fixed::new(inp.aim_x, Fixed64::ZERO, inp.aim_z)
+            } else if a.facing.norm_sq() > Fixed64::EPSILON {
+                a.facing
+            } else {
+                Vec3Fixed::new(target_dir_x, Fixed64::ZERO, Fixed64::ZERO)
+            };
+            let aim = raw_aim.normalized();
+            let release_pos = Vec3Fixed::new(
+                a.pos.x + aim.x * tp.dribble_offset_m,
+                tp.carry_height_m.max(world.spec.ball.radius_m),
+                a.pos.z + aim.z * tp.dribble_offset_m,
+            );
+
+            let (new_vel, new_omega) = if inp.shot_type == ShotType::Pass {
+                let speed = tp.pass_speed_mps * power_mult;
+                let vel = Vec3Fixed::new(aim.x * speed, tp.pass_loft_mps, aim.z * speed);
+                let omega = if tp.pass_axial_spin > Fixed64::ZERO {
+                    vel.normalized().scale(tp.pass_axial_spin)
+                } else {
+                    Vec3Fixed::new(Fixed64::ZERO, Fixed64::ZERO, -aim.x * Fixed64::from_int(12))
+                };
+                obs.pass_released_by = a.id;
+                (vel, omega)
+            } else {
+                let (base_speed, loft_vy, spin_y, spin_z_sign) = match inp.shot_type {
+                    ShotType::Lob => (Fixed64::from_int(15), Fixed64::from_f64(11.5), Fixed64::ZERO, -target_dir_x * Fixed64::HALF),
+                    ShotType::Shoot => (Fixed64::from_int(22), Fixed64::from_f64(7.2), Fixed64::ZERO, target_dir_x),
+                    ShotType::Kick => (Fixed64::from_int(28), Fixed64::from_f64(5.2), Fixed64::from_int(18), Fixed64::ZERO),
+                    _ => (Fixed64::from_int(24), Fixed64::from_f64(4.5), Fixed64::from_int(12), Fixed64::ZERO),
+                };
+                let speed = base_speed * power_mult;
+                let vel = Vec3Fixed::new(aim.x * speed, loft_vy, aim.z * speed);
+                let spin_mag = Fixed64::from_int(28) * power_mult;
+                let omega = Vec3Fixed::new(Fixed64::ZERO, spin_y, spin_z_sign * spin_mag);
+                (vel, omega)
+            };
+
+            world.ball.pos = release_pos;
+            world.ball.vel = new_vel;
+            world.ball.omega = new_omega;
+            let v_norm = new_vel.norm();
+            if v_norm > Fixed64::EPSILON {
+                world.ball.orientation = new_vel.div_scalar(v_norm);
+            }
+            world.ball.shot_origin = release_pos;
+            world.ball.carrier_id = u8::MAX;
+            world.ball.last_hitter_id = a.id;
+            world.ball.last_hitting_team = a.team;
+            world.ball.pass_origin_id = a.id;
+            world.ball.pass_origin_team = a.team;
+            world.ball.touched_rim_or_board = false;
+            world.ball.touched_ground_since_release = false;
+            world.ball.release_cooldown_ticks = (world.sim_hz / 8).max(1) as u16;
+            world.ball.in_flight = true;
+            world.last_shooter_team = a.team;
+            if tp.offside_enabled {
+                pending_offside_snapshot = Some((a.team, a.id));
+            }
+
+            a.charge = Fixed64::ZERO;
+            a.charging = false;
+            a.sweet_spot_active = false;
+            obs.athlete_struck = a.id;
+            obs.sweet_spot_strike = sweet;
+            continue;
+        }
+
+        // Free-ball strike contact execution (racket sports + loose ball strike in team sports)
+        let ball_is_free = !tp.enabled || world.ball.carrier_id == u8::MAX;
         let reach_limit = if a.diving { dive_reach } else { normal_reach };
-        if inp.strike_pressed && dist_xz <= reach_limit && (a.recovery_timer == Fixed64::ZERO || a.diving) {
+        if ball_is_free
+            && inp.strike_pressed
+            && dist_xz <= reach_limit
+            && (a.recovery_timer == Fixed64::ZERO || a.diving)
+        {
             let sweet = a.charge >= sweet_min && a.charge <= sweet_max;
             let power_mult = Fixed64::ONE
                 + a.charge * Fixed64::from_f64(0.22)
@@ -936,6 +1482,20 @@ fn step_athletes(
             world.ball.last_hitter_id = a.id;
             world.ball.last_hitting_team = a.team;
             world.ball.in_flight = true;
+            if tp.enabled {
+                world.ball.pass_origin_id = a.id;
+                world.ball.pass_origin_team = a.team;
+                world.ball.touched_rim_or_board = false;
+                world.ball.touched_ground_since_release = false;
+                world.ball.release_cooldown_ticks = (world.sim_hz / 8).max(1) as u16;
+                world.last_shooter_team = a.team;
+                if inp.shot_type == ShotType::Pass {
+                    obs.pass_released_by = a.id;
+                }
+                if tp.offside_enabled {
+                    pending_offside_snapshot = Some((a.team, a.id));
+                }
+            }
 
             a.charge = Fixed64::ZERO;
             a.charging = false;
@@ -944,6 +1504,501 @@ fn step_athletes(
             obs.sweet_spot_strike = sweet;
         }
     }
+
+    if let Some((team, passer_id)) = pending_offside_snapshot {
+        world.offside_snapshot_mask = world.compute_soccer_offside_mask(team, passer_id);
+    }
+}
+
+/// Deterministic 2-iteration XZ cylindrical athlete-athlete collision separation, passive inelastic
+/// momentum exchange, and Basketball legal vs illegal moving screen sensor.
+///
+/// Returns the closest opposing athlete ID that physically collided with the active ball carrier
+/// (`u8::MAX` if none) for Football/Soccer tackle contact resolution.
+fn resolve_athlete_collisions_and_screens(
+    world: &mut WorldState,
+    obs: &mut WorldObservation,
+) -> u8 {
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    if active_n < 2 {
+        return u8::MAX;
+    }
+    let tp = world.spec.team_physics;
+    let min_dist = tp.body_radius_m + tp.body_radius_m;
+    if min_dist <= Fixed64::ZERO {
+        return u8::MAX;
+    }
+    let min_dist_sq_q64 = (min_dist.0 as i128) * (min_dist.0 as i128);
+    let e = tp.body_restitution.clamp(Fixed64::ZERO, Fixed64::ONE);
+    let one_plus_e = Fixed64::ONE + e;
+    let runoff_x = world.spec.arena.half_length_x + Fixed64::from_int(3);
+    let runoff_z = world.spec.arena.half_width_z + Fixed64::from_int(3);
+    let carrier_id = world.ball.carrier_id;
+    let carrier_team = if (carrier_id as usize) < active_n && world.athletes[carrier_id as usize].active {
+        Some(world.athletes[carrier_id as usize].team & 1)
+    } else {
+        None
+    };
+
+    let mut carrier_collided_opp = u8::MAX;
+    let mut best_carrier_dist_sq = i128::MAX;
+    let qtr = Fixed64::from_f64(0.25);
+    let three_qtr = Fixed64::from_f64(0.75);
+
+    for iter in 0..2 {
+        for i in 0..active_n {
+            if !world.athletes[i].active {
+                continue;
+            }
+            for j in (i + 1)..active_n {
+                if !world.athletes[j].active {
+                    continue;
+                }
+                let pi = world.athletes[i].pos;
+                let pj = world.athletes[j].pos;
+                let dx = pj.x - pi.x;
+                if dx.abs() >= min_dist {
+                    continue;
+                }
+                let dz = pj.z - pi.z;
+                if dz.abs() >= min_dist {
+                    continue;
+                }
+                let dist_sq_q64 = (dx.0 as i128) * (dx.0 as i128) + (dz.0 as i128) * (dz.0 as i128);
+                if dist_sq_q64 >= min_dist_sq_q64 {
+                    continue;
+                }
+
+                let dist = Fixed64::sqrt_q64_64(dist_sq_q64);
+                let (nx, nz) = if dist > Fixed64::EPSILON {
+                    (dx / dist, dz / dist)
+                } else if ((i + j) & 1) == 0 {
+                    (Fixed64::ONE, Fixed64::ZERO)
+                } else {
+                    (Fixed64::ZERO, Fixed64::ONE)
+                };
+
+                let ai = world.athletes[i];
+                let aj = world.athletes[j];
+                let opposing = (ai.team & 1) != (aj.team & 1);
+
+                // Default symmetric equal-mass separation & impulse shares.
+                let mut share_i = Fixed64::HALF;
+                let mut share_j = Fixed64::HALF;
+
+                if iter == 0 {
+                    obs.athlete_contacts = obs.athlete_contacts.saturating_add(1);
+
+                    // Track closest opposing body collision with active ball carrier.
+                    if opposing && carrier_id != u8::MAX {
+                        if ai.id == carrier_id && dist_sq_q64 < best_carrier_dist_sq {
+                            best_carrier_dist_sq = dist_sq_q64;
+                            carrier_collided_opp = aj.id;
+                        } else if aj.id == carrier_id && dist_sq_q64 < best_carrier_dist_sq {
+                            best_carrier_dist_sq = dist_sq_q64;
+                            carrier_collided_opp = ai.id;
+                        }
+                    }
+
+                    // Basketball legal stationary screen vs illegal moving screen sensor.
+                    if opposing && tp.screen_max_speed_mps > Fixed64::ZERO {
+                        let vi_speed = ai.vel.norm();
+                        let vj_speed = aj.vel.norm();
+                        if let Some(off_t) = carrier_team {
+                            // On-ball or off-ball screen by non-carrier offensive teammate against defender.
+                            let i_is_off_screener = (ai.team & 1) == off_t && ai.id != carrier_id;
+                            let j_is_off_screener = (aj.team & 1) == off_t && aj.id != carrier_id;
+                            if i_is_off_screener {
+                                let legal = vi_speed <= tp.screen_max_speed_mps;
+                                obs.screen_contact = true;
+                                obs.screen_legal = legal;
+                                obs.screener_id = ai.id;
+                                obs.screened_id = aj.id;
+                                if legal {
+                                    // Planted legal screener absorbs less displacement, rerouting defender!
+                                    share_i = qtr;
+                                    share_j = three_qtr;
+                                }
+                            } else if j_is_off_screener {
+                                let legal = vj_speed <= tp.screen_max_speed_mps;
+                                obs.screen_contact = true;
+                                obs.screen_legal = legal;
+                                obs.screener_id = aj.id;
+                                obs.screened_id = ai.id;
+                                if legal {
+                                    share_i = three_qtr;
+                                    share_j = qtr;
+                                }
+                            }
+                        } else {
+                            // Ball loose/in-flight: detect stationary off-ball screen against moving opponent.
+                            let moving_thresh = tp.screen_max_speed_mps * Fixed64::TWO;
+                            if vi_speed <= tp.screen_max_speed_mps && vj_speed > moving_thresh {
+                                obs.screen_contact = true;
+                                obs.screen_legal = true;
+                                obs.screener_id = ai.id;
+                                obs.screened_id = aj.id;
+                                share_i = qtr;
+                                share_j = three_qtr;
+                            } else if vj_speed <= tp.screen_max_speed_mps && vi_speed > moving_thresh {
+                                obs.screen_contact = true;
+                                obs.screen_legal = true;
+                                obs.screener_id = aj.id;
+                                obs.screened_id = ai.id;
+                                share_i = three_qtr;
+                                share_j = qtr;
+                            }
+                        }
+                    }
+                }
+
+                // 1. Positional separation so cylindrical bodies never overlap (`dist >= 2 * body_radius_m`).
+                let pen = (min_dist - dist).max(Fixed64::ZERO);
+                if pen > Fixed64::ZERO {
+                    let push_x_i = nx * (pen * share_i);
+                    let push_z_i = nz * (pen * share_i);
+                    let push_x_j = nx * (pen * share_j);
+                    let push_z_j = nz * (pen * share_j);
+                    world.athletes[i].pos.x = (pi.x - push_x_i).clamp(-runoff_x, runoff_x);
+                    world.athletes[i].pos.z = (pi.z - push_z_i).clamp(-runoff_z, runoff_z);
+                    world.athletes[j].pos.x = (pj.x + push_x_j).clamp(-runoff_x, runoff_x);
+                    world.athletes[j].pos.z = (pj.z + push_z_j).clamp(-runoff_z, runoff_z);
+                }
+
+                // 2. Passive damped normal velocity impulse (`0 <= e <= 1` guarantees KE_post <= KE_pre).
+                let rvx = aj.vel.x - ai.vel.x;
+                let rvz = aj.vel.z - ai.vel.z;
+                let v_rel_n = rvx * nx + rvz * nz;
+                if v_rel_n < Fixed64::ZERO {
+                    // Since share_i + share_j == 1.0, j_imp = -(1 + e) * v_rel_n.
+                    let j_imp = -one_plus_e * v_rel_n;
+                    let dv_i = j_imp * share_i;
+                    let dv_j = j_imp * share_j;
+                    world.athletes[i].vel.x -= nx * dv_i;
+                    world.athletes[i].vel.z -= nz * dv_i;
+                    world.athletes[j].vel.x += nx * dv_j;
+                    world.athletes[j].vel.z += nz * dv_j;
+                }
+            }
+        }
+    }
+
+    carrier_collided_opp
+}
+
+/// Resolve deterministic opponent tackle / dispossession / steal contacts against the active ball carrier.
+fn resolve_tackle_and_steal_contacts(
+    world: &mut WorldState,
+    controls: &[AthleteInput; MAX_ATHLETES],
+    carrier_collided_opp: u8,
+    obs: &mut WorldObservation,
+) {
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    let carrier_id = world.ball.carrier_id;
+    if carrier_id == u8::MAX || (carrier_id as usize) >= active_n || world.tackle_cooldown_ticks > 0 {
+        return;
+    }
+    let carrier = world.athletes[carrier_id as usize];
+    if !carrier.active {
+        return;
+    }
+
+    let tp = world.spec.team_physics;
+    let reach_sq_q64 = (tp.tackle_reach_m.0 as i128) * (tp.tackle_reach_m.0 as i128);
+    let mut best_tackler: Option<usize> = None;
+    let mut best_dist_sq: i128 = i128::MAX;
+
+    if carrier_collided_opp != u8::MAX
+        && (carrier_collided_opp as usize) < active_n
+        && (tp.forward_pass_enabled || tp.offside_enabled)
+    {
+        let o = world.athletes[carrier_collided_opp as usize];
+        if o.active
+            && (o.team & 1) != (carrier.team & 1)
+            && (o.recovery_timer == Fixed64::ZERO || o.diving)
+        {
+            best_tackler = Some(carrier_collided_opp as usize);
+            best_dist_sq = 0;
+        }
+    }
+
+    if best_tackler.is_none() {
+        for idx in 0..active_n {
+            let opp = world.athletes[idx];
+            if !opp.active || (opp.team & 1) == (carrier.team & 1) {
+                continue;
+            }
+            if opp.recovery_timer > Fixed64::ZERO && !opp.diving {
+                continue;
+            }
+            let inp = controls[idx];
+            let active_attempt = inp.dive_pressed || inp.strike_pressed || opp.diving;
+            if !active_attempt {
+                continue;
+            }
+            let dx = opp.pos.x - carrier.pos.x;
+            let dz = opp.pos.z - carrier.pos.z;
+            if dx.abs() > tp.tackle_reach_m || dz.abs() > tp.tackle_reach_m {
+                continue;
+            }
+            let dist_sq_q64 = (dx.0 as i128) * (dx.0 as i128) + (dz.0 as i128) * (dz.0 as i128);
+            if dist_sq_q64 > reach_sq_q64 {
+                continue;
+            }
+            // In Basketball, clean steals require active reach in front of the carrier's dribble pocket.
+            if tp.rebound_enabled {
+                let to_opp_dot = dx * carrier.facing.x + dz * carrier.facing.z;
+                if to_opp_dot < Fixed64::ZERO {
+                    continue;
+                }
+            }
+            if dist_sq_q64 < best_dist_sq {
+                best_dist_sq = dist_sq_q64;
+                best_tackler = Some(idx);
+            }
+        }
+    }
+
+    let Some(t_idx) = best_tackler else {
+        return;
+    };
+
+    let tackler_id = world.athletes[t_idx].id;
+    let tackler_team = world.athletes[t_idx].team;
+    obs.tackle_contact = true;
+    obs.tackler_id = tackler_id;
+    obs.tackled_id = carrier.id;
+    obs.tackle_spot_x = carrier.pos.x;
+
+    if tp.forward_pass_enabled {
+        // NFL Rule 7 §2: Ball carrier downed by contact -> play ends at exact spot, ball becomes dead.
+        world.athletes[carrier_id as usize].vel = world.athletes[carrier_id as usize].vel.scale(Fixed64::from_f64(0.20));
+        world.athletes[carrier_id as usize].recovery_timer = Fixed64::from_f64(0.55);
+        world.athletes[t_idx].vel = world.athletes[t_idx].vel.scale(Fixed64::from_f64(0.35));
+        world.athletes[t_idx].recovery_timer = Fixed64::from_f64(0.35);
+        world.ball.carrier_id = u8::MAX;
+        world.ball.in_flight = false;
+        world.ball.vel = Vec3Fixed::ZERO;
+        world.ball.omega = Vec3Fixed::ZERO;
+        world.ball.pos = Vec3Fixed::new(carrier.pos.x, world.spec.ball.radius_m, carrier.pos.z);
+        world.tackle_cooldown_ticks = (world.sim_hz / 4).max(1) as u16;
+    } else {
+        // Soccer standing/slide tackle or Basketball steal -> clean dispossession & turnover!
+        world.athletes[carrier_id as usize].recovery_timer = Fixed64::from_f64(0.30);
+        world.athletes[carrier_id as usize].vel = world.athletes[carrier_id as usize].vel.scale(Fixed64::HALF);
+        world.ball.carrier_id = tackler_id;
+        world.ball.last_hitter_id = tackler_id;
+        world.ball.last_hitting_team = tackler_team;
+        world.ball.pass_origin_id = u8::MAX;
+        world.ball.pass_origin_team = u8::MAX;
+        world.ball.touched_rim_or_board = false;
+        world.ball.touched_ground_since_release = false;
+        world.offside_snapshot_mask = 0;
+        world.last_shooter_team = u8::MAX;
+        world.tackle_cooldown_ticks = (world.sim_hz / 3).max(1) as u16;
+    }
+}
+
+/// Update ball kinematics smoothly while possessed/dribbled by `world.ball.carrier_id`.
+fn step_carried_ball(world: &mut WorldState) {
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    let cid = world.ball.carrier_id as usize;
+    if cid >= active_n || !world.athletes[cid].active {
+        world.ball.carrier_id = u8::MAX;
+        return;
+    }
+    let a = world.athletes[cid];
+    let tp = world.spec.team_physics;
+    let r = world.spec.ball.radius_m;
+    let face = if a.facing.norm_sq() > Fixed64::EPSILON {
+        a.facing
+    } else if a.team == 0 {
+        Vec3Fixed::UNIT_X
+    } else {
+        Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO)
+    };
+
+    let px = (a.pos.x + face.x * tp.dribble_offset_m)
+        .clamp(-world.spec.arena.containment_x, world.spec.arena.containment_x);
+    let pz = (a.pos.z + face.z * tp.dribble_offset_m)
+        .clamp(-world.spec.arena.containment_z, world.spec.arena.containment_z);
+
+    if tp.dribble_bounces {
+        // Basketball live deterministic rhythmic bounce (`~1.8 Hz`) between floor `r` and `carry_height_m`.
+        let t_sec = Fixed64::from_int(world.tick as i64) * world.dt;
+        let phase = Fixed64::TAU * Fixed64::from_f64(1.8) * t_sec;
+        let s = phase.sin();
+        let bounce_span = (tp.carry_height_m - r).max(Fixed64::from_f64(0.25));
+        let py = r + s.abs() * bounce_span;
+        let vy_sign = if s >= Fixed64::ZERO { Fixed64::ONE } else { Fixed64::NEG_ONE };
+        let vy = phase.cos() * vy_sign * bounce_span * Fixed64::TAU * Fixed64::from_f64(1.8);
+        world.ball.pos = Vec3Fixed::new(px, py, pz);
+        world.ball.vel = Vec3Fixed::new(a.vel.x, vy, a.vel.z);
+        world.ball.omega = Vec3Fixed::new(Fixed64::ZERO, Fixed64::ZERO, -face.x * Fixed64::from_int(8));
+        world.prev_had_collision = py <= r + Fixed64::from_f64(0.03);
+    } else if tp.offside_enabled {
+        // Soccer turf dribble: pure-rolling contact condition `omega = (vz/r, 0, -vx/r)`.
+        world.ball.pos = Vec3Fixed::new(px, r, pz);
+        world.ball.vel = Vec3Fixed::new(a.vel.x, Fixed64::ZERO, a.vel.z);
+        if r > Fixed64::EPSILON {
+            world.ball.omega = Vec3Fixed::new(a.vel.z / r, Fixed64::ZERO, -a.vel.x / r);
+        } else {
+            world.ball.omega = Vec3Fixed::ZERO;
+        }
+        world.prev_had_collision = false;
+    } else {
+        // Football tucked carry at chest height with nose aligned to carrier facing.
+        world.ball.pos = Vec3Fixed::new(px, tp.carry_height_m.max(r), pz);
+        world.ball.vel = a.vel;
+        world.ball.omega = Vec3Fixed::ZERO;
+        world.ball.orientation = face;
+        world.prev_had_collision = false;
+    }
+    world.ball.in_flight = false;
+}
+
+/// Resolve loose-ball pickup, teammate pass reception, defensive interception,
+/// FIFA Law 11 offside offense trigger, NFL Rule 8 in-bounds air catch, and NBA/FIBA rebounds.
+fn resolve_ball_capture_and_sensors(
+    world: &mut WorldState,
+    controls: &[AthleteInput; MAX_ATHLETES],
+    obs: &mut WorldObservation,
+) {
+    if world.ball.carrier_id != u8::MAX || obs.pass_incomplete {
+        return;
+    }
+    let tp = world.spec.team_physics;
+    if world.ball.pos.y > tp.control_height_m {
+        return;
+    }
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    let live_team_play = world.ball.pass_origin_id != u8::MAX
+        || world.ball.touched_rim_or_board
+        || (active_n > 2 && world.ball.last_hitter_id != u8::MAX);
+
+    let normal_r = tp.control_radius_m;
+    let dive_r = (tp.control_radius_m * Fixed64::from_f64(1.45)).max(Fixed64::from_f64(1.65));
+
+    let mut best_idx: Option<usize> = None;
+    let mut best_dist_sq: i128 = i128::MAX;
+
+    for idx in 0..active_n {
+        let a = world.athletes[idx];
+        if !a.active || (a.recovery_timer > Fixed64::ZERO && !a.diving) {
+            continue;
+        }
+        if world.ball.release_cooldown_ticks > 0 && world.ball.pass_origin_id == a.id {
+            continue;
+        }
+        let inp = controls[idx];
+        let athlete_active_intent = inp.move_x != Fixed64::ZERO
+            || inp.move_z != Fixed64::ZERO
+            || inp.charge_held
+            || inp.strike_pressed
+            || inp.dive_pressed
+            || a.vel.x != Fixed64::ZERO
+            || a.vel.z != Fixed64::ZERO;
+        if !live_team_play && !athlete_active_intent {
+            continue;
+        }
+
+        let reach = if a.diving { dive_r } else { normal_r };
+        let dx = world.ball.pos.x - a.pos.x;
+        if dx.abs() > reach {
+            continue;
+        }
+        let dz = world.ball.pos.z - a.pos.z;
+        if dz.abs() > reach {
+            continue;
+        }
+        let dist_sq_q64 = (dx.0 as i128) * (dx.0 as i128) + (dz.0 as i128) * (dz.0 as i128);
+        let reach_sq_q64 = (reach.0 as i128) * (reach.0 as i128);
+        if dist_sq_q64 > reach_sq_q64 {
+            continue;
+        }
+        if dist_sq_q64 < best_dist_sq {
+            best_dist_sq = dist_sq_q64;
+            best_idx = Some(idx);
+        }
+    }
+
+    let Some(winner_idx) = best_idx else {
+        return;
+    };
+
+    let winner = world.athletes[winner_idx];
+    let prev_passer = world.ball.pass_origin_id;
+    let prev_pass_team = world.ball.pass_origin_team;
+    let hit_rim_or_board = world.ball.touched_rim_or_board;
+    let touched_ground = world.ball.touched_ground_since_release;
+
+    // 1. NFL Rule 8: Forward pass reception requires clean air catch AND receiver feet in bounds!
+    if tp.forward_pass_enabled && prev_passer != u8::MAX {
+        let feet_in_bounds = is_in_bounds(&world.spec, winner.pos);
+        if touched_ground || !feet_in_bounds {
+            obs.pass_incomplete = true;
+            world.ball.pass_origin_id = u8::MAX;
+            world.ball.pass_origin_team = u8::MAX;
+            return;
+        }
+        if (winner.team & 1) == (prev_pass_team & 1) && winner.id != prev_passer {
+            obs.pass_completed = true;
+            obs.pass_receiver_id = winner.id;
+        } else if (winner.team & 1) != (prev_pass_team & 1) {
+            obs.pass_intercepted = true;
+            obs.pass_receiver_id = winner.id;
+        }
+    }
+
+    // 2. FIFA Law 11: Soccer offside offense triggers when an athlete flagged at moment-of-pass touches it!
+    if tp.offside_enabled && prev_passer != u8::MAX {
+        if (winner.team & 1) == (prev_pass_team & 1) && winner.id != prev_passer {
+            if (world.offside_snapshot_mask & (1u32 << winner.id)) != 0 {
+                obs.offside_detected = true;
+                obs.offside_athlete_id = winner.id;
+                obs.offside_team = winner.team & 1;
+            } else {
+                obs.pass_completed = true;
+                obs.pass_receiver_id = winner.id;
+            }
+        } else if (winner.team & 1) != (prev_pass_team & 1) {
+            obs.pass_intercepted = true;
+            obs.pass_receiver_id = winner.id;
+        }
+    }
+
+    // 3. Basketball pass handoff / interception & offensive vs defensive rebound sensor!
+    if tp.rebound_enabled {
+        if hit_rim_or_board && world.last_shooter_team != u8::MAX {
+            obs.rebound_athlete_id = winner.id;
+            if (winner.team & 1) == (world.last_shooter_team & 1) {
+                obs.rebound_offensive = true;
+            } else {
+                obs.rebound_defensive = true;
+            }
+        } else if prev_passer != u8::MAX {
+            if (winner.team & 1) == (prev_pass_team & 1) && winner.id != prev_passer {
+                obs.pass_completed = true;
+                obs.pass_receiver_id = winner.id;
+            } else if (winner.team & 1) != (prev_pass_team & 1) {
+                obs.pass_intercepted = true;
+                obs.pass_receiver_id = winner.id;
+            }
+        }
+    }
+
+    // Transfer ball possession cleanly to `winner`.
+    world.ball.carrier_id = winner.id;
+    world.ball.in_flight = false;
+    world.ball.last_hitter_id = winner.id;
+    world.ball.last_hitting_team = winner.team;
+    world.ball.pass_origin_id = u8::MAX;
+    world.ball.pass_origin_team = u8::MAX;
+    world.ball.touched_rim_or_board = false;
+    world.ball.touched_ground_since_release = false;
+    world.offside_snapshot_mask = 0;
+    world.last_shooter_team = u8::MAX;
+    world.tackle_cooldown_ticks = (world.sim_hz / 12).max(1) as u16;
 }
 
 #[derive(Copy, Clone)]
