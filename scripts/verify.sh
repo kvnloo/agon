@@ -42,5 +42,14 @@ node proofs/bend/verify_bend.mjs
 echo "=== 9. Non-authoritative GPU batch compute benchmark & Determinism Firewall ==="
 cargo run --release -p agon-gpu --bin agon-gpu-bench -- --quick
 
+echo "=== 10. Go GGPO UDP/WebSocket relay & 2-client cross-play rollback E2E ==="
+if ! command -v go >/dev/null 2>&1; then
+  echo "ERROR: Go toolchain (go >= 1.22) is required to verify services/agon-relay." >&2
+  exit 1
+fi
+(cd services/agon-relay && go vet ./... && go test -count=1 -race ./...)
+cargo build --release -p agon --bin agon-relay-peer
+node --test services/agon-relay/test/crossplay_e2e.test.mjs
+
 echo ""
 echo "ALL AGON VERIFICATION GATES PASSED."

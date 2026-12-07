@@ -38,7 +38,7 @@ pub use physics::{
 };
 pub use rollback::{
     DEFAULT_ROLLBACK_WINDOW, HIGH_RATE_ROLLBACK_WINDOW, RollbackEvent, RollbackSession,
-    RollbackStats, RollbackStepResult,
+    RollbackStats, RollbackStepResult, ULTRA_RATE_ROLLBACK_WINDOW,
 };
 pub use rules::{
     BasketballConfig, BasketballEvent, BasketballRuleProfile, BasketballState, CourtSide,

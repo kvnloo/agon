@@ -59,6 +59,12 @@ else
   echo "  bend:  not installed (optional for fast setup; run 'bash scripts/install-bend.sh' for formal Bend proofs)"
 fi
 
+if command -v go >/dev/null 2>&1; then
+  echo "  go:    $(go version) (optional: installed for services/agon-relay)"
+else
+  echo "  go:    not installed (optional for fast setup; needed for services/agon-relay)"
+fi
+
 if [ "${CHECK_ONLY}" -eq 1 ]; then
   exit 0
 fi

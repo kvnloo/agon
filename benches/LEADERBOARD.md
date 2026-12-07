@@ -46,5 +46,4 @@ Strictly gated behind the **Agon Determinism Firewall** (`require_bit_exact_roll
 ## Open Optimization Targets (PRs Welcome!)
 
 1. **Explicit `std::arch` NEON / AVX2 / AVX-512 Wide-Lane SoA (`step_4_q32` / `step_8_q32`)**: Vectorize across 4–8 worlds per core inside `batch.rs`.
-2. **Additional Community Sports (`sports/_template/`)**: Padel (FIP glass walls), Table Tennis (ITTF high-spin), Volleyball (FIVB 3-touch).
-3. **Go GGPO Relay & Cross-Play Matchmaker**: Lightweight UDP/WebSocket relay with `negotiate_match_sim_hz`.
+2. **Additional Community Sports (`sports/_template/`)**: Badminton, Squash, Baseball, Golf, Cricket (Padel, Table Tennis & Volleyball shipped!).

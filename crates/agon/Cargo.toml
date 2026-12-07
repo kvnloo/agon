@@ -20,3 +20,7 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 [[bin]]
 name = "agon-bench"
 path = "src/bin/agon-bench.rs"
+
+[[bin]]
+name = "agon-relay-peer"
+path = "src/bin/agon-relay-peer.rs"

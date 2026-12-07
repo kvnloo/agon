@@ -101,6 +101,7 @@ Agon treats sports rules and numerical invariants as executable proofs rather th
 | **Exhaustive Reachability Prover** | `node proofs/invariants/verify_all_sports.mjs` | **36 / 36 invariants** across **218,012 states** & **2,355,096 transitions** | **10 / 10 sabotages** refuted with minimal BFS traces |
 | **Rust Kernel, Frameless Clock & Empirical Physics** | `cargo test --release` | **61 / 61 tests** (125k-step fuzz, swept CCD, 8-sport rules, FFI, literature physics, hardware routing, 1000 Hz frameless Hermite, GGPO rollback, GPU Metal parity) | Strict passivity, zero-tunneling & Determinism Firewall assertions |
 | **Zero-GC JS Hot-Loop Contract** | `npm --prefix packages/agon-ts test` | **12 / 12 tests** (static AST zero-alloc audit + `241 ns/step` runtime) | Fails on any `new`, closure, or array/object alloc in `step()` |
+| **Go GGPO Cross-Play Relay & E2E** | `go test -race ./...` + `crossplay_e2e.test.mjs` | **100% PASS** (`UDP<->UDP`, `UDP<->WS`, `WS<->WS`; `240/480/2000 Hz` `negotiate_match_sim_hz`, `5%` loss + jitter, `0` FNV-1a desyncs) | Live 1-ULP (`2^-32 m`) sabotage triggers immediate `MsgDesyncAlert` on both peers |
 
 <details>
 <summary>Repository layout</summary>
@@ -110,6 +111,7 @@ agon/
 ├── crates/agon/              # Zero-dep Rust Q32.32 240 Hz physics + 8-sport rules + GGPO rollback + C-ABI (agon.h)
 ├── crates/agon-wasm/         # Zero-dep WebAssembly (wasm32-unknown-unknown + SIMD128) bundle & native parity suite
 ├── crates/agon-gpu/          # Zero-dep GPU compute batch engine (Apple Metal / Vulkan SPIR-V / CUDA / WGSL, 4.65B steps/s)
+├── services/agon-relay/      # Zero-dep Go GGPO UDP/WebSocket cross-play relay, matchmaker (negotiate_match_sim_hz) & Desync Auditor
 ├── packages/agon-ts/         # Zero-dep zero-GC ESM mirror + 50-year tennis equipment physics
 ├── sports/                   # Pluggable sport specs & "Add a Sport in 1 PR" _template/
 ├── data/equipment/           # Open 50-year (1975-2025) Top-500 tennis racket SI database

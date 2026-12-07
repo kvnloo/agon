@@ -19,6 +19,9 @@ pub const DEFAULT_ROLLBACK_WINDOW: usize = 16;
 /// High-rate rollback window: 32 frames (`133.3 ms` at 240 Hz, ideal for 100 ms internet jitter).
 pub const HIGH_RATE_ROLLBACK_WINDOW: usize = 32;
 
+/// Ultra-rate rollback window: 64 frames (`32 ms` at 2,000 Hz, `133 ms` at 480 Hz).
+pub const ULTRA_RATE_ROLLBACK_WINDOW: usize = 64;
+
 /// Outcome of delivering a single confirmed remote athlete input to `RollbackSession`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum RollbackEvent {
