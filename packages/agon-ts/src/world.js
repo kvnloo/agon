@@ -147,6 +147,7 @@ export class SportWorldKernel {
     this.rngState = 0x9e3779b9;
     this.aiReactionBias = 0;
     this.shotSeed = 1;
+    this.externalOpponentAi = false;
 
     // Predicted landing spot (diegetic court bounce ring)
     this.predLandX = 0;
@@ -999,7 +1000,7 @@ export class SportWorldKernel {
     if (a[o + A_HIT_COOLDOWN] > 0) a[o + A_HIT_COOLDOWN] = Math.max(0, a[o + A_HIT_COOLDOWN] - dt);
     if (a[o + A_DIVE_T] > 0) a[o + A_DIVE_T] = Math.max(0, a[o + A_DIVE_T] - dt);
 
-    if (isRacquet) {
+    if (isRacquet && !this.externalOpponentAi) {
       const homeZ = spec.index === SPORT_TENNIS ? -10.8 : -6.1;
       const targetX = b[B_VZ] < -0.5 && this.predLandValid > 0.5 && this.predLandZ < 0 ? this.predLandX * 0.94 : b[B_X] * 0.45;
       const targetZ = b[B_VZ] < -0.5 && this.predLandValid > 0.5 && this.predLandZ < 0
