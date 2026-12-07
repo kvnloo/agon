@@ -3,7 +3,7 @@ import ./model.bend as M
 
 # ============================================================================
 # Agon — Formal Laws (Bend 2.0.40)
-# 45 machine-checked laws across Shared Kernel + 8 Sports + Physics + Team Laws
+# 50 machine-checked laws across Shared Kernel + 8 Sports + Physics + Team Laws
 # ============================================================================
 
 # --- Shared Sport-Blind Lifecycle Laws (6) ---
@@ -360,3 +360,37 @@ law volleyball_match_over_absorbing:
   for touches: Nat
   for ev: M.VBEvent
   {M.step_volleyball(M.VBState{M.VBOver{w}, sa, sb, srv, active, touches}, ev) == M.VBState{M.VBOver{w}, sa, sb, srv, active, touches} : M.VBState}
+
+# --- Extended Multi-Sport Edge-Case Laws (5) ---
+
+law table_tennis_pre_deuce_first_serve_keeps_server:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for h: {M.tt_deuce_active(1n+sa, sb) == False{} : Bool}
+  {M.step_table_tennis(M.TTState{M.TTLive{}, sa, sb, srv, 2n}, M.TTPoint{M.A{}}) == M.TTState{M.TTLive{}, 1n+sa, sb, srv, 1n} : M.TTState}
+
+law basketball_shot_clock_non_expired_decrements:
+  for +poss: M.Team
+  for +sc: Nat
+  for +sec: Nat
+  for sa: Nat
+  for sb: Nat
+  for h: {Nat.is_le(sc, sec) == False{} : Bool}
+  {M.step_basketball(M.BasketballState{poss, sc, sa, sb}, M.TickClock{sec}) == M.BasketballState{poss, Nat.sub(sc, sec), sa, sb} : M.BasketballState}
+
+law pickleball_nvz_opponent_step_in_preserves_volleyer_momentum:
+  for +t: M.Team
+  {M.step_pickle_nvz_momentum(M.MomentumPending{t}, M.NvzStepIn{M.flip_team(t)}) == M.NvzPlayContinues{M.MomentumPending{t}} : M.NvzMomentumResult}
+
+law padel_own_mesh_hit_faults_hitter:
+  for +h: M.Team
+  for bounced_opp: Bool
+  {M.step_padel_rally(M.PRallyLive{h, bounced_opp}, M.POwnMeshHit{}) == M.PRallyPoint{M.flip_team(h)} : M.PadelRallyState}
+
+law volleyball_three_touches_stay_live:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +active: M.Team
+  {M.step_volleyball(M.step_volleyball(M.step_volleyball(M.VBState{M.VBLive{}, sa, sb, srv, active, 0n}, M.VBTeamTouch{}), M.VBTeamTouch{}), M.VBTeamTouch{}) == M.VBState{M.VBLive{}, sa, sb, srv, active, 3n} : M.VBState}

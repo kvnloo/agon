@@ -134,7 +134,7 @@ function main() {
     );
   }
 
-  // (c) Intentional Sabotage Negative Controls (2)
+  // (c) Intentional Sabotage Negative Controls (12)
   const sabotages = [
     runSabotageControl({
       bendBin,
@@ -211,6 +211,30 @@ function main() {
       target: '    case 3n+_:\n      vb_award_point(flip_team(active), sa, sb)',
       replacement: '    case 3n+_:\n      VBState{VBLive{}, sa, sb, srv, active, 4n}',
       expectedFailedLaw: 'L.volleyball_fourth_touch_faults_and_awards_opponent',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'basketball-non-expired-clock-ignores-remaining',
+      description: 'Basketball shot clock that has not expired erroneously resets to 24 instead of decrementing by elapsed seconds',
+      target: '    case False{}:\n      BasketballState{poss, rem, sa, sb}',
+      replacement: '    case False{}:\n      BasketballState{poss, 24n, sa, sb}',
+      expectedFailedLaw: 'L.basketball_shot_clock_non_expired_decrements',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'padel-own-mesh-hit-keeps-hitter',
+      description: 'Padel own mesh hit erroneously awards the point to the hitter instead of faulting the hitter',
+      target: '    case POwnMeshHit{}:\n      PRallyPoint{flip_team(hitter)}',
+      replacement: '    case POwnMeshHit{}:\n      PRallyPoint{hitter}',
+      expectedFailedLaw: 'L.padel_own_mesh_hit_faults_hitter',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'volleyball-third-touch-stalls-count',
+      description: 'Volleyball third consecutive team touch erroneously leaves the touch count at 2 instead of advancing to 3',
+      target: '    case 2n:\n      VBState{VBLive{}, sa, sb, srv, active, 3n}',
+      replacement: '    case 2n:\n      VBState{VBLive{}, sa, sb, srv, active, 2n}',
+      expectedFailedLaw: 'L.volleyball_three_touches_stay_live',
     }),
   ];
 

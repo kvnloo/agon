@@ -46,7 +46,7 @@ def nat_sub_le(+a: Nat, +b: Nat) -> {Nat.is_le(Nat.sub(a, b), a) == True{} : Boo
       nat_le_step(Nat.sub(ap, bp), ap, nat_sub_le(ap, bp))
 
 # ============================================================================
-# Proofs of All 23 Formal Laws in LAWS.bend
+# Proofs of All 50 Formal Laws in LAWS.bend
 # ============================================================================
 
 # --- Shared Sport-Blind Lifecycle ---
@@ -286,4 +286,30 @@ def L.volleyball_net_crossing_flips_side_and_resets_touches(sa, sb, srv, active,
   {==}
 
 def L.volleyball_match_over_absorbing(w, sa, sb, srv, active, touches, ev):
+  {==}
+
+# --- Extended Multi-Sport Edge-Case Proofs (5) ---
+
+def tt_pre_deuce_pack(+d: Bool, +sa: Nat, +sb: Nat, +srv: M.Team) -> M.TTState:
+  M.TTState{M.TTLive{}, 1n+sa, sb, M.tt_next_server(d, srv, 2n), M.tt_next_serves_left(d, 2n)}
+
+def L.table_tennis_pre_deuce_first_serve_keeps_server(sa, sb, srv, h):
+  %Equal.sym(Bool, M.tt_deuce_active(1n+sa, sb), False{}, h) : {tt_pre_deuce_pack(_, sa, sb, srv) == M.TTState{M.TTLive{}, 1n+sa, sb, srv, 1n} : M.TTState}
+  {==}
+
+def L.basketball_shot_clock_non_expired_decrements(poss, sc, sec, sa, sb, h):
+  %Equal.sym(Bool, Nat.is_le(sc, sec), False{}, h) : {M.bball_clock_step(_, poss, Nat.sub(sc, sec), sa, sb) == M.BasketballState{poss, Nat.sub(sc, sec), sa, sb} : M.BasketballState}
+  {==}
+
+def L.pickleball_nvz_opponent_step_in_preserves_volleyer_momentum(t):
+  match t:
+    case M.A{}:
+      {==}
+    case M.B{}:
+      {==}
+
+def L.padel_own_mesh_hit_faults_hitter(h, bounced_opp):
+  {==}
+
+def L.volleyball_three_touches_stay_live(sa, sb, srv, active):
   {==}
