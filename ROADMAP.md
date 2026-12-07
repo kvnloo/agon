@@ -1,0 +1,31 @@
+# Agon Roadmap & Capability Matrix
+
+Every `Shipped` cell below is backed by live code and passing tests in this repository. Planned items are explicitly marked `Planned`.
+
+## Core Capabilities vs. General-Purpose Engines
+
+| Capability | Agon (v0.1.0) | General Rigid-Body Engines (Rapier / Jolt / PhysX) | MuJoCo |
+|---|---|---|---|
+| **240 Hz Q32.32 Cross-Platform Determinism** | **Shipped** (`Fixed64` + FNV-1a `world_state_hash`) | Partial (float determinism requires strict flags/arch) | Float64 (not fixed-point rollback-hashed) |
+| **Sport-Specific Aerodynamics** (Magnus, drag crisis, knuckleball, prolate spiral) | **Shipped** (5 sports in `physics.rs`) | Custom user code required | Custom user code required |
+| **Sport-Specific Colliders** (swept net cord/post, rim torus gear-effect, glass backboard) | **Shipped** (zero-tunneling swept CCD) | Generic meshes/primitives only | Generic geoms only |
+| **Formally Verified Official Sport Rules** (Bend 2.0.40 + Exhaustive Reachability + Lean 4) | **Shipped** (24 Bend laws + 22 exhaustive invariants) | Not included | Not included |
+| **Open Historical Equipment SI Database** (1975–2025 rackets & era rules) | **Shipped** (42 frames across 15 brands) | Not included | Not included |
+| **Zero-Dep C-ABI (`agon.h`)** (Swift / Kotlin JNI / C++ / Unity) | **Shipped** | Available (C++/Rust bindings) | Available (C API) |
+| **Zero-GC JS/TS Mirror (`@kvnloo/agon`)** | **Shipped** (`241 ns/step`, static AST zero-GC test) | WASM wrappers available | WASM port available |
+| **Batch SoA Multi-World SIMD (`step_batch_N`)** | **Planned** (v0.2) | Varies | MJX (JAX/GPU) |
+| **Rust -> WASM (`crates/agon-wasm`, SIMD128)** | **Planned** (v0.2) | Shipped (Rapier WASM) | Shipped |
+| **Python / Gymnasium Bindings (`crates/agon-py`, PyO3)** | **Planned** (v0.2) | Community bindings | First-class |
+| **Godot 4 GDExtension (`crates/agon-godot`)** | **Planned** (v0.3) | Jolt built into Godot 4 | Community |
+| **Additional Community Sports** (Padel, Table Tennis, Badminton, Squash, Golf, Baseball, Volleyball) | **Planned** (1-PR `_template/` ready) | N/A | N/A |
+
+## Near-Term Milestones
+
+- **v0.2 — High-Throughput Simulation & Multi-Language Bindings**
+  - `crates/agon-wasm`: `wasm32-unknown-unknown` build guaranteeing exact FNV-1a hash parity with native Rust in browsers.
+  - `crates/agon-py`: PyO3 bindings (`pip install agon-sim`) with vectorized multi-world stepping for RL & humanoid sim2real.
+  - SIMD SoA batch stepping (`step_batch_8`) for 10,000+ parallel matches per second on CPU.
+- **v0.3 — Game Engine Plugins & Open Empirical Telemetry**
+  - `crates/agon-godot`: drop-in Godot 4 GDExtension node.
+  - Open broadcast/wind-tunnel trajectory CSV corpus in `validation/` with automated cm-error regression tracking.
+  - Interactive browser trajectory lab published via GitHub Pages.

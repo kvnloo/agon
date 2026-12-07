@@ -1,0 +1,45 @@
+//! **Agon** — Deterministic, zero-allocation 240 Hz multi-sport physics & formally verified rule kernel.
+//!
+//! Strictly separates sport-blind `WorldState` physics ([`physics`]) from pluggable
+//! [`RuleProfile`] scoring and rules ([`rules`]), unified across:
+//! - Tennis (ITF — Hard, Clay, Grass)
+//! - Pickleball (USAPA 2026 — Side-Out & Rally, explicit player identity, ATP/net-post)
+//! - Soccer (FIFA — Reynolds drag crisis, Magnus curve, deterministic knuckleball)
+//! - American Football (NFL — prolate spheroid gyroscopic spiral stability, 4-down rules)
+//! - Basketball (NBA/FIBA — rim torus backspin gear-effect, 24s shot clock)
+//!
+//! Zero external runtime dependencies. Deterministic Q32.32 fixed-point (`Fixed64`) arithmetic
+//! with FNV-1a 64-bit state hashing for bit-identical GGPO rollback networking and RL simulation.
+
+pub mod batch;
+pub mod ffi;
+pub mod fixed;
+pub mod hardware;
+pub mod physics;
+pub mod rules;
+pub mod sports;
+
+pub use batch::{BallSoaView, WorldBatch};
+pub use fixed::{Fixed64, Fnv1a64, Vec3Fixed, state_hash};
+pub use hardware::{
+    AcceleratorKind, AdaptiveBudget, AdaptiveRuntimeRouter, ExecutionPlan, ExecutionRoute,
+    HardwareProfile, RuntimeTelemetry, SimdTier, WorkloadRequest, negotiate_match_sim_hz,
+    select_execution_plan,
+};
+pub use physics::{
+    AthleteInput, AthleteState, BallState, CollisionKind, ContinuousBallPose, DT_FIXED,
+    MAX_ATHLETES, MAX_SIM_HZ, MIN_SIM_HZ, PHYSICS_HZ, ShotType, WorldObservation, WorldState,
+    step_world, step_world_accum, world_state_hash,
+};
+pub use rules::{
+    BasketballConfig, BasketballEvent, BasketballRuleProfile, BasketballState, CourtSide,
+    FaultReason, FootballConfig, FootballEvent, FootballRuleProfile, FootballState,
+    Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State,
+    PickleballScoringMode, PlayerId, RuleKernel, RulePhase, RuleProfile, RuleProvenance,
+    RuleResult, SoccerConfig, SoccerEvent, SoccerRuleProfile, SoccerState, TennisConfig,
+    TennisEvent, TennisRuleProfile, TennisState,
+};
+pub use sports::{
+    AeroModel, ArenaBounds, BallSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId, SportSpec,
+    SurfaceKind, SurfaceSpec,
+};

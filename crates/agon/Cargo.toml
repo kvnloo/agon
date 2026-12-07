@@ -1,0 +1,18 @@
+[package]
+name = "agon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Deterministic, zero-allocation 240 Hz multi-sport physics and formally verified rule kernel (Tennis, Pickleball 2026, Soccer, Football, Basketball)"
+readme = "../../README.md"
+
+[lib]
+name = "agon"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "agon-bench"
+path = "src/bin/agon-bench.rs"

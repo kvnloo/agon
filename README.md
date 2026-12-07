@@ -1,0 +1,138 @@
+# Agon
+
+**Agon** (*ἀγών* — the contest, the arena) is a deterministic, zero-allocation, **rate-agnostic (240 Hz – 10 kHz + frameless Cubic Hermite rendering) multi-sport physics and formally verified rule kernel** built for competitive games, sports analytics, and sim2real robotics.
+
+- **Zero runtime dependencies** in Rust (`crates/agon`, Q32.32 `Fixed64` arithmetic + FNV-1a state hashing) and JavaScript/TypeScript (`packages/agon-ts`, zero-GC typed arrays).
+- **Renderer-agnostic, rate-agnostic & hardware-aware**: embed directly in Rust, Godot 4.7 (GDExtension), Unreal (C++), Unity (C# P/Invoke), Swift (iOS), Kotlin/JNI (Android), or headless RL loops via [`agon.h`](crates/agon/include/agon.h). Supports hardware-negotiated simulation clocks (`WorldState::with_sim_hz`, `240–10,000 Hz` — `1,000 Hz` uses `0.076%` of a `1 ms` frame on Apple M5 Max), **frameless Cubic Hermite `C¹` continuous render evaluation** (`evaluate_continuous`, `0.115 mm` max error on a 150 mph serve at 1,000 Hz), live CPU ISA fingerprinting, a **Dual-Brain Router** (`hardware.rs`), bit-exact multi-core SoA batching (**12.92M steps/sec**), and our tinygrad-inspired **AgonIR** 5-target prototype (`tools/agon-ir/agon_ir.mjs`). See [`docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md`](docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md).
+- **Formally verified rules & physics**: machine-checked in **Bend 2.0.40** (`24/24` laws), exhaustively proved across **150,714 reachable states & 2,090,346 transitions** (`22/22` invariants, Lean 4 certificate emitted), and tested with intentional sabotage negative controls that must fail.
+- **Empirically validated**: verified against published sports-science regimes (ITF Court Pace Rating, Brody/Cross/Lindsey tennis Magnus & bounce, Goff/Carré soccer drag crisis, Rae football spiral stability, Okubo/Hubbard basketball rim gear-effect).
+- **Built to grow**: add a new sport (Padel, Table Tennis, Badminton, Squash, Baseball, Golf, Volleyball, Cricket) in one pull request via [`sports/_template/`](sports/_template/).
+
+---
+
+## Shipped Sports (v0.1.0)
+
+| Sport | Official Ruleset | Core Physics Model | 240 Hz Cost (Apple M5 Max) | 120 Hz Frame Share (2 substeps) |
+|---|---|---|---:|---:|
+| **Tennis** | ITF (1975–2026 Era Rules + 42-frame SI racket database) | 3D Magnus spin + Hard/Clay/Grass Coulomb friction + swept net CCD | `1,027 ns/step` | `0.025%` |
+| **Pickleball** | USAPA 2026 (Side-Out & Rally, explicit `PlayerId`, ATP vs net post, Best-of-N) | Perforated ball drag + NVZ & net-post CCD | `1,026 ns/step` | `0.025%` |
+| **Soccer** | FIFA Laws of the Game | Reynolds drag crisis (`Cd` drop) + Magnus curve + knuckleball vortex flutter | `771 ns/step` | `0.018%` |
+| **American Football** | NFL (4 downs, TD +6, PAT +1/+2, FG +3, Safety +2) | Prolate spheroid gyroscopic spiral vs broadside tumble + oblong bounce | `1,282 ns/step` | `0.031%` |
+| **Basketball** | NBA / FIBA (2pt/3pt/FT, 24s shot clock) | Rim torus backspin gear-effect + glass backboard CCD | `948 ns/step` | `0.023%` |
+
+See [`benches/LEADERBOARD.md`](benches/LEADERBOARD.md) for deterministic 100k-step hashes and open SIMD optimization targets.
+
+---
+
+## Quick Start
+
+One idempotent command verifies your toolchain, compiles the Rust kernel, checks the C-ABI header, runs empirical sports-physics validation, runs zero-GC JS tests, and proves all 22 reachability invariants:
+
+```bash
+bash scripts/setup.sh
+```
+
+Run the full verification suite (including live Bend 2.0.40 machine-checked proofs and sabotage controls):
+
+```bash
+bash scripts/install-bend.sh
+bash scripts/verify.sh
+```
+
+### Rust
+
+```rust
+use agon::{
+    AthleteInput, MAX_ATHLETES, SportId, SurfaceKind, Vec3Fixed, WorldState,
+    step_world, world_state_hash,
+};
+
+let mut world = WorldState::new(SportId::TennisItf, Some(SurfaceKind::TennisClay), 42);
+world.launch_ball(
+    Vec3Fixed::from_f64(-10.5, 2.5, 0.0),
+    Vec3Fixed::from_f64(28.0, 2.2, 0.0),
+    Vec3Fixed::from_f64(0.0, 0.0, -240.0), // heavy topspin
+);
+
+let neutral = [AthleteInput::default(); MAX_ATHLETES];
+for _ in 0..240 {
+    let _obs = step_world(&mut world, &neutral);
+}
+println!("Deterministic state hash: 0x{:016x}", world_state_hash(&world));
+```
+
+### C-ABI (Swift / Kotlin JNI / C++ / Unity)
+
+Build the static or dynamic library (`cargo build --release -p agon`) and include [`crates/agon/include/agon.h`](crates/agon/include/agon.h):
+
+```c
+#include "agon.h"
+
+AgonWorldHandle* w = agon_world_new(AGON_SPORT_TENNIS_ITF, AGON_SURFACE_TENNIS_CLAY, 42);
+agon_world_launch_ball(w, -10.5, 2.5, 0.0, 28.0, 2.2, 0.0, 0.0, 0.0, -240.0);
+AgonStepSummary s = agon_world_step(w, 240);
+agon_world_free(w);
+```
+
+### JavaScript / TypeScript (`@kvnloo/agon`)
+
+```js
+import { SportWorldKernel, SPORT_TENNIS, FIXED_DT } from './packages/agon-ts/src/index.js';
+
+const world = new SportWorldKernel(SPORT_TENNIS, 'roland_clay');
+world.setRacket('donnay_borg_pro'); // 1978 Wood vs 'babolat_aeropro_pure_aero'
+world.launchBall(0, 1.5, 10.0, 0, 2.5, -24.0, -280.0, 0, 0);
+for (let i = 0; i < 240; i++) world.step(FIXED_DT);
+console.log(world.stateHash());
+```
+
+---
+
+## Formal Verification & Negative Controls
+
+Agon treats sports rules and numerical invariants as executable proofs rather than best-effort unit tests:
+
+| Verification Layer | Command | Verified Result | Negative Controls |
+|---|---|---|---|
+| **Bend 2.0.40 Algebraic Laws** | `node proofs/bend/verify_bend.mjs` | **24 / 24 laws** `ALL PROOFS CHECK` (~80 ms) | **2 / 2 sabotages** rejected (`SOME PROOFS FAIL`) |
+| **Exhaustive Reachability Prover** | `node proofs/invariants/verify_all_sports.mjs` | **22 / 22 invariants** across **150,714 states** & **2,090,346 transitions** | **5 / 5 sabotages** refuted with minimal BFS traces |
+| **Rust Kernel, Frameless Clock & Empirical Physics** | `cargo test --release` | **22 / 22 tests** (125k-step fuzz, swept CCD, 5-sport rules, FFI, literature physics, hardware routing, 1000 Hz frameless Hermite) | Strict passivity, zero-tunneling & Determinism Firewall assertions |
+| **Zero-GC JS Hot-Loop Contract** | `npm --prefix packages/agon-ts test` | **12 / 12 tests** (static AST zero-alloc audit + `241 ns/step` runtime) | Fails on any `new`, closure, or array/object alloc in `step()` |
+
+<details>
+<summary>Repository layout</summary>
+
+```text
+agon/
+├── crates/agon/              # Zero-dep Rust Q32.32 240 Hz physics + 5-sport rules + C-ABI (agon.h)
+├── packages/agon-ts/         # Zero-dep zero-GC ESM mirror + 50-year tennis equipment physics
+├── sports/                   # Pluggable sport specs & "Add a Sport in 1 PR" _template/
+├── data/equipment/           # Open 50-year (1975-2025) Top-500 tennis racket SI database
+├── proofs/
+│   ├── bend/                 # Bend 2.0.40 live machine-checked laws + parity + sabotage controls
+│   └── invariants/           # Exhaustive reachable-state prover + Lean 4 theorem certificate
+├── validation/               # Published sports-physics literature validation documentation
+├── benches/                  # Reproducible performance leaderboard & SIMD optimization targets
+└── scripts/                  # setup.sh, verify.sh, install-bend.sh, check-no-local-paths.sh
+```
+
+</details>
+
+---
+
+## Contributing
+
+We want Agon to become the fastest, cleanest, most trustworthy open-source sports simulation kernel in existence.
+
+- **Add a Sport in 1 PR**: start from [`sports/_template/`](sports/_template/) and [`sports/README.md`](sports/README.md).
+- **Optimize the Kernel**: see [`benches/LEADERBOARD.md`](benches/LEADERBOARD.md) for ARM64 NEON / AVX2 SoA batching and branchless fixed-point targets.
+- **Tighten Real-World Accuracy**: see [`validation/README.md`](validation/README.md) to add Hawk-Eye, Statcast, TrackMan, or wind-tunnel validation checks.
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`ROADMAP.md`](ROADMAP.md) before opening a PR.
+
+## License
+
+**Agon** is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
+
+- **Open Source:** Free to use, study, modify, and distribute, provided derivative works and network services using Agon are also shared under AGPL-3.0-or-later.
+- **Commercial Licensing:** Proprietary / closed-source commercial licenses (for studios, publishers, or SaaS platforms that cannot comply with AGPLv3) are available separately from the copyright holder (`kvnloo`).
+- **Contributions:** Outside contributions require accepting [`CLA.md`](CLA.md) (a license grant — you retain copyright to your work) so Agon can remain both strongly copyleft and sustainably dual-licensed.

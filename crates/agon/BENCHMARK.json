@@ -1,0 +1,53 @@
+{
+  "engine": "agon",
+  "physics_hz": 240,
+  "frame_budget_120hz_ns": 8333333.333,
+  "steps_per_sport": 100000,
+  "results": [
+    {
+      "sport": "tennis_itf",
+      "steps": 100000,
+      "ns_per_step": 719.975,
+      "steps_per_sec": 1388936.3,
+      "budget_pct_120hz_single_step": 0.008640,
+      "budget_pct_120hz_two_substeps": 0.017279,
+      "hash_100k": "0x61a90c92e4c09f77"
+    },
+    {
+      "sport": "pickleball_usapa_2026",
+      "steps": 100000,
+      "ns_per_step": 709.090,
+      "steps_per_sec": 1410257.4,
+      "budget_pct_120hz_single_step": 0.008509,
+      "budget_pct_120hz_two_substeps": 0.017018,
+      "hash_100k": "0x555fbef77cc9327a"
+    },
+    {
+      "sport": "soccer_fifa",
+      "steps": 100000,
+      "ns_per_step": 758.288,
+      "steps_per_sec": 1318760.3,
+      "budget_pct_120hz_single_step": 0.009099,
+      "budget_pct_120hz_two_substeps": 0.018199,
+      "hash_100k": "0x916e9b60992731c5"
+    },
+    {
+      "sport": "football_nfl",
+      "steps": 100000,
+      "ns_per_step": 1133.796,
+      "steps_per_sec": 881992.7,
+      "budget_pct_120hz_single_step": 0.013606,
+      "budget_pct_120hz_two_substeps": 0.027211,
+      "hash_100k": "0xace1047b3200d923"
+    },
+    {
+      "sport": "basketball_nba_fiba",
+      "steps": 100000,
+      "ns_per_step": 697.462,
+      "steps_per_sec": 1433769.7,
+      "budget_pct_120hz_single_step": 0.008370,
+      "budget_pct_120hz_two_substeps": 0.016739,
+      "hash_100k": "0xb5c0680e519aee49"
+    }
+  ]
+}

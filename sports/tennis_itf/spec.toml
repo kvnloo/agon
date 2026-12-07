@@ -1,0 +1,41 @@
+[sport]
+slug = "tennis_itf"
+name = "Tennis (ITF)"
+ruleset = "ITF Rules of Tennis (1975-2026 Era Rules Supported)"
+equipment_catalog = "data/equipment/tennis-rackets-50yr.json"
+citations = [
+  "ITF Rules of Tennis — Appendix I (The Ball) & CS 01/02 (Court Pace Rating)",
+  "Brody, H., Cross, R., & Lindsey, C. (2002) — The Physics and Technology of Tennis",
+  "Cross, R. (2000) — The bounce of a spinning ball, Am. J. Phys. 68(11)",
+  "Stepanek, A. (1988) — The aerodynamics of tennis balls: the topspin lob, Am. J. Phys.",
+]
+
+[ball]
+mass_kg = 0.0577
+radius_m = 0.0335
+inertia_factor = 0.6667
+drag_cd = 0.55
+magnus_cl_scale = 0.28
+aero_model = "spherical_magnus"
+
+[surfaces.hard]
+cor = 0.78
+mu = 0.58
+athlete_max_speed_mps = 7.8
+
+[surfaces.clay]
+cor = 0.82
+mu = 0.78
+athlete_max_speed_mps = 7.4
+
+[surfaces.grass]
+cor = 0.72
+mu = 0.42
+athlete_max_speed_mps = 8.0
+
+[arena]
+half_length_x_m = 11.885
+half_width_singles_z_m = 4.115
+half_width_doubles_z_m = 5.485
+net_center_height_m = 0.914
+net_post_height_m = 1.07

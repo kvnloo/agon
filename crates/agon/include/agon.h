@@ -1,0 +1,178 @@
+#ifndef AGON_H
+#define AGON_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Sport IDs */
+#define AGON_SPORT_TENNIS_ITF          0
+#define AGON_SPORT_PICKLEBALL_2026     1
+#define AGON_SPORT_SOCCER_FIFA         2
+#define AGON_SPORT_FOOTBALL_NFL        3
+#define AGON_SPORT_BASKETBALL_NBA_FIBA 4
+
+/* Surface IDs (pass 255 for sport default) */
+#define AGON_SURFACE_DEFAULT           255
+#define AGON_SURFACE_TENNIS_HARD       0
+#define AGON_SURFACE_TENNIS_CLAY       1
+#define AGON_SURFACE_TENNIS_GRASS      2
+#define AGON_SURFACE_PICKLEBALL_OUT    3
+#define AGON_SURFACE_PICKLEBALL_IN     4
+#define AGON_SURFACE_SOCCER_TURF       5
+#define AGON_SURFACE_SOCCER_WET_TURF   6
+#define AGON_SURFACE_FOOTBALL_TURF     7
+#define AGON_SURFACE_BASKETBALL_WOOD   8
+
+/* Rule Phases */
+#define AGON_PHASE_IDLE                0
+#define AGON_PHASE_LIVE                1
+#define AGON_PHASE_TERMINAL            2
+
+typedef struct AgonWorldHandle AgonWorldHandle;
+typedef struct AgonPickleballRuleHandle AgonPickleballRuleHandle;
+
+typedef struct AgonAthleteInputFfi {
+    double move_x;
+    double move_z;
+    double aim_x;
+    double aim_z;
+    uint8_t shot_type;
+    uint8_t charge_held;
+    uint8_t strike_pressed;
+    uint8_t dive_pressed;
+} AgonAthleteInputFfi;
+
+typedef struct AgonStepSummary {
+    uint64_t tick;
+    uint64_t state_hash;
+    double ball_pos[3];
+    double ball_vel[3];
+    uint8_t collision_kind;
+    uint8_t bounced_ground;
+    uint8_t bounce_in_bounds;
+    uint8_t crossed_net;
+    int8_t scored_side;
+    uint8_t shot_points;
+    uint8_t athlete_struck;
+    uint8_t sweet_spot_strike;
+} AgonStepSummary;
+
+typedef struct AgonPickleballEventFfi {
+    uint8_t kind;
+    uint8_t player_id;
+    uint8_t team;
+    uint8_t side;
+    uint8_t in_nvz;
+    uint8_t in_bounds;
+    uint8_t fault_reason;
+    uint8_t _reserved;
+    double pos_x;
+    double pos_z;
+} AgonPickleballEventFfi;
+
+typedef struct AgonPickleballStateFfi {
+    uint8_t phase;
+    uint8_t score_0;
+    uint8_t score_1;
+    uint8_t games_0;
+    uint8_t games_1;
+    uint8_t serving_team;
+    uint8_t server_number;
+    uint8_t active_server;
+    uint8_t expected_serve_side;
+    uint8_t winner;
+    uint8_t fault_triggered;
+    uint8_t state_changed;
+    uint64_t state_hash;
+} AgonPickleballStateFfi;
+
+/* Physics WorldKernel C-ABI */
+AgonWorldHandle* agon_world_new(uint8_t sport_id, uint8_t surface_id, uint64_t seed);
+AgonWorldHandle* agon_world_new_with_hz(uint8_t sport_id, uint8_t surface_id, uint64_t seed, uint32_t sim_hz);
+void agon_world_free(AgonWorldHandle* handle);
+void agon_world_reset(AgonWorldHandle* handle, uint8_t sport_id, uint8_t surface_id, uint64_t seed);
+AgonStepSummary agon_world_step(AgonWorldHandle* handle, uint32_t steps);
+AgonStepSummary agon_world_step_with_input(
+    AgonWorldHandle* handle,
+    uint8_t athlete_idx,
+    AgonAthleteInputFfi input,
+    uint32_t steps
+);
+void agon_world_launch_ball(
+    AgonWorldHandle* handle,
+    double px, double py, double pz,
+    double vx, double vy, double vz,
+    double wx, double wy, double wz
+);
+void agon_world_eval_continuous(
+    const AgonWorldHandle* handle,
+    double alpha,
+    double* out_pos_xyz,
+    double* out_vel_xyz
+);
+void agon_world_ball_pos(const AgonWorldHandle* handle, double* out_xyz);
+void agon_world_ball_vel(const AgonWorldHandle* handle, double* out_xyz);
+void agon_world_ball_omega(const AgonWorldHandle* handle, double* out_xyz);
+uint64_t agon_world_state_hash(const AgonWorldHandle* handle);
+
+/* Pickleball USAPA 2026 RuleKernel C-ABI */
+AgonPickleballRuleHandle* agon_rule_pickleball_new(
+    uint8_t rally_scoring,
+    uint8_t doubles,
+    uint8_t best_of,
+    uint8_t target_points
+);
+void agon_rule_pickleball_free(AgonPickleballRuleHandle* handle);
+AgonPickleballStateFfi agon_rule_step_pickleball(
+    AgonPickleballRuleHandle* handle,
+    AgonPickleballEventFfi event
+);
+
+/* Hardware Fingerprint & Deterministic Route Selection */
+#define AGON_SIMD_SCALAR               0
+#define AGON_SIMD_WASM_SIMD128         1
+#define AGON_SIMD_ARM_NEON             2
+#define AGON_SIMD_ARM_NEON_DOTPROD     3
+#define AGON_SIMD_X86_AVX2_FMA         4
+#define AGON_SIMD_X86_AVX512           5
+
+#define AGON_ROUTE_SCALAR_Q32          0
+#define AGON_ROUTE_CPU_SOA_SIMD        1
+#define AGON_ROUTE_CPU_PARALLEL_SOA    2
+#define AGON_ROUTE_GPU_COMPUTE_BATCH   3
+
+typedef struct AgonHardwareProfile {
+    uint8_t arch_id;
+    uint8_t simd_tier;
+    uint8_t accelerator;
+    uint8_t unified_memory;
+    uint16_t logical_cores;
+    uint16_t cache_line_bytes;
+    uint16_t preferred_soa_tile;
+} AgonHardwareProfile;
+
+typedef struct AgonWorkloadRequest {
+    uint32_t world_count;
+    uint32_t steps_per_call;
+    uint8_t require_bit_exact_rollback;
+    uint32_t frame_budget_us;
+} AgonWorkloadRequest;
+
+typedef struct AgonExecutionPlan {
+    uint8_t route;
+    uint16_t worker_threads;
+    uint16_t tile_worlds;
+    uint8_t bit_exact_guaranteed;
+} AgonExecutionPlan;
+
+AgonHardwareProfile agon_hardware_detect(void);
+AgonExecutionPlan agon_select_route(AgonHardwareProfile hw, AgonWorkloadRequest req);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AGON_H */

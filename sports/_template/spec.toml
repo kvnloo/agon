@@ -1,0 +1,33 @@
+# Copy this file to sports/<sport_slug>/spec.toml and replace all placeholder values.
+
+[sport]
+slug = "padel_fip"
+name = "Padel (FIP)"
+ruleset = "FIP Official Rules of Padel"
+citations = [
+  "FIP Official Rules of Padel — Court & Ball Specifications",
+  "Brody, Cross & Lindsey (2002) — The Physics and Technology of Tennis",
+]
+
+[ball]
+mass_kg = 0.0575
+radius_m = 0.0327
+inertia_factor = 0.6667        # Hollow pressurized sphere (2/3 m r^2)
+drag_cd = 0.55
+magnus_cl_scale = 0.24
+aero_model = "spherical_magnus" # spherical_magnus | perforated_drag | soccer_drag_crisis | football_prolate | basketball_rim
+
+[surface.default]
+name = "artificial_turf_sand"
+cor = 0.75
+mu = 0.56
+athlete_max_speed_mps = 7.2
+
+[arena]
+half_length_x_m = 10.0
+half_width_z_m = 5.0
+net_center_height_m = 0.88
+net_post_height_m = 0.92
+walled_enclosure = true
+wall_glass_cor = 0.84
+wall_mesh_cor = 0.55

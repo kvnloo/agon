@@ -1,0 +1,2614 @@
+{
+  "verifiedAt": "2026-12-07T01:10:12.598Z",
+  "summary": {
+    "sportsAndPhysicsSuites": 6,
+    "totalInvariantsProven": 22,
+    "totalReachableStates": 150714,
+    "totalTransitionsChecked": 2090346,
+    "sabotageControlsRefuted": 5
+  },
+  "leanCertificate": "proofs/invariants/lean/AgonLaws.lean",
+  "machines": [
+    {
+      "machineName": "Pickleball2026",
+      "reachableStates": 30237,
+      "transitionsChecked": 60154,
+      "maxDepth": 82,
+      "elapsedMs": 38.41,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "pickleball_over_requires_target_and_margin",
+          "description": "USAPA 2026: reachable Over => lastWinScore >= target && (lastWinScore - lastLoseScore) >= margin",
+          "kind": "state",
+          "machineName": "Pickleball2026",
+          "reachableStates": 30237,
+          "transitionsChecked": 60154,
+          "maxDepth": 82,
+          "elapsedMs": 38.41,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "pickleball_best_of_majority",
+          "description": "USAPA 2026: Over winner sets == ceil(bestOf / 2) and loser sets < ceil(bestOf / 2)",
+          "kind": "state",
+          "machineName": "Pickleball2026",
+          "reachableStates": 30237,
+          "transitionsChecked": 60154,
+          "maxDepth": 82,
+          "elapsedMs": 38.41,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "pickleball_explicit_player_identity",
+          "description": "USAPA 2026: explicit PlayerId (A:P1..B:P2) always matches servingTeam and never falls back to score parity",
+          "kind": "state",
+          "machineName": "Pickleball2026",
+          "reachableStates": 30237,
+          "transitionsChecked": 60154,
+          "maxDepth": 82,
+          "elapsedMs": 38.41,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "pickleball_side_out_receiver_never_scores",
+          "description": "Side-out: receiving team winning a rally never increments scores or sets",
+          "kind": "transition",
+          "machineName": "Pickleball2026",
+          "reachableStates": 30237,
+          "transitionsChecked": 60154,
+          "maxDepth": 82,
+          "elapsedMs": 38.41,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "pickleball_terminal_absorption",
+          "description": "Once Pickleball match reaches Over, further rallies are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "Pickleball2026",
+          "reachableStates": 30237,
+          "transitionsChecked": 60154,
+          "maxDepth": 82,
+          "elapsedMs": 38.41,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "TennisITF",
+      "reachableStates": 33311,
+      "transitionsChecked": 66532,
+      "maxDepth": 144,
+      "elapsedMs": 37.31,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "tennis_deuce_ad_symmetry",
+          "description": "Deuce (40-40) -> Ad -> opponent point returns strictly to Deuce (40-40)",
+          "kind": "transition",
+          "machineName": "TennisITF",
+          "reachableStates": 33311,
+          "transitionsChecked": 66532,
+          "maxDepth": 144,
+          "elapsedMs": 37.31,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "tennis_set_victory_bounds",
+          "description": "Completed set winner games g satisfies (g >= 6 && g - l >= 2) || g == 7",
+          "kind": "state",
+          "machineName": "TennisITF",
+          "reachableStates": 33311,
+          "transitionsChecked": 66532,
+          "maxDepth": 144,
+          "elapsedMs": 37.31,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "tennis_match_completion_absorbs_points",
+          "description": "Once matchPhase is Over, all further point transitions are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "TennisITF",
+          "reachableStates": 33311,
+          "transitionsChecked": 66532,
+          "maxDepth": 144,
+          "elapsedMs": 37.31,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "tennis_tiebreak_server_alternation",
+          "description": "Tiebreak flips server after point 1, then every 2 points (even tbPointCount before point)",
+          "kind": "transition",
+          "machineName": "TennisITF",
+          "reachableStates": 33311,
+          "transitionsChecked": 66532,
+          "maxDepth": 144,
+          "elapsedMs": 37.31,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "Soccer",
+      "reachableStates": 396,
+      "transitionsChecked": 1068,
+      "maxDepth": 20,
+      "elapsedMs": 0.43,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "soccer_score_monotonicity",
+          "description": "Soccer goals never decrease across any transition",
+          "kind": "transition",
+          "machineName": "Soccer",
+          "reachableStates": 396,
+          "transitionsChecked": 1068,
+          "maxDepth": 20,
+          "elapsedMs": 0.43,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "soccer_fulltime_absorption",
+          "description": "FullTime strictly absorbs all Goal and Tick events",
+          "kind": "transition",
+          "machineName": "Soccer",
+          "reachableStates": 396,
+          "transitionsChecked": 1068,
+          "maxDepth": 20,
+          "elapsedMs": 0.43,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "soccer_non_negative_clock_and_score",
+          "description": "Clock stays in [0, maxClock] and scores stay >= 0",
+          "kind": "state",
+          "machineName": "Soccer",
+          "reachableStates": 396,
+          "transitionsChecked": 1068,
+          "maxDepth": 20,
+          "elapsedMs": 0.43,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "AmericanFootball",
+      "reachableStates": 13230,
+      "transitionsChecked": 85680,
+      "maxDepth": 22,
+      "elapsedMs": 18.58,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "football_down_valid_1_to_4",
+          "description": "100% of reachable American Football states satisfy down in {1, 2, 3, 4}",
+          "kind": "state",
+          "machineName": "AmericanFootball",
+          "reachableStates": 13230,
+          "transitionsChecked": 85680,
+          "maxDepth": 22,
+          "elapsedMs": 18.58,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "football_first_down_resets",
+          "description": "Gaining >= toGo resets down == 1 && toGo == 10 and keeps possession",
+          "kind": "transition",
+          "machineName": "AmericanFootball",
+          "reachableStates": 13230,
+          "transitionsChecked": 85680,
+          "maxDepth": 22,
+          "elapsedMs": 18.58,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "football_fourth_down_turnover_flips_possession",
+          "description": "4th down short of toGo strictly flips possession and resets down == 1 && toGo == 10",
+          "kind": "transition",
+          "machineName": "AmericanFootball",
+          "reachableStates": 13230,
+          "transitionsChecked": 85680,
+          "maxDepth": 22,
+          "elapsedMs": 18.58,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "football_scoring_exact_deltas",
+          "description": "TD (+6), FG (+3), and Safety (+2 opponent) apply exact point deltas",
+          "kind": "transition",
+          "machineName": "AmericanFootball",
+          "reachableStates": 13230,
+          "transitionsChecked": 85680,
+          "maxDepth": 22,
+          "elapsedMs": 18.58,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "Basketball",
+      "reachableStates": 8112,
+      "transitionsChecked": 44928,
+      "maxDepth": 21,
+      "elapsedMs": 10.68,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "basketball_shot_clock_bounded_0_to_24",
+          "description": "0 <= shotClock <= 24 across 100% of reachable Basketball states",
+          "kind": "state",
+          "machineName": "Basketball",
+          "reachableStates": 8112,
+          "transitionsChecked": 44928,
+          "maxDepth": 21,
+          "elapsedMs": 10.68,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "basketball_shot_clock_expiry_flips_and_resets",
+          "description": "Shot clock expiration strictly flips possession, resets clock to 24, and leaves scores unchanged",
+          "kind": "transition",
+          "machineName": "Basketball",
+          "reachableStates": 8112,
+          "transitionsChecked": 44928,
+          "maxDepth": 21,
+          "elapsedMs": 10.68,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "basketball_scoring_exact_deltas",
+          "description": "Made 1pt/2pt/3pt shot adds exact points to possessing team, flips possession, and resets shot clock to 24",
+          "kind": "transition",
+          "machineName": "Basketball",
+          "reachableStates": 8112,
+          "transitionsChecked": 44928,
+          "maxDepth": 21,
+          "elapsedMs": 10.68,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "PhysicsBounds",
+      "reachableStates": 65428,
+      "transitionsChecked": 1831984,
+      "maxDepth": 25,
+      "elapsedMs": 551.75,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "physics_passive_bounce_non_amplifying",
+          "description": "0 < COR <= 100% guarantees passive bounce kinetic energy never exceeds pre-impact energy",
+          "kind": "state",
+          "machineName": "PhysicsBounds",
+          "reachableStates": 65428,
+          "transitionsChecked": 1831984,
+          "maxDepth": 25,
+          "elapsedMs": 551.75,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "physics_ccd_catches_plane_crossings_up_to_100ms",
+          "description": "Swept CCD TOI t in [0, 1] catches 100% of ground & net plane crossings up to 100 m/s",
+          "kind": "state",
+          "machineName": "PhysicsBounds",
+          "reachableStates": 65428,
+          "transitionsChecked": 1831984,
+          "maxDepth": 25,
+          "elapsedMs": 551.75,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "physics_q32_32_stadium_bounds_no_overflow",
+          "description": "Q32.32 fixed-point positions and velocities never overflow signed 64-bit bounds within stadium limits",
+          "kind": "state",
+          "machineName": "PhysicsBounds",
+          "reachableStates": 65428,
+          "transitionsChecked": 1831984,
+          "maxDepth": 25,
+          "elapsedMs": 551.75,
+          "counterexample": null
+        }
+      ]
+    }
+  ],
+  "sabotageControls": [
+    {
+      "sport": "Pickleball2026",
+      "name": "pickleball-drop-win-by-two-margin",
+      "description": "Pickleball set win drops win-by-2 margin check (margin-violation sabotage)",
+      "invariantName": "pickleball_over_requires_target_and_margin",
+      "refuted": true,
+      "elapsedMs": 29.88,
+      "reachableBeforeRefutation": 24069,
+      "counterexample": {
+        "stepCount": 32,
+        "initialState": {
+          "mode": "Rally",
+          "target": 11,
+          "margin": 2,
+          "bestOf": 3,
+          "setsToWin": 2,
+          "phase": "Live",
+          "winner": null,
+          "setsA": 0,
+          "setsB": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "lastWinScore": 0,
+          "lastLoseScore": 0,
+          "servingTeam": "A",
+          "serverId": "P1",
+          "serverPlayerId": "A:P1",
+          "slot": "FirstServer"
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 0,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 1,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 1,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 2,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 2,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 3,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 3,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 4,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 5,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 4,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 5,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 6,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 5,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 6,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 7,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 6,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 7,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 8,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 7,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 8,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 9,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 8,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 9,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 10,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 9,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 11,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 0,
+              "lastWinScore": 0,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 0,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 12,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 0,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 1,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 13,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 1,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 2,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 14,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 2,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 3,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 15,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 3,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 4,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 16,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 4,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 5,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 17,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 5,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 6,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 18,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 6,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 7,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 19,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 7,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 8,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 20,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 8,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 9,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 21,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 9,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 22,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 1,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 23,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 1,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 2,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 24,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 2,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 3,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 25,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 3,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 4,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 26,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 4,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 5,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 27,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 5,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 6,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 28,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 6,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 7,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 29,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 7,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 8,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 30,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 8,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 9,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 31,
+            "action": {
+              "winner": "B"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 9,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 10,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            }
+          },
+          {
+            "step": 32,
+            "action": {
+              "winner": "A"
+            },
+            "fromState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Live",
+              "winner": null,
+              "setsA": 1,
+              "setsB": 0,
+              "scoreA": 10,
+              "scoreB": 10,
+              "lastWinScore": 11,
+              "lastLoseScore": 0,
+              "servingTeam": "B",
+              "serverId": "P1",
+              "serverPlayerId": "B:P1",
+              "slot": "FirstServer"
+            },
+            "toState": {
+              "mode": "Rally",
+              "target": 11,
+              "margin": 2,
+              "bestOf": 3,
+              "setsToWin": 2,
+              "phase": "Over",
+              "winner": "A",
+              "setsA": 2,
+              "setsB": 0,
+              "scoreA": 0,
+              "scoreB": 0,
+              "lastWinScore": 11,
+              "lastLoseScore": 10,
+              "servingTeam": "A",
+              "serverId": "P1",
+              "serverPlayerId": "A:P1",
+              "slot": "FirstServer"
+            }
+          }
+        ],
+        "failingState": {
+          "mode": "Rally",
+          "target": 11,
+          "margin": 2,
+          "bestOf": 3,
+          "setsToWin": 2,
+          "phase": "Over",
+          "winner": "A",
+          "setsA": 2,
+          "setsB": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "lastWinScore": 11,
+          "lastLoseScore": 10,
+          "servingTeam": "A",
+          "serverId": "P1",
+          "serverPlayerId": "A:P1",
+          "slot": "FirstServer"
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "TennisITF",
+      "name": "tennis-ad-fails-return-to-deuce",
+      "description": "Tennis (ITF) opponent winning from Ad loses set/game instead of returning to Deuce",
+      "invariantName": "tennis_deuce_ad_symmetry",
+      "refuted": true,
+      "elapsedMs": 56.08,
+      "reachableBeforeRefutation": 33311,
+      "counterexample": {
+        "stepCount": 8,
+        "initialState": {
+          "matchPhase": "Live",
+          "winner": null,
+          "setsToWin": 2,
+          "setsA": 0,
+          "setsB": 0,
+          "gamesA": 0,
+          "gamesB": 0,
+          "lastSetGamesA": 0,
+          "lastSetGamesB": 0,
+          "inTiebreak": false,
+          "tbPtsA": 0,
+          "tbPtsB": 0,
+          "tbPointCount": 0,
+          "ptsA": 0,
+          "ptsB": 0,
+          "server": "A"
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "scorer": "A"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 0,
+              "ptsB": 0,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 15,
+              "ptsB": 0,
+              "server": "A"
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "scorer": "A"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 15,
+              "ptsB": 0,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 30,
+              "ptsB": 0,
+              "server": "A"
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "scorer": "A"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 30,
+              "ptsB": 0,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 0,
+              "server": "A"
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "scorer": "B"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 0,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 15,
+              "server": "A"
+            }
+          },
+          {
+            "step": 5,
+            "action": {
+              "scorer": "B"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 15,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 30,
+              "server": "A"
+            }
+          },
+          {
+            "step": 6,
+            "action": {
+              "scorer": "B"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 30,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 40,
+              "server": "A"
+            }
+          },
+          {
+            "step": 7,
+            "action": {
+              "scorer": "A"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 40,
+              "ptsB": 40,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": "Ad",
+              "ptsB": 40,
+              "server": "A"
+            }
+          },
+          {
+            "step": 8,
+            "action": {
+              "scorer": "B"
+            },
+            "fromState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 0,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": "Ad",
+              "ptsB": 40,
+              "server": "A"
+            },
+            "toState": {
+              "matchPhase": "Live",
+              "winner": null,
+              "setsToWin": 2,
+              "setsA": 0,
+              "setsB": 0,
+              "gamesA": 1,
+              "gamesB": 0,
+              "lastSetGamesA": 0,
+              "lastSetGamesB": 0,
+              "inTiebreak": false,
+              "tbPtsA": 0,
+              "tbPtsB": 0,
+              "tbPointCount": 0,
+              "ptsA": 0,
+              "ptsB": 0,
+              "server": "B"
+            }
+          }
+        ],
+        "failingState": {
+          "matchPhase": "Live",
+          "winner": null,
+          "setsToWin": 2,
+          "setsA": 0,
+          "setsB": 0,
+          "gamesA": 1,
+          "gamesB": 0,
+          "lastSetGamesA": 0,
+          "lastSetGamesB": 0,
+          "inTiebreak": false,
+          "tbPtsA": 0,
+          "tbPtsB": 0,
+          "tbPointCount": 0,
+          "ptsA": 0,
+          "ptsB": 0,
+          "server": "B"
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "Soccer",
+      "name": "soccer-fulltime-allows-goal",
+      "description": "Soccer FullTime fails to absorb GoalA event",
+      "invariantName": "soccer_fulltime_absorption",
+      "refuted": true,
+      "elapsedMs": 0.38,
+      "reachableBeforeRefutation": 396,
+      "counterexample": {
+        "stepCount": 11,
+        "initialState": {
+          "half": "FirstHalf",
+          "clock": 0,
+          "maxClock": 10,
+          "scoreA": 0,
+          "scoreB": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "FirstHalf",
+              "clock": 0,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FirstHalf",
+              "clock": 1,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "FirstHalf",
+              "clock": 1,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FirstHalf",
+              "clock": 2,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "FirstHalf",
+              "clock": 2,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FirstHalf",
+              "clock": 3,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "FirstHalf",
+              "clock": 3,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FirstHalf",
+              "clock": 4,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 5,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "FirstHalf",
+              "clock": 4,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "SecondHalf",
+              "clock": 5,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 6,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "SecondHalf",
+              "clock": 5,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "SecondHalf",
+              "clock": 6,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 7,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "SecondHalf",
+              "clock": 6,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "SecondHalf",
+              "clock": 7,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 8,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "SecondHalf",
+              "clock": 7,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "SecondHalf",
+              "clock": 8,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 9,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "SecondHalf",
+              "clock": 8,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "SecondHalf",
+              "clock": 9,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 10,
+            "action": {
+              "type": "Tick"
+            },
+            "fromState": {
+              "half": "SecondHalf",
+              "clock": 9,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FullTime",
+              "clock": 10,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 11,
+            "action": {
+              "type": "GoalA"
+            },
+            "fromState": {
+              "half": "FullTime",
+              "clock": 10,
+              "maxClock": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "half": "FullTime",
+              "clock": 10,
+              "maxClock": 10,
+              "scoreA": 1,
+              "scoreB": 0
+            }
+          }
+        ],
+        "failingState": {
+          "half": "FullTime",
+          "clock": 10,
+          "maxClock": 10,
+          "scoreA": 1,
+          "scoreB": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "AmericanFootball",
+      "name": "football-4th-down-no-turnover",
+      "description": "American Football 4th-down short of line-to-gain fails to flip possession",
+      "invariantName": "football_fourth_down_turnover_flips_possession",
+      "refuted": true,
+      "elapsedMs": 13.33,
+      "reachableBeforeRefutation": 8805,
+      "counterexample": {
+        "stepCount": 4,
+        "initialState": {
+          "possession": "A",
+          "down": 1,
+          "toGo": 10,
+          "scoreA": 0,
+          "scoreB": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Gain",
+              "yards": 0
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 1,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "down": 2,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Gain",
+              "yards": 0
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 2,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "down": 3,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "Gain",
+              "yards": 0
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 3,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "down": 4,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "type": "Gain",
+              "yards": 0
+            },
+            "fromState": {
+              "possession": "A",
+              "down": 4,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "down": 1,
+              "toGo": 10,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          }
+        ],
+        "failingState": {
+          "possession": "A",
+          "down": 1,
+          "toGo": 10,
+          "scoreA": 0,
+          "scoreB": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "Basketball",
+      "name": "basketball-shot-clock-no-flip",
+      "description": "Basketball shot-clock expiration resets 24s without flipping possession",
+      "invariantName": "basketball_shot_clock_expiry_flips_and_resets",
+      "refuted": true,
+      "elapsedMs": 4.23,
+      "reachableBeforeRefutation": 5208,
+      "counterexample": {
+        "stepCount": 2,
+        "initialState": {
+          "possession": "A",
+          "shotClock": 24,
+          "scoreA": 0,
+          "scoreB": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Tick",
+              "sec": 12
+            },
+            "fromState": {
+              "possession": "A",
+              "shotClock": 24,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "shotClock": 12,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Tick",
+              "sec": 12
+            },
+            "fromState": {
+              "possession": "A",
+              "shotClock": 12,
+              "scoreA": 0,
+              "scoreB": 0
+            },
+            "toState": {
+              "possession": "A",
+              "shotClock": 24,
+              "scoreA": 0,
+              "scoreB": 0
+            }
+          }
+        ],
+        "failingState": {
+          "possession": "A",
+          "shotClock": 24,
+          "scoreA": 0,
+          "scoreB": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    }
+  ]
+}

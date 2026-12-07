@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Kernel, Proofs & Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check no local paths
+        run: bash scripts/check-no-local-paths.sh
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Doctor check
+        run: bash scripts/setup.sh --check
+
+      - name: Rust tests (invariants + empirical sports physics)
+        run: cargo test --release
+
+      - name: C-ABI header syntax check
+        run: cc -fsyntax-only -Wall -Wextra -Werror -x c crates/agon/include/agon.h
+
+      - name: Zero-GC JavaScript/ESM & AgonIR multi-backend tests
+        run: |
+          node --test packages/agon-ts/test/*.test.mjs
+          node tools/agon-ir/agon_ir.mjs --verify
+
+      - name: Exhaustive reachable-state prover (22 invariants + 5 sabotages)
+        run: node proofs/invariants/verify_all_sports.mjs
+
+      - name: Install pinned Bend 2.0.40
+        run: bash scripts/install-bend.sh
+
+      - name: Bend 2.0.40 machine-checked proofs (24 laws + 2 sabotages)
+        run: node proofs/bend/verify_bend.mjs
+
+  perf-trend:
+    name: Benchmark Trend (Non-Gating)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run 100k-step/sport deterministic benchmark
+        run: cargo run --release --bin agon-bench

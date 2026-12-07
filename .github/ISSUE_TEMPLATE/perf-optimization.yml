@@ -1,0 +1,19 @@
+name: Performance Optimization
+description: Propose a SIMD, fixed-point, or batch-stepping optimization
+title: "[Perf]: "
+labels: ["performance"]
+body:
+  - type: textarea
+    id: target
+    attributes:
+      label: Optimization Target
+      description: Which module (`fixed.rs`, `physics.rs`, `world.js`, or SIMD batching) and expected speedup?
+    validations:
+      required: true
+  - type: textarea
+    id: determinism
+    attributes:
+      label: Determinism Impact
+      description: Does this preserve exact bit-identical Q32.32 FNV-1a hashes across ARM64 and x86_64?
+    validations:
+      required: true

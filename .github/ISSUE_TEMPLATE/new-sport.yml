@@ -1,0 +1,26 @@
+name: Add a New Sport
+description: Propose or coordinate adding a new sport pack to Agon (1-PR contract)
+title: "[Sport]: "
+labels: ["new-sport"]
+body:
+  - type: input
+    id: sport_name
+    attributes:
+      label: Sport Name & Official Ruleset
+      placeholder: "e.g., Padel (FIP) / Table Tennis (ITTF) / Badminton (BWF)"
+    validations:
+      required: true
+  - type: textarea
+    id: physics_spec
+    attributes:
+      label: Core Physical Constants & Citations
+      description: Ball mass, radius, inertia, aerodynamics, surface COR/friction, and published references.
+    validations:
+      required: true
+  - type: textarea
+    id: formal_laws
+    attributes:
+      label: Proposed Formal Rule Laws (Minimum 3)
+      description: Key invariants to prove in Bend 2.0.40 and the exhaustive reachability prover.
+    validations:
+      required: true

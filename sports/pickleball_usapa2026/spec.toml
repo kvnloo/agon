@@ -1,0 +1,32 @@
+[sport]
+slug = "pickleball_usapa2026"
+name = "Pickleball (USAPA 2026)"
+ruleset = "USA Pickleball 2026 Official Rulebook (Side-Out & Rally, Explicit PlayerId, Best-of-N)"
+citations = [
+  "USA Pickleball 2026 Official Rulebook — Sections 2, 4, 7, 9, 11.L (ATP vs Net Post)",
+]
+
+[ball]
+mass_kg = 0.025
+radius_m = 0.037
+inertia_factor = 0.6667
+drag_cd = 0.68
+magnus_cl_scale = 0.14
+aero_model = "perforated_drag"
+
+[surfaces.outdoor]
+cor = 0.65
+mu = 0.45
+athlete_max_speed_mps = 6.8
+
+[surfaces.indoor]
+cor = 0.60
+mu = 0.38
+athlete_max_speed_mps = 6.9
+
+[arena]
+half_length_x_m = 6.7056
+half_width_z_m = 3.048
+nvz_depth_x_m = 2.1336
+net_center_height_m = 0.8636
+net_post_height_m = 0.9144

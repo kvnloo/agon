@@ -1,0 +1,1622 @@
+//! Sport-blind 240 Hz RK4 deterministic physics kernel (`WorldKernel`).
+//!
+//! Integrates ball aerodynamics (drag, Reynolds drag crisis, perforated hole drag, orientation-dependent
+//! prolate drag, 3D Magnus lift, deterministic knuckleball vortex flutter, and football gyroscopic spiral
+//! precession), swept CCD/TOI collision detection (`t in [0, 1]`), passive energy-bounded bounces, and
+//! early-charge / dive athlete locomotion mechanics in zero-allocation `Fixed64` arithmetic.
+
+use crate::fixed::{Fixed64, Fnv1a64, Vec3Fixed};
+use crate::sports::{AeroModel, SportId, SportSpec, SurfaceKind};
+
+/// Default mobile-safe simulation rate: 240 Hz (`dt = 1/240 s`).
+/// Use `WorldState::with_sim_hz` (e.g. 480, 1000, 2000, 4800, 10000 Hz) to scale with hardware.
+pub const PHYSICS_HZ: u32 = 240;
+
+/// Minimum supported simulation tick rate (preserves swept CCD & Magnus RK4 accuracy).
+pub const MIN_SIM_HZ: u32 = 60;
+
+/// Maximum supported simulation tick rate (`10 kHz`, `100 us` step, exact in Q32.32).
+pub const MAX_SIM_HZ: u32 = 20_000;
+
+/// Maximum fixed athletes per world (supports 1v1 singles and 2v2 doubles without heap allocation).
+pub const MAX_ATHLETES: usize = 4;
+
+/// Maximum sequential swept CCD sub-impacts resolved inside a single 240 Hz tick.
+const MAX_SUB_IMPACTS: usize = 4;
+
+/// `dt = 1 / 240` s in Q32.32.
+pub const DT_FIXED: Fixed64 = Fixed64::from_raw(17_895_697);
+
+/// Half of `dt` in Q32.32.
+const HALF_DT: Fixed64 = Fixed64::from_raw(8_947_849);
+
+/// One-sixth of `dt` in Q32.32 for RK4 combination.
+const SIXTH_DT: Fixed64 = Fixed64::from_raw(2_982_616);
+
+/// `0.5 * rho_air` where `rho_air = 1.225 kg/m^3`.
+const HALF_AIR_DENSITY: Fixed64 = Fixed64::from_raw(2_630_667_469); // 0.6125 * 2^32
+
+/// Shot type grammar shared across all 5 sports.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum ShotType {
+    #[default]
+    Topspin = 0,
+    Slice = 1,
+    Lob = 2,
+    Flat = 3,
+    Pass = 4,
+    Shoot = 5,
+    Kick = 6,
+}
+
+impl ShotType {
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Topspin,
+            1 => Self::Slice,
+            2 => Self::Lob,
+            3 => Self::Flat,
+            4 => Self::Pass,
+            5 => Self::Shoot,
+            6 => Self::Kick,
+            _ => Self::Flat,
+        }
+    }
+}
+
+/// Collision surface classification emitted by `WorldKernel` for rule and audio systems.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum CollisionKind {
+    #[default]
+    None = 0,
+    Ground = 1,
+    NetMesh = 2,
+    NetCord = 3,
+    NetPost = 4,
+    Backboard = 5,
+    Rim = 6,
+    GoalPost = 7,
+    Crossbar = 8,
+}
+
+/// Per-tick athlete control inputs (`#[repr(C)]`, zero allocation).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct AthleteInput {
+    pub move_x: Fixed64,
+    pub move_z: Fixed64,
+    pub aim_x: Fixed64,
+    pub aim_z: Fixed64,
+    pub shot_type: ShotType,
+    pub charge_held: bool,
+    pub strike_pressed: bool,
+    pub dive_pressed: bool,
+}
+
+/// Deterministic athlete locomotion & early-charge / dive state.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct AthleteState {
+    pub id: u8,
+    pub team: u8,
+    pub active: bool,
+    pub pos: Vec3Fixed,
+    pub vel: Vec3Fixed,
+    pub facing: Vec3Fixed,
+    /// Early shot charge `[0, 1]`. Sweet spot is `[0.78, 0.95]`.
+    pub charge: Fixed64,
+    pub charging: bool,
+    pub sweet_spot_active: bool,
+    pub diving: bool,
+    pub dive_timer: Fixed64,
+    pub recovery_timer: Fixed64,
+    pub stamina: Fixed64,
+}
+
+impl Default for AthleteState {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            team: 0,
+            active: false,
+            pos: Vec3Fixed::ZERO,
+            vel: Vec3Fixed::ZERO,
+            facing: Vec3Fixed::UNIT_X,
+            charge: Fixed64::ZERO,
+            charging: false,
+            sweet_spot_active: false,
+            diving: false,
+            dive_timer: Fixed64::ZERO,
+            recovery_timer: Fixed64::ZERO,
+            stamina: Fixed64::ONE,
+        }
+    }
+}
+
+/// Deterministic ball dynamic state.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct BallState {
+    pub pos: Vec3Fixed,
+    pub vel: Vec3Fixed,
+    /// Angular velocity `omega` in `rad/s`.
+    pub omega: Vec3Fixed,
+    /// Unit nose/symmetry axis (for prolate football gyroscopic stability; `(1,0,0)` otherwise).
+    pub orientation: Vec3Fixed,
+    /// Launch origin of the current shot (used for 2pt/3pt basketball classification).
+    pub shot_origin: Vec3Fixed,
+    pub last_hitter_id: u8,
+    pub last_hitting_team: u8,
+    pub in_flight: bool,
+}
+
+impl Default for BallState {
+    fn default() -> Self {
+        Self {
+            pos: Vec3Fixed::ZERO,
+            vel: Vec3Fixed::ZERO,
+            omega: Vec3Fixed::ZERO,
+            orientation: Vec3Fixed::UNIT_X,
+            shot_origin: Vec3Fixed::ZERO,
+            last_hitter_id: u8::MAX,
+            last_hitting_team: u8::MAX,
+            in_flight: false,
+        }
+    }
+}
+
+/// Continuous-time render pose evaluated at any fractional display scanout time `alpha in [0, 1]`.
+/// Enables frameless rendering at any refresh rate (60 Hz, 120 Hz VRR, 540 Hz, 8K 1000 Hz, beam-racing).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct ContinuousBallPose {
+    pub pos: Vec3Fixed,
+    pub vel: Vec3Fixed,
+    pub used_hermite: bool,
+}
+
+/// Authoritative deterministic simulation state (`< 2 KB`, GGPO rollback ready).
+/// Rate-agnostic: supports any hardware-negotiated `sim_hz` (`60..=20_000 Hz`) plus
+/// continuous-time Cubic Hermite (`C¹`) render evaluation for frameless displays.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorldState {
+    pub spec: SportSpec,
+    pub sim_hz: u32,
+    pub dt: Fixed64,
+    pub half_dt: Fixed64,
+    pub sixth_dt: Fixed64,
+    pub tick: u64,
+    pub rng_seed: u64,
+    /// Fixed-timestep accumulator in fractional `1/sim_hz` tick units (Q32.32 ticks).
+    pub tick_accum_q32: Fixed64,
+    pub ball: BallState,
+    /// Previous tick ball kinematics for frameless Cubic Hermite `C¹` continuous evaluation.
+    pub prev_ball_pos: Vec3Fixed,
+    pub prev_ball_vel: Vec3Fixed,
+    pub prev_had_collision: bool,
+    pub athletes: [AthleteState; MAX_ATHLETES],
+}
+
+/// Sport-blind physics observations emitted by `step_world` for `SportRuleProfile` consumption.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct WorldObservation {
+    pub tick: u64,
+    pub collision: CollisionKind,
+    pub collision_pos: Vec3Fixed,
+    pub bounced_ground: bool,
+    pub bounce_in_bounds: bool,
+    pub crossed_net: bool,
+    /// `+1` if crossed from `-x` to `+x`, `-1` if `+x` to `-x`, `0` otherwise.
+    pub crossed_net_dir: i8,
+    pub hit_net_mesh: bool,
+    pub hit_net_cord: bool,
+    pub hit_net_post: bool,
+    pub hit_backboard: bool,
+    pub hit_rim: bool,
+    pub hit_goal_post: bool,
+    /// `+1` if scored in `+x` goal/hoop/endzone, `-1` if `-x`, `0` otherwise.
+    pub scored_side: i8,
+    pub shot_points: u8,
+    /// `u8::MAX` if no athlete struck the ball on this tick.
+    pub athlete_struck: u8,
+    pub sweet_spot_strike: bool,
+    pub pre_bounce_ke: Fixed64,
+    pub post_bounce_ke: Fixed64,
+}
+
+impl WorldState {
+    /// Create a fresh authoritative `WorldState` at the default 240 Hz simulation rate.
+    pub fn new(sport: SportId, surface: Option<SurfaceKind>, seed: u64) -> Self {
+        Self::with_sim_hz(sport, surface, seed, PHYSICS_HZ)
+    }
+
+    /// Create a fresh authoritative `WorldState` at any hardware-negotiated simulation rate
+    /// (`60..=20_000 Hz`, e.g., `240`, `480`, `1000`, `2000`, `4800`, `10000` Hz).
+    pub fn with_sim_hz(
+        sport: SportId,
+        surface: Option<SurfaceKind>,
+        seed: u64,
+        sim_hz: u32,
+    ) -> Self {
+        let hz = sim_hz.clamp(MIN_SIM_HZ, MAX_SIM_HZ);
+        let (dt, half_dt, sixth_dt) = if hz == PHYSICS_HZ {
+            (DT_FIXED, HALF_DT, SIXTH_DT)
+        } else {
+            (
+                Fixed64::from_ratio(1, hz as i64),
+                Fixed64::from_ratio(1, (hz as i64) * 2),
+                Fixed64::from_ratio(1, (hz as i64) * 6),
+            )
+        };
+        let spec = SportSpec::preset(sport, surface);
+        let mut athletes = [AthleteState::default(); MAX_ATHLETES];
+        let x_offset = (spec.arena.half_length_x * Fixed64::from_f64(0.65)).max(Fixed64::from_int(3));
+        athletes[0] = AthleteState {
+            id: 0,
+            team: 0,
+            active: true,
+            pos: Vec3Fixed::new(-x_offset, Fixed64::ZERO, Fixed64::ZERO),
+            facing: Vec3Fixed::UNIT_X,
+            ..AthleteState::default()
+        };
+        athletes[1] = AthleteState {
+            id: 1,
+            team: 1,
+            active: true,
+            pos: Vec3Fixed::new(x_offset, Fixed64::ZERO, Fixed64::ZERO),
+            facing: Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO),
+            ..AthleteState::default()
+        };
+
+        let start_y = spec.ball.radius_m + Fixed64::ONE;
+        let start_pos = Vec3Fixed::new(Fixed64::ZERO, start_y, Fixed64::ZERO);
+        Self {
+            spec,
+            sim_hz: hz,
+            dt,
+            half_dt,
+            sixth_dt,
+            tick: 0,
+            rng_seed: seed,
+            tick_accum_q32: Fixed64::ZERO,
+            ball: BallState {
+                pos: start_pos,
+                vel: Vec3Fixed::ZERO,
+                omega: Vec3Fixed::ZERO,
+                orientation: Vec3Fixed::UNIT_X,
+                shot_origin: Vec3Fixed::ZERO,
+                last_hitter_id: u8::MAX,
+                last_hitting_team: u8::MAX,
+                in_flight: false,
+            },
+            prev_ball_pos: start_pos,
+            prev_ball_vel: Vec3Fixed::ZERO,
+            prev_had_collision: false,
+            athletes,
+        }
+    }
+
+    /// Launch the ball directly from an exact position, velocity, and angular spin.
+    pub fn launch_ball(&mut self, pos: Vec3Fixed, vel: Vec3Fixed, omega: Vec3Fixed) {
+        let min_y = self.spec.ball.radius_m;
+        let clamped_pos = Vec3Fixed::new(
+            pos.x.clamp(-self.spec.arena.containment_x, self.spec.arena.containment_x),
+            pos.y.max(min_y).min(self.spec.arena.containment_y),
+            pos.z.clamp(-self.spec.arena.containment_z, self.spec.arena.containment_z),
+        );
+        self.ball.pos = clamped_pos;
+        self.ball.vel = vel;
+        self.ball.omega = omega;
+        self.ball.shot_origin = clamped_pos;
+        self.prev_ball_pos = clamped_pos;
+        self.prev_ball_vel = vel;
+        self.prev_had_collision = false;
+        let v_norm = vel.norm();
+        if v_norm > Fixed64::EPSILON {
+            self.ball.orientation = vel.div_scalar(v_norm);
+        } else {
+            self.ball.orientation = Vec3Fixed::UNIT_X;
+        }
+        self.ball.in_flight = true;
+    }
+
+    /// Frameless continuous-time evaluator for ANY display refresh rate (60 Hz, VRR, 1000 Hz, beam-racing).
+    ///
+    /// Uses Cubic Hermite `C¹` interpolation over `(prev_ball_pos, prev_ball_vel, ball.pos, ball.vel)`
+    /// on smooth flight intervals (sub-0.1 mm accuracy even at 150 mph) and switches to crisp linear
+    /// interpolation on collision ticks to avoid spline overshoot across sharp bounces.
+    #[inline]
+    pub fn evaluate_continuous(&self, alpha: Fixed64) -> ContinuousBallPose {
+        let t = alpha.clamp(Fixed64::ZERO, Fixed64::ONE);
+        if self.prev_had_collision {
+            return ContinuousBallPose {
+                pos: self.prev_ball_pos.lerp(self.ball.pos, t),
+                vel: self.prev_ball_vel.lerp(self.ball.vel, t),
+                used_hermite: false,
+            };
+        }
+
+        let t2 = t * t;
+        let t3 = t2 * t;
+        let two = Fixed64::TWO;
+        let three = Fixed64::from_int(3);
+
+        // Cubic Hermite basis functions
+        let h00 = two * t3 - three * t2 + Fixed64::ONE;
+        let h10 = t3 - two * t2 + t;
+        let h01 = -two * t3 + three * t2;
+        let h11 = t3 - t2;
+
+        let m0 = self.prev_ball_vel.scale(self.dt);
+        let m1 = self.ball.vel.scale(self.dt);
+        let pos = self.prev_ball_pos.scale(h00)
+            + m0.scale(h10)
+            + self.ball.pos.scale(h01)
+            + m1.scale(h11);
+
+        // First derivative of Cubic Hermite basis (divided by dt) gives continuous velocity
+        let six = Fixed64::from_int(6);
+        let dh00 = six * t2 - six * t;
+        let dh10 = three * t2 - Fixed64::from_int(4) * t + Fixed64::ONE;
+        let dh01 = -six * t2 + six * t;
+        let dh11 = three * t2 - two * t;
+        let inv_dt = Fixed64::from_int(self.sim_hz as i64);
+        let vel = (self.prev_ball_pos.scale(dh00) + self.ball.pos.scale(dh01)).scale(inv_dt)
+            + self.prev_ball_vel.scale(dh10)
+            + self.ball.vel.scale(dh11);
+
+        ContinuousBallPose {
+            pos,
+            vel,
+            used_hermite: true,
+        }
+    }
+
+    /// Compute total translational + rotational mechanical kinetic energy of the ball (in Joules).
+    #[inline]
+    pub fn ball_kinetic_energy(&self) -> Fixed64 {
+        let m = self.spec.ball.mass_kg;
+        let r = self.spec.ball.radius_m;
+        let alpha = self.spec.ball.inertia_factor;
+        let v_sq = self.ball.vel.norm_sq();
+        let w_sq = self.ball.omega.norm_sq();
+        let trans = Fixed64::HALF * m * v_sq;
+        let rot = Fixed64::HALF * alpha * m * r * r * w_sq;
+        trans + rot
+    }
+}
+
+/// Compute bit-exact FNV-1a 64-bit hash over the entire quantized simulation state.
+pub fn world_state_hash(world: &WorldState) -> u64 {
+    let mut h = Fnv1a64::new();
+    h.write_u8(world.spec.sport_id as u8);
+    h.write_u8(world.spec.surface.kind as u8);
+    h.write_u64(world.tick);
+    h.write_u64(world.rng_seed);
+    h.write_fixed(world.tick_accum_q32);
+
+    // Ball state
+    h.write_vec3(world.ball.pos);
+    h.write_vec3(world.ball.vel);
+    h.write_vec3(world.ball.omega);
+    h.write_vec3(world.ball.orientation);
+    h.write_vec3(world.ball.shot_origin);
+    h.write_u8(world.ball.last_hitter_id);
+    h.write_u8(world.ball.last_hitting_team);
+    h.write_u8(world.ball.in_flight as u8);
+
+    // Athletes
+    for a in &world.athletes {
+        h.write_u8(a.id);
+        h.write_u8(a.team);
+        h.write_u8(a.active as u8);
+        h.write_vec3(a.pos);
+        h.write_vec3(a.vel);
+        h.write_vec3(a.facing);
+        h.write_fixed(a.charge);
+        h.write_u8(a.charging as u8);
+        h.write_u8(a.sweet_spot_active as u8);
+        h.write_u8(a.diving as u8);
+        h.write_fixed(a.dive_timer);
+        h.write_fixed(a.recovery_timer);
+        h.write_fixed(a.stamina);
+    }
+
+    h.finish()
+}
+
+/// Advance `world` by exactly one simulation tick (`world.dt = 1 / world.sim_hz`),
+/// returning sport-blind observations.
+pub fn step_world(world: &mut WorldState, controls: &[AthleteInput; MAX_ATHLETES]) -> WorldObservation {
+    let mut obs = WorldObservation {
+        tick: world.tick,
+        athlete_struck: u8::MAX,
+        ..WorldObservation::default()
+    };
+
+    // Capture start-of-tick ball kinematics for frameless Cubic Hermite C¹ render evaluation.
+    world.prev_ball_pos = world.ball.pos;
+    world.prev_ball_vel = world.ball.vel;
+
+    // 1. Update athlete locomotion, early charge, dive lunge, and ball strikes.
+    step_athletes(world, controls, &mut obs);
+
+    // 2. Integrate ball aerodynamics & gravity via 4th-order Runge-Kutta over `world.dt`.
+    let p0 = world.ball.pos;
+    let (v_rk4, w_rk4, ori_rk4, dp_rk4) = rk4_integrate_ball(world);
+    world.ball.vel = v_rk4;
+    world.ball.omega = w_rk4;
+    world.ball.orientation = ori_rk4;
+
+    // 3. Swept CCD / TOI resolution over trajectory segment p0 -> p0 + dp_rk4.
+    resolve_swept_ccd(world, p0, dp_rk4, &mut obs);
+    world.prev_had_collision = obs.collision != CollisionKind::None || obs.athlete_struck != u8::MAX;
+
+    // 4. Net crossing check (when net collider is present and ball was not blocked).
+    if world.spec.net.present {
+        let p1_x = world.ball.pos.x;
+        if p0.x < Fixed64::ZERO && p1_x >= Fixed64::ZERO {
+            obs.crossed_net = true;
+            obs.crossed_net_dir = 1;
+        } else if p0.x > Fixed64::ZERO && p1_x <= Fixed64::ZERO {
+            obs.crossed_net = true;
+            obs.crossed_net_dir = -1;
+        }
+    }
+
+    // 5. Scoring sensor checks (basketball hoop & soccer/football goal crossing).
+    check_scoring_sensors(world, p0, &mut obs);
+
+    // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
+    clamp_containment(world);
+
+    world.tick = world.tick.wrapping_add(1);
+    obs.tick = world.tick;
+    obs
+}
+
+/// Step `world` over an arbitrary elapsed `dt` using an exact `world.sim_hz` fixed-step accumulator.
+///
+/// Running `N` ticks of `1/sim_hz s` vs chunked frames produces bit-identical `world_state_hash` values.
+pub fn step_world_accum(
+    world: &mut WorldState,
+    controls: &[AthleteInput; MAX_ATHLETES],
+    dt_seconds: Fixed64,
+    max_substeps: u32,
+) -> WorldObservation {
+    let mut ticks_delta = (dt_seconds * Fixed64::from_int(world.sim_hz as i64)).max(Fixed64::ZERO);
+    // Snap exact fixed-rate frame deltas (1/240, 1/120, 1/60, 1/30 s) whose Q32.32 quantization
+    // differs from an integer tick count by < 512 ULPs (~1.2e-7 ticks).
+    let nearest_tick = (ticks_delta.raw() + (Fixed64::ONE_RAW >> 1)) >> Fixed64::FRAC_BITS;
+    let nearest_raw = nearest_tick << Fixed64::FRAC_BITS;
+    if (ticks_delta.raw() - nearest_raw).abs() <= 512 {
+        ticks_delta = Fixed64::from_raw(nearest_raw);
+    }
+    world.tick_accum_q32 += ticks_delta;
+
+    let mut last_obs = WorldObservation {
+        tick: world.tick,
+        athlete_struck: u8::MAX,
+        ..WorldObservation::default()
+    };
+
+    let mut steps_run = 0u32;
+    while world.tick_accum_q32 >= Fixed64::ONE && steps_run < max_substeps {
+        world.tick_accum_q32 -= Fixed64::ONE;
+        let obs = step_world(world, controls);
+        merge_observations(&mut last_obs, obs);
+        steps_run += 1;
+    }
+    last_obs
+}
+
+fn merge_observations(acc: &mut WorldObservation, step: WorldObservation) {
+    acc.tick = step.tick;
+    if step.collision != CollisionKind::None {
+        acc.collision = step.collision;
+        acc.collision_pos = step.collision_pos;
+    }
+    acc.bounced_ground |= step.bounced_ground;
+    if step.bounced_ground {
+        acc.bounce_in_bounds = step.bounce_in_bounds;
+        acc.pre_bounce_ke = step.pre_bounce_ke;
+        acc.post_bounce_ke = step.post_bounce_ke;
+    }
+    if step.crossed_net {
+        acc.crossed_net = true;
+        acc.crossed_net_dir = step.crossed_net_dir;
+    }
+    acc.hit_net_mesh |= step.hit_net_mesh;
+    acc.hit_net_cord |= step.hit_net_cord;
+    acc.hit_net_post |= step.hit_net_post;
+    acc.hit_backboard |= step.hit_backboard;
+    acc.hit_rim |= step.hit_rim;
+    acc.hit_goal_post |= step.hit_goal_post;
+    if step.scored_side != 0 {
+        acc.scored_side = step.scored_side;
+        acc.shot_points = step.shot_points;
+    }
+    if step.athlete_struck != u8::MAX {
+        acc.athlete_struck = step.athlete_struck;
+        acc.sweet_spot_strike |= step.sweet_spot_strike;
+    }
+}
+
+/// Arcade-crisp athlete locomotion controller: tight momentum, early shot charge,
+/// sweet-spot detection, dive lunge, and post-dive recovery lock.
+fn step_athletes(
+    world: &mut WorldState,
+    controls: &[AthleteInput; MAX_ATHLETES],
+    obs: &mut WorldObservation,
+) {
+    let surf = world.spec.surface;
+    let arena = world.spec.arena;
+    let charge_rate = Fixed64::from_f64(4.5); // ~0.22s to full charge
+    let dive_speed = Fixed64::from_f64(9.5);
+    let dive_dur = Fixed64::from_f64(0.22);
+    let recovery_dur = Fixed64::from_f64(0.65);
+    let dt = world.dt;
+    let sweet_min = Fixed64::from_f64(0.78);
+    let sweet_max = Fixed64::from_f64(0.95);
+    let normal_reach = Fixed64::from_f64(1.65);
+    let dive_reach = Fixed64::from_f64(2.95);
+
+    for idx in 0..MAX_ATHLETES {
+        let a = &mut world.athletes[idx];
+        if !a.active {
+            continue;
+        }
+        let inp = controls[idx];
+
+        // Update dive & recovery timers
+        if a.dive_timer > Fixed64::ZERO {
+            a.dive_timer = (a.dive_timer - dt).max(Fixed64::ZERO);
+            if a.dive_timer == Fixed64::ZERO {
+                a.diving = false;
+            }
+        }
+        if a.recovery_timer > Fixed64::ZERO {
+            a.recovery_timer = (a.recovery_timer - dt).max(Fixed64::ZERO);
+        }
+
+        let move_vec = Vec3Fixed::new(inp.move_x, Fixed64::ZERO, inp.move_z);
+        let move_mag = move_vec.norm();
+        let move_dir = if move_mag > Fixed64::ONE {
+            move_vec.div_scalar(move_mag)
+        } else {
+            move_vec
+        };
+
+        if a.recovery_timer > Fixed64::ZERO {
+            // Slide deceleration during dive recovery
+            let v_mag = a.vel.norm();
+            let drop = surf.athlete_decel * dt;
+            if v_mag <= drop {
+                a.vel = Vec3Fixed::ZERO;
+            } else {
+                a.vel = a.vel.scale((v_mag - drop) / v_mag);
+            }
+        } else {
+            let target_vel = move_dir.scale(surf.athlete_max_speed);
+            let diff = target_vel - a.vel;
+            let diff_norm = diff.norm();
+            let accel_budget = if move_mag > Fixed64::EPSILON {
+                surf.athlete_accel * dt
+            } else {
+                surf.athlete_decel * dt
+            };
+            if diff_norm <= accel_budget {
+                a.vel = target_vel;
+            } else if diff_norm > Fixed64::ZERO {
+                a.vel = a.vel + diff.scale(accel_budget / diff_norm);
+            }
+            if move_mag > Fixed64::EPSILON {
+                a.facing = move_dir.normalized();
+            }
+        }
+
+        // Early charge accumulation
+        if inp.charge_held && a.recovery_timer == Fixed64::ZERO {
+            a.charging = true;
+            a.charge = (a.charge + charge_rate * dt).min(Fixed64::ONE);
+            a.sweet_spot_active = a.charge >= sweet_min && a.charge <= sweet_max;
+        } else if !inp.strike_pressed {
+            a.charging = false;
+            a.sweet_spot_active = false;
+        }
+
+        // Check ball distance for dive trigger & strike contact
+        let to_ball = world.ball.pos - a.pos;
+        let dist_xz = Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).norm();
+
+        let should_dive = inp.dive_pressed
+            || (inp.strike_pressed
+                && dist_xz > normal_reach
+                && dist_xz <= dive_reach
+                && a.recovery_timer == Fixed64::ZERO);
+
+        if should_dive && !a.diving && a.recovery_timer == Fixed64::ZERO {
+            let dir = if dist_xz > Fixed64::EPSILON {
+                Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).normalized()
+            } else if move_mag > Fixed64::EPSILON {
+                move_dir.normalized()
+            } else {
+                a.facing
+            };
+            a.vel = dir.scale(dive_speed);
+            a.facing = dir;
+            a.diving = true;
+            a.dive_timer = dive_dur;
+            a.recovery_timer = recovery_dur;
+        }
+
+        // Integrate athlete position within arena runoff bounds
+        a.pos = a.pos + a.vel.scale(dt);
+        let runoff_x = arena.half_length_x + Fixed64::from_int(3);
+        let runoff_z = arena.half_width_z + Fixed64::from_int(3);
+        a.pos.x = a.pos.x.clamp(-runoff_x, runoff_x);
+        a.pos.z = a.pos.z.clamp(-runoff_z, runoff_z);
+
+        // Strike contact execution
+        let reach_limit = if a.diving { dive_reach } else { normal_reach };
+        if inp.strike_pressed && dist_xz <= reach_limit && (a.recovery_timer == Fixed64::ZERO || a.diving) {
+            let sweet = a.charge >= sweet_min && a.charge <= sweet_max;
+            let power_mult = Fixed64::ONE
+                + a.charge * Fixed64::from_f64(0.22)
+                + if sweet { Fixed64::from_f64(0.15) } else { Fixed64::ZERO };
+            let target_dir_x = if a.team == 0 { Fixed64::ONE } else { Fixed64::NEG_ONE };
+            let aim = Vec3Fixed::new(
+                if inp.aim_x.abs() > Fixed64::EPSILON { inp.aim_x } else { target_dir_x },
+                Fixed64::ZERO,
+                inp.aim_z,
+            )
+            .normalized();
+
+            let (base_speed, loft_vy, spin_y, spin_z_sign) = match inp.shot_type {
+                ShotType::Topspin => (Fixed64::from_int(26), Fixed64::from_f64(4.8), Fixed64::ZERO, -target_dir_x),
+                ShotType::Slice => (Fixed64::from_int(21), Fixed64::from_f64(3.2), Fixed64::ZERO, target_dir_x),
+                ShotType::Lob => (Fixed64::from_int(15), Fixed64::from_f64(11.5), Fixed64::ZERO, -target_dir_x * Fixed64::HALF),
+                ShotType::Flat | ShotType::Shoot | ShotType::Kick => {
+                    (Fixed64::from_int(31), Fixed64::from_f64(3.6), Fixed64::from_int(18), Fixed64::ZERO)
+                }
+                ShotType::Pass => (Fixed64::from_int(16), Fixed64::from_f64(2.4), Fixed64::ZERO, Fixed64::ZERO),
+            };
+
+            let speed = base_speed * power_mult;
+            let new_vel = Vec3Fixed::new(aim.x * speed, loft_vy, aim.z * speed);
+            let spin_mag = Fixed64::from_int(180) * power_mult;
+            let new_omega = Vec3Fixed::new(Fixed64::ZERO, spin_y, spin_z_sign * spin_mag);
+
+            world.ball.vel = new_vel;
+            world.ball.omega = new_omega;
+            world.ball.shot_origin = world.ball.pos;
+            world.ball.last_hitter_id = a.id;
+            world.ball.last_hitting_team = a.team;
+            world.ball.in_flight = true;
+
+            a.charge = Fixed64::ZERO;
+            a.charging = false;
+            a.sweet_spot_active = false;
+            obs.athlete_struck = a.id;
+            obs.sweet_spot_strike = sweet;
+        }
+    }
+}
+
+#[derive(Copy, Clone)]
+struct BallDeriv {
+    dpos: Vec3Fixed,
+    dvel: Vec3Fixed,
+    domega: Vec3Fixed,
+    dori: Vec3Fixed,
+}
+
+/// Evaluate instantaneous `(dpos, dvel, domega, dori)` for RK4 aerodynamic integration.
+#[inline]
+fn eval_ball_deriv(
+    spec: &SportSpec,
+    pos: Vec3Fixed,
+    vel: Vec3Fixed,
+    omega: Vec3Fixed,
+    ori: Vec3Fixed,
+    tick: u64,
+    dt: Fixed64,
+    rng_seed: u64,
+) -> BallDeriv {
+    let _ = pos;
+    let v_norm = vel.norm();
+    let inv_mass = Fixed64::ONE / spec.ball.mass_kg;
+    let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+    let mut dori = Vec3Fixed::ZERO;
+
+    if v_norm > Fixed64::EPSILON {
+        let v_hat = vel.div_scalar(v_norm);
+        let q_dyn = HALF_AIR_DENSITY * v_norm * v_norm;
+
+        // 1. Sport-specific Drag Force
+        let drag_cd_area = match spec.ball.aero_model {
+            AeroModel::StandardSphere | AeroModel::PerforatedPickleball => {
+                spec.ball.cd_base * spec.ball.area_m2
+            }
+            AeroModel::SoccerDragCrisis => {
+                // Re = v * (rho * D / mu_air), transition across [1.3e5, 2.3e5] centered at 1.8e5
+                let re = v_norm * spec.ball.re_factor;
+                let re_low = Fixed64::from_int(130_000);
+                let re_span = Fixed64::from_int(100_000);
+                let t = ((re - re_low) / re_span).clamp(Fixed64::ZERO, Fixed64::ONE);
+                let smooth = t * t * (Fixed64::THREE - Fixed64::TWO * t);
+                let cd = spec.ball.cd_base.lerp(spec.ball.cd_broadside, smooth);
+                cd * spec.ball.area_m2
+            }
+            AeroModel::FootballProlate => {
+                let ori_n = ori.normalized();
+                let cos_a = ori_n.dot(v_hat).abs().min(Fixed64::ONE);
+                let cos2 = cos_a * cos_a;
+                let sin2 = Fixed64::ONE - cos2;
+                let nose = spec.ball.cd_base * spec.ball.area_m2;
+                let broad = spec.ball.cd_broadside * spec.ball.broadside_area_m2;
+                nose * cos2 + broad * sin2
+            }
+        };
+        let drag_mag = q_dyn * drag_cd_area * inv_mass;
+        accel = accel - v_hat.scale(drag_mag);
+
+        // 2. 3D Magnus Lift: F_M = 0.5 * C_L * rho * A * v^2 * (omega_hat x v_hat)
+        let w_norm = omega.norm();
+        if w_norm > Fixed64::EPSILON {
+            let w_hat = omega.div_scalar(w_norm);
+            let spin_ratio = (spec.ball.radius_m * w_norm) / v_norm;
+            let cl_sat = spin_ratio / (spin_ratio + Fixed64::from_f64(0.45));
+            let cl = spec.ball.cl_max * cl_sat * spec.ball.magnus_scale;
+            let magnus_dir = w_hat.cross(v_hat);
+            let magnus_mag = q_dyn * spec.ball.area_m2 * cl * inv_mass;
+            accel = accel + magnus_dir.scale(magnus_mag);
+        }
+
+        // 3. Deterministic Seeded Knuckleball Vortex Flutter (Soccer when |omega| < 12 rad/s)
+        if spec.sport_id == SportId::SoccerFifa
+            && w_norm < Fixed64::from_int(12)
+            && v_norm > Fixed64::from_int(8)
+        {
+            // Strouhal vortex shedding phase from tick, seed, and speed
+            let phase_seed = Fixed64::from_raw(((rng_seed ^ 0x9e37_79b9_7f4a_7c15) & 0xFFFF_FFFF) as i64);
+            let t_sec = Fixed64::from_int(tick as i64) * dt;
+            let freq = Fixed64::from_f64(0.21) * v_norm / (spec.ball.radius_m * Fixed64::TWO);
+            let angle = Fixed64::TAU * freq * t_sec + phase_seed;
+            let flutter_z = angle.sin();
+            let flutter_y = (angle * Fixed64::from_f64(1.37) + Fixed64::ONE).cos();
+
+            // Orthogonal lateral basis (v_hat x UNIT_Y)
+            let lat = Vec3Fixed::new(-v_hat.z, Fixed64::ZERO, v_hat.x).normalized();
+            let up = v_hat.cross(lat).normalized();
+            let flutter_amp = q_dyn * spec.ball.area_m2 * Fixed64::from_f64(0.18) * inv_mass;
+            accel = accel + lat.scale(flutter_z * flutter_amp) + up.scale(flutter_y * flutter_amp * Fixed64::HALF);
+        }
+
+        // 4. Football Gyroscopic Spiral Stability & Nose Precession: tau = I (omega x Omega_p)
+        if spec.ball.aero_model == AeroModel::FootballProlate {
+            let ori_n = ori.normalized();
+            let axial_spin = omega.dot(ori_n).abs();
+            // Aerodynamic pitch-alignment torque proportional to q_dyn; gyroscopic stabilization
+            // causes nose precession around v_hat and smooth alignment along trajectory arc.
+            let align_vec = v_hat - ori_n;
+            let precess_vec = ori_n.cross(v_hat);
+            let high_spin = Fixed64::from_int(25);
+            let stability = (axial_spin / (axial_spin + high_spin)).clamp(Fixed64::ZERO, Fixed64::ONE);
+            let align_rate = Fixed64::from_f64(3.2) * stability;
+            let precess_rate = Fixed64::from_f64(1.4) * (Fixed64::ONE - stability * Fixed64::HALF);
+            dori = align_vec.scale(align_rate) + precess_vec.scale(precess_rate);
+        }
+    }
+
+    // 5. Aerodynamic spin decay
+    let domega = omega.scale(-spec.ball.spin_decay_rate);
+
+    BallDeriv {
+        dpos: vel,
+        dvel: accel,
+        domega,
+        dori,
+    }
+}
+
+/// 4th-order Runge-Kutta ball integrator over `world.dt`.
+#[inline]
+fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let spec = &world.spec;
+    let p0 = world.ball.pos;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let tick = world.tick;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let seed = world.rng_seed;
+
+    let k1 = eval_ball_deriv(spec, p0, v0, w0, o0, tick, dt, seed);
+
+    let p2 = p0 + k1.dpos.scale(half_dt);
+    let v2 = v0 + k1.dvel.scale(half_dt);
+    let w2 = w0 + k1.domega.scale(half_dt);
+    let o2 = (o0 + k1.dori.scale(half_dt)).normalized();
+    let k2 = eval_ball_deriv(spec, p2, v2, w2, o2, tick, dt, seed);
+
+    let p3 = p0 + k2.dpos.scale(half_dt);
+    let v3 = v0 + k2.dvel.scale(half_dt);
+    let w3 = w0 + k2.domega.scale(half_dt);
+    let o3 = (o0 + k2.dori.scale(half_dt)).normalized();
+    let k3 = eval_ball_deriv(spec, p3, v3, w3, o3, tick, dt, seed);
+
+    let p4 = p0 + k3.dpos.scale(dt);
+    let v4 = v0 + k3.dvel.scale(dt);
+    let w4 = w0 + k3.domega.scale(dt);
+    let o4 = (o0 + k3.dori.scale(dt)).normalized();
+    let k4 = eval_ball_deriv(spec, p4, v4, w4, o4, tick, dt, seed);
+
+    let dp = (k1.dpos + (k2.dpos + k3.dpos).scale(Fixed64::TWO) + k4.dpos).scale(sixth_dt);
+    let dv = (k1.dvel + (k2.dvel + k3.dvel).scale(Fixed64::TWO) + k4.dvel).scale(sixth_dt);
+    let dw = (k1.domega + (k2.domega + k3.domega).scale(Fixed64::TWO) + k4.domega).scale(sixth_dt);
+    let do_ = (k1.dori + (k2.dori + k3.dori).scale(Fixed64::TWO) + k4.dori).scale(sixth_dt);
+
+    let new_ori = if spec.ball.aero_model == AeroModel::FootballProlate {
+        let next = o0 + do_;
+        let n = next.norm();
+        if n > Fixed64::EPSILON {
+            next.div_scalar(n)
+        } else {
+            o0
+        }
+    } else {
+        o0
+    };
+
+    (v0 + dv, w0 + dw, new_ori, dp)
+}
+
+#[derive(Copy, Clone)]
+struct ImpactHit {
+    toi: Fixed64,
+    kind: CollisionKind,
+    normal: Vec3Fixed,
+    cor: Fixed64,
+    mu: Fixed64,
+    pos: Vec3Fixed,
+}
+
+/// Resolve up to `MAX_SUB_IMPACTS` earliest swept TOI collisions across `[0, 1]`.
+fn resolve_swept_ccd(
+    world: &mut WorldState,
+    start_pos: Vec3Fixed,
+    total_dp: Vec3Fixed,
+    obs: &mut WorldObservation,
+) {
+    let mut cur_pos = start_pos;
+    let mut rem_dp = total_dp;
+
+    for _sub in 0..MAX_SUB_IMPACTS {
+        let seg_end = cur_pos + rem_dp;
+        let hit = find_earliest_impact(&world.spec, cur_pos, seg_end, world.ball.vel);
+        let Some(impact) = hit else {
+            world.ball.pos = seg_end;
+            break;
+        };
+
+        // Advance to exact TOI and separate slightly along normal to prevent re-triggering.
+        let sep = Fixed64::from_raw(4_295); // ~1e-6 m
+        let contact_pos = impact.pos + impact.normal.scale(sep);
+
+        let pre_ke = world.ball_kinetic_energy();
+        apply_passive_bounce(world, impact);
+        let post_ke = world.ball_kinetic_energy();
+
+        obs.collision = impact.kind;
+        obs.collision_pos = contact_pos;
+        match impact.kind {
+            CollisionKind::Ground => {
+                obs.bounced_ground = true;
+                obs.bounce_in_bounds = is_in_bounds(&world.spec, contact_pos);
+                obs.pre_bounce_ke = pre_ke;
+                obs.post_bounce_ke = post_ke;
+            }
+            CollisionKind::NetMesh => obs.hit_net_mesh = true,
+            CollisionKind::NetCord => obs.hit_net_cord = true,
+            CollisionKind::NetPost => obs.hit_net_post = true,
+            CollisionKind::Backboard => obs.hit_backboard = true,
+            CollisionKind::Rim => obs.hit_rim = true,
+            CollisionKind::GoalPost | CollisionKind::Crossbar => obs.hit_goal_post = true,
+            CollisionKind::None => {}
+        }
+
+        let rem_frac = (Fixed64::ONE - impact.toi).max(Fixed64::ZERO);
+        cur_pos = contact_pos;
+        if rem_frac <= Fixed64::EPSILON {
+            world.ball.pos = cur_pos;
+            break;
+        }
+        // Remaining displacement scales with post-bounce velocity over the remaining tick fraction.
+        rem_dp = world.ball.vel.scale(world.dt * rem_frac);
+    }
+
+    // Final ground safety floor clamp
+    let r = world.spec.ball.radius_m;
+    if world.ball.pos.y < r {
+        world.ball.pos.y = r;
+        if world.ball.vel.y < Fixed64::ZERO {
+            world.ball.vel.y = Fixed64::ZERO;
+        }
+    }
+}
+
+fn find_earliest_impact(
+    spec: &SportSpec,
+    p0: Vec3Fixed,
+    p1: Vec3Fixed,
+    vel: Vec3Fixed,
+) -> Option<ImpactHit> {
+    let mut best: Option<ImpactHit> = None;
+    let consider = |candidate: Option<ImpactHit>, best: &mut Option<ImpactHit>| {
+        if let Some(c) = candidate {
+            let take = match *best {
+                None => true,
+                Some(b) => c.toi < b.toi,
+            };
+            if take {
+                *best = Some(c);
+            }
+        }
+    };
+
+    consider(swept_ground(spec, p0, p1, vel), &mut best);
+
+    if spec.net.present {
+        consider(swept_net_posts(spec, p0, p1, vel), &mut best);
+        consider(swept_net_plane(spec, p0, p1, vel), &mut best);
+    }
+
+    if spec.hoop.present {
+        consider(swept_backboards(spec, p0, p1, vel), &mut best);
+        consider(swept_rim_tori(spec, p0, p1, vel), &mut best);
+    }
+
+    if spec.goal.present {
+        consider(swept_goal_posts_and_crossbar(spec, p0, p1, vel), &mut best);
+    }
+
+    best
+}
+
+#[inline]
+fn swept_ground(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
+    let r = spec.ball.radius_m;
+    if p0.y >= r && p1.y < r {
+        let denom = p0.y - p1.y;
+        let toi = if denom > Fixed64::ZERO {
+            ((p0.y - r) / denom).clamp(Fixed64::ZERO, Fixed64::ONE)
+        } else {
+            Fixed64::ZERO
+        };
+        let pos = p0.lerp(p1, toi);
+        return Some(ImpactHit {
+            toi,
+            kind: CollisionKind::Ground,
+            normal: Vec3Fixed::UNIT_Y,
+            cor: spec.surface.cor,
+            mu: spec.surface.mu,
+            pos: Vec3Fixed::new(pos.x, r, pos.z),
+        });
+    }
+    if p0.y <= r + Fixed64::EPSILON && vel.y < -Fixed64::from_f64(0.02) {
+        return Some(ImpactHit {
+            toi: Fixed64::ZERO,
+            kind: CollisionKind::Ground,
+            normal: Vec3Fixed::UNIT_Y,
+            cor: spec.surface.cor,
+            mu: spec.surface.mu,
+            pos: Vec3Fixed::new(p0.x, r, p0.z),
+        });
+    }
+    None
+}
+
+fn swept_net_plane(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
+    let r = spec.ball.radius_m;
+    let net = spec.net;
+    let dx = p1.x - p0.x;
+
+    let (toi, nx) = if p0.x >= r && p1.x < r && dx < Fixed64::ZERO {
+        (((p0.x - r) / (-dx)).clamp(Fixed64::ZERO, Fixed64::ONE), Fixed64::ONE)
+    } else if p0.x <= -r && p1.x > -r && dx > Fixed64::ZERO {
+        (((-r - p0.x) / dx).clamp(Fixed64::ZERO, Fixed64::ONE), Fixed64::NEG_ONE)
+    } else if p0.x.abs() < r && ((p0.x >= Fixed64::ZERO && vel.x < Fixed64::ZERO) || (p0.x <= Fixed64::ZERO && vel.x > Fixed64::ZERO)) {
+        let nx = if p0.x >= Fixed64::ZERO { Fixed64::ONE } else { Fixed64::NEG_ONE };
+        (Fixed64::ZERO, nx)
+    } else {
+        return None;
+    };
+
+    let hit_pos = p0.lerp(p1, toi);
+    if hit_pos.z.abs() > net.post_half_span {
+        return None;
+    }
+
+    let h_net = net.height_at_z(hit_pos.z);
+    if hit_pos.y - r > h_net {
+        return None;
+    }
+
+    let cord_band = Fixed64::from_f64(0.055);
+    if hit_pos.y >= h_net - cord_band {
+        // Top net cord deflects upward & dampens forward energy
+        let normal = Vec3Fixed::new(nx * Fixed64::from_f64(0.82), Fixed64::from_f64(0.57), Fixed64::ZERO).normalized();
+        Some(ImpactHit {
+            toi,
+            kind: CollisionKind::NetCord,
+            normal,
+            cor: net.cor_cord,
+            mu: Fixed64::from_f64(0.35),
+            pos: Vec3Fixed::new(nx * r, hit_pos.y, hit_pos.z),
+        })
+    } else {
+        Some(ImpactHit {
+            toi,
+            kind: CollisionKind::NetMesh,
+            normal: Vec3Fixed::new(nx, Fixed64::ZERO, Fixed64::ZERO),
+            cor: net.cor_mesh,
+            mu: Fixed64::from_f64(0.45),
+            pos: Vec3Fixed::new(nx * r, hit_pos.y, hit_pos.z),
+        })
+    }
+}
+
+fn swept_net_posts(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
+    let net = spec.net;
+    let r_sum = spec.ball.radius_m + net.post_radius;
+    let max_y = net.post_height + spec.ball.radius_m;
+    let mut best: Option<ImpactHit> = None;
+
+    for sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let post_z = sign * net.post_half_span;
+        if let Some((toi, nx, nz)) = swept_vertical_cylinder_xz(
+            p0,
+            p1,
+            vel,
+            Fixed64::ZERO,
+            post_z,
+            r_sum,
+            Fixed64::ZERO,
+            max_y,
+        ) {
+            let pos = p0.lerp(p1, toi);
+            let cand = ImpactHit {
+                toi,
+                kind: CollisionKind::NetPost,
+                normal: Vec3Fixed::new(nx, Fixed64::ZERO, nz),
+                cor: net.cor_post,
+                mu: Fixed64::from_f64(0.35),
+                pos,
+            };
+            if best.is_none_or(|b| cand.toi < b.toi) {
+                best = Some(cand);
+            }
+        }
+    }
+    best
+}
+
+fn swept_backboards(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
+    let hoop = spec.hoop;
+    let r = spec.ball.radius_m;
+    let half_thick = Fixed64::from_f64(0.015);
+    let eff_r = r + half_thick;
+    let mut best: Option<ImpactHit> = None;
+
+    for sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let bx = sign * hoop.backboard_x;
+        // Signed coordinate relative to backboard center along court-inward normal (-sign)
+        let d0 = sign * (bx - p0.x);
+        let d1 = sign * (bx - p1.x);
+
+        let (toi, normal_x) = if d0 >= eff_r && d1 < eff_r && (d0 - d1) > Fixed64::ZERO {
+            (((d0 - eff_r) / (d0 - d1)).clamp(Fixed64::ZERO, Fixed64::ONE), -sign)
+        } else if d0 <= -eff_r && d1 > -eff_r && (d1 - d0) > Fixed64::ZERO {
+            (((-eff_r - d0) / (d1 - d0)).clamp(Fixed64::ZERO, Fixed64::ONE), sign)
+        } else if d0.abs() < eff_r && (vel.x * sign > Fixed64::ZERO && d0 > Fixed64::ZERO) {
+            (Fixed64::ZERO, -sign)
+        } else {
+            continue;
+        };
+
+        let hit_pos = p0.lerp(p1, toi);
+        if hit_pos.y >= hoop.backboard_min_y - r
+            && hit_pos.y <= hoop.backboard_max_y + r
+            && hit_pos.z.abs() <= hoop.backboard_half_w + r
+        {
+            let cand = ImpactHit {
+                toi,
+                kind: CollisionKind::Backboard,
+                normal: Vec3Fixed::new(normal_x, Fixed64::ZERO, Fixed64::ZERO),
+                cor: hoop.cor_backboard,
+                mu: Fixed64::from_f64(0.32),
+                pos: hit_pos,
+            };
+            if best.is_none_or(|b| cand.toi < b.toi) {
+                best = Some(cand);
+            }
+        }
+    }
+    best
+}
+
+/// Swept sphere-vs-torus CCD using 12-segment bracketing + 16-step bisection.
+fn swept_rim_tori(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
+    let hoop = spec.hoop;
+    let r_sum = spec.ball.radius_m + hoop.tube_radius;
+    let max_reach = hoop.rim_radius + r_sum;
+    let mut best: Option<ImpactHit> = None;
+
+    for sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let hx = sign * hoop.hoop_x;
+
+        // Broad-phase AABB reject
+        let min_x = p0.x.min(p1.x);
+        let max_x = p0.x.max(p1.x);
+        let min_y = p0.y.min(p1.y);
+        let max_y = p0.y.max(p1.y);
+        let min_z = p0.z.min(p1.z);
+        let max_z = p0.z.max(p1.z);
+        if max_x < hx - max_reach
+            || min_x > hx + max_reach
+            || max_y < hoop.rim_y - r_sum
+            || min_y > hoop.rim_y + r_sum
+            || max_z < -max_reach
+            || min_z > max_reach
+        {
+            continue;
+        }
+
+        let eval_sdf_and_normal = |pos: Vec3Fixed| -> (Fixed64, Vec3Fixed) {
+            let dx = pos.x - hx;
+            let dy = pos.y - hoop.rim_y;
+            let dz = pos.z;
+            let rho_xz = Fixed64::sqrt_q64_64(
+                (dx.0 as i128) * (dx.0 as i128) + (dz.0 as i128) * (dz.0 as i128),
+            );
+            let radial = rho_xz - hoop.rim_radius;
+            let dist = Fixed64::sqrt_q64_64(
+                (radial.0 as i128) * (radial.0 as i128) + (dy.0 as i128) * (dy.0 as i128),
+            );
+            let sdf = dist - r_sum;
+            let normal = if rho_xz > Fixed64::EPSILON && dist > Fixed64::EPSILON {
+                let cx = hx + hoop.rim_radius * (dx / rho_xz);
+                let cz = hoop.rim_radius * (dz / rho_xz);
+                Vec3Fixed::new(pos.x - cx, dy, pos.z - cz).div_scalar(dist)
+            } else {
+                Vec3Fixed::UNIT_Y
+            };
+            (sdf, normal)
+        };
+
+        let (sdf0, n0) = eval_sdf_and_normal(p0);
+        if sdf0 <= Fixed64::ZERO {
+            if n0.dot(vel) < Fixed64::ZERO {
+                let cand = ImpactHit {
+                    toi: Fixed64::ZERO,
+                    kind: CollisionKind::Rim,
+                    normal: n0,
+                    cor: hoop.cor_rim,
+                    mu: hoop.mu_rim,
+                    pos: p0,
+                };
+                if best.is_none_or(|b| cand.toi < b.toi) {
+                    best = Some(cand);
+                }
+            }
+            continue;
+        }
+
+        const SAMPLES: i64 = 12;
+        let mut prev_t = Fixed64::ZERO;
+        for i in 1..=SAMPLES {
+            let cur_t = Fixed64::from_ratio(i, SAMPLES);
+            let pos = p0.lerp(p1, cur_t);
+            let (sdf, _) = eval_sdf_and_normal(pos);
+            if sdf <= Fixed64::ZERO {
+                let mut lo = prev_t;
+                let mut hi = cur_t;
+                for _ in 0..16 {
+                    let mid = (lo + hi) * Fixed64::HALF;
+                    let (m_sdf, _) = eval_sdf_and_normal(p0.lerp(p1, mid));
+                    if m_sdf > Fixed64::ZERO {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                let hit_pos = p0.lerp(p1, hi);
+                let (_, normal) = eval_sdf_and_normal(hit_pos);
+                let cand = ImpactHit {
+                    toi: hi,
+                    kind: CollisionKind::Rim,
+                    normal,
+                    cor: hoop.cor_rim,
+                    mu: hoop.mu_rim,
+                    pos: hit_pos,
+                };
+                if best.is_none_or(|b| cand.toi < b.toi) {
+                    best = Some(cand);
+                }
+                break;
+            }
+            prev_t = cur_t;
+        }
+    }
+
+    best
+}
+
+fn swept_goal_posts_and_crossbar(
+    spec: &SportSpec,
+    p0: Vec3Fixed,
+    p1: Vec3Fixed,
+    vel: Vec3Fixed,
+) -> Option<ImpactHit> {
+    let goal = spec.goal;
+    let r_sum = spec.ball.radius_m + goal.post_radius;
+    let mut best: Option<ImpactHit> = None;
+
+    for x_sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let gx = x_sign * goal.goal_line_x;
+
+        // Vertical posts
+        let (y_min, y_max) = if goal.is_upright_above_crossbar {
+            (goal.crossbar_y, goal.upright_top_y + spec.ball.radius_m)
+        } else {
+            (Fixed64::ZERO, goal.crossbar_y + spec.ball.radius_m)
+        };
+
+        for z_sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+            let gz = z_sign * goal.half_width_z;
+            if let Some((toi, nx, nz)) =
+                swept_vertical_cylinder_xz(p0, p1, vel, gx, gz, r_sum, y_min, y_max)
+            {
+                let cand = ImpactHit {
+                    toi,
+                    kind: CollisionKind::GoalPost,
+                    normal: Vec3Fixed::new(nx, Fixed64::ZERO, nz),
+                    cor: goal.cor_post,
+                    mu: Fixed64::from_f64(0.35),
+                    pos: p0.lerp(p1, toi),
+                };
+                if best.is_none_or(|b| cand.toi < b.toi) {
+                    best = Some(cand);
+                }
+            }
+        }
+
+        // Horizontal crossbar at (gx, crossbar_y, z) for z in [-half_width_z, +half_width_z]
+        if let Some((toi, nx, ny)) = swept_horizontal_cylinder_xy(
+            p0,
+            p1,
+            vel,
+            gx,
+            goal.crossbar_y,
+            r_sum,
+            -goal.half_width_z - spec.ball.radius_m,
+            goal.half_width_z + spec.ball.radius_m,
+        ) {
+            let cand = ImpactHit {
+                toi,
+                kind: CollisionKind::Crossbar,
+                normal: Vec3Fixed::new(nx, ny, Fixed64::ZERO),
+                cor: goal.cor_post,
+                mu: Fixed64::from_f64(0.35),
+                pos: p0.lerp(p1, toi),
+            };
+            if best.is_none_or(|b| cand.toi < b.toi) {
+                best = Some(cand);
+            }
+        }
+    }
+
+    best
+}
+
+#[allow(clippy::too_many_arguments)]
+fn swept_vertical_cylinder_xz(
+    p0: Vec3Fixed,
+    p1: Vec3Fixed,
+    vel: Vec3Fixed,
+    cx: Fixed64,
+    cz: Fixed64,
+    r_sum: Fixed64,
+    y_min: Fixed64,
+    y_max: Fixed64,
+) -> Option<(Fixed64, Fixed64, Fixed64)> {
+    let ox = p0.x - cx;
+    let oz = p0.z - cz;
+    let dx = p1.x - p0.x;
+    let dz = p1.z - p0.z;
+
+    let a_q64 = (dx.0 as i128) * (dx.0 as i128) + (dz.0 as i128) * (dz.0 as i128);
+    let c_q64 = (ox.0 as i128) * (ox.0 as i128) + (oz.0 as i128) * (oz.0 as i128)
+        - (r_sum.0 as i128) * (r_sum.0 as i128);
+
+    if c_q64 <= 0 {
+        let dot_v = (ox.0 as i128) * (vel.x.0 as i128) + (oz.0 as i128) * (vel.z.0 as i128);
+        if dot_v < 0 && p0.y >= y_min && p0.y <= y_max {
+            let n = Vec3Fixed::new(ox, Fixed64::ZERO, oz).normalized();
+            return Some((Fixed64::ZERO, n.x, n.z));
+        }
+        return None;
+    }
+
+    if a_q64 == 0 {
+        return None;
+    }
+
+    let b_half_q64 = (ox.0 as i128) * (dx.0 as i128) + (oz.0 as i128) * (dz.0 as i128);
+    if b_half_q64 >= 0 {
+        return None;
+    }
+
+    // Solve a*t^2 + 2*b_half*t + c = 0 -> t = (-b_half - sqrt(b_half^2 - a*c)) / a
+    let b_half_f = Fixed64::from_raw(((b_half_q64) >> 32) as i64);
+    let a_f = Fixed64::from_raw((a_q64 >> 32) as i64);
+    let c_f = Fixed64::from_raw((c_q64 >> 32) as i64);
+    let disc = b_half_f * b_half_f - a_f * c_f;
+    if disc < Fixed64::ZERO || a_f <= Fixed64::ZERO {
+        return None;
+    }
+    let toi = (-b_half_f - disc.sqrt()) / a_f;
+    if toi < Fixed64::ZERO || toi > Fixed64::ONE {
+        return None;
+    }
+    let hit = p0.lerp(p1, toi);
+    if hit.y < y_min || hit.y > y_max {
+        return None;
+    }
+    let n = Vec3Fixed::new(hit.x - cx, Fixed64::ZERO, hit.z - cz).normalized();
+    Some((toi, n.x, n.z))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn swept_horizontal_cylinder_xy(
+    p0: Vec3Fixed,
+    p1: Vec3Fixed,
+    vel: Vec3Fixed,
+    cx: Fixed64,
+    cy: Fixed64,
+    r_sum: Fixed64,
+    z_min: Fixed64,
+    z_max: Fixed64,
+) -> Option<(Fixed64, Fixed64, Fixed64)> {
+    let ox = p0.x - cx;
+    let oy = p0.y - cy;
+    let dx = p1.x - p0.x;
+    let dy = p1.y - p0.y;
+
+    let a_q64 = (dx.0 as i128) * (dx.0 as i128) + (dy.0 as i128) * (dy.0 as i128);
+    let c_q64 = (ox.0 as i128) * (ox.0 as i128) + (oy.0 as i128) * (oy.0 as i128)
+        - (r_sum.0 as i128) * (r_sum.0 as i128);
+
+    if c_q64 <= 0 {
+        let dot_v = (ox.0 as i128) * (vel.x.0 as i128) + (oy.0 as i128) * (vel.y.0 as i128);
+        if dot_v < 0 && p0.z >= z_min && p0.z <= z_max {
+            let n = Vec3Fixed::new(ox, oy, Fixed64::ZERO).normalized();
+            return Some((Fixed64::ZERO, n.x, n.y));
+        }
+        return None;
+    }
+
+    if a_q64 == 0 {
+        return None;
+    }
+
+    let b_half_q64 = (ox.0 as i128) * (dx.0 as i128) + (oy.0 as i128) * (dy.0 as i128);
+    if b_half_q64 >= 0 {
+        return None;
+    }
+
+    let b_half_f = Fixed64::from_raw((b_half_q64 >> 32) as i64);
+    let a_f = Fixed64::from_raw((a_q64 >> 32) as i64);
+    let c_f = Fixed64::from_raw((c_q64 >> 32) as i64);
+    let disc = b_half_f * b_half_f - a_f * c_f;
+    if disc < Fixed64::ZERO || a_f <= Fixed64::ZERO {
+        return None;
+    }
+    let toi = (-b_half_f - disc.sqrt()) / a_f;
+    if toi < Fixed64::ZERO || toi > Fixed64::ONE {
+        return None;
+    }
+    let hit = p0.lerp(p1, toi);
+    if hit.z < z_min || hit.z > z_max {
+        return None;
+    }
+    let n = Vec3Fixed::new(hit.x - cx, hit.y - cy, Fixed64::ZERO).normalized();
+    Some((toi, n.x, n.y))
+}
+
+/// Passive energy-bounded bounce impulse model:
+/// - Normal restitution `e in (0, 1]`
+/// - Tangential Coulomb-capped rolling friction impulse (never overshoots pure rolling)
+/// - Rim backspin tangential gear-effect ("shooter's bounce")
+/// - Deterministic oblong football bounce perturbation (clamped so `KE_after <= KE_before`)
+fn apply_passive_bounce(world: &mut WorldState, impact: ImpactHit) {
+    let mut n = impact.normal.normalized();
+    if n.norm_sq() == Fixed64::ZERO {
+        n = Vec3Fixed::UNIT_Y;
+    }
+
+    let v_in = world.ball.vel;
+    let vn = v_in.dot(n);
+    if vn >= Fixed64::ZERO {
+        return;
+    }
+
+    let pre_ke = world.ball_kinetic_energy();
+
+    // Football oblong ground bounce: perturb effective normal based on deterministic nose pitch + phase.
+    if world.spec.sport_id == SportId::FootballNfl && impact.kind == CollisionKind::Ground {
+        let pitch = world.ball.orientation.dot(Vec3Fixed::UNIT_Y);
+        let phase_angle = Fixed64::from_int((world.tick.wrapping_mul(37) ^ world.rng_seed) as i64 % 628)
+            * Fixed64::from_f64(0.01);
+        let deflect_amp = Fixed64::from_f64(0.28) * (Fixed64::ONE - pitch.abs());
+        let pert_x = phase_angle.cos() * deflect_amp;
+        let pert_z = phase_angle.sin() * deflect_amp;
+        n = Vec3Fixed::new(n.x + pert_x, n.y, n.z + pert_z).normalized();
+        // Re-check inward normal projection
+        if v_in.dot(n) >= Fixed64::ZERO {
+            n = impact.normal.normalized();
+        }
+    }
+
+    let vn_eff = v_in.dot(n);
+    let e = impact.cor.clamp(Fixed64::ZERO, Fixed64::ONE);
+    let mu = impact.mu.max(Fixed64::ZERO);
+    let r = world.spec.ball.radius_m;
+    let alpha = world.spec.ball.inertia_factor;
+
+    // Normal impulse update
+    let v_n_vec = n.scale(vn_eff);
+    let v_t_in = v_in - v_n_vec;
+    let v_n_out = n.scale(-e * vn_eff);
+
+    // Contact point tangential surface velocity: v_t + (omega x (-r * n))_t
+    let r_contact = n.scale(-r);
+    let surface_spin_vel = world.ball.omega.cross(r_contact);
+    let v_slip = v_t_in + (surface_spin_vel - n.scale(surface_spin_vel.dot(n)));
+    let slip_norm = v_slip.norm();
+
+    let (v_t_out, mut w_out) = if slip_norm > Fixed64::EPSILON {
+        // Exact impulse to reach pure rolling without slip: (alpha / (1 + alpha)) * (-v_slip)
+        let roll_gain = alpha / (Fixed64::ONE + alpha);
+        let max_roll_dv = slip_norm * roll_gain;
+        let coulomb_cap = mu * (Fixed64::ONE + e) * (-vn_eff);
+        let dv_mag = max_roll_dv.min(coulomb_cap);
+        let dv_t = v_slip.div_scalar(slip_norm).scale(-dv_mag);
+
+        // Torque impulse: d_omega = -(n x dv_t) / (alpha * r)
+        let denom = alpha * r;
+        let d_omega = if denom > Fixed64::EPSILON {
+            n.cross(dv_t).div_scalar(-denom)
+        } else {
+            Vec3Fixed::ZERO
+        };
+
+        (v_t_in + dv_t, world.ball.omega + d_omega)
+    } else {
+        (v_t_in, world.ball.omega)
+    };
+
+    // Slight normal spin damping on impact (surface contact torque)
+    let w_n = n.scale(w_out.dot(n));
+    w_out = w_out - w_n.scale(Fixed64::from_f64(0.15));
+
+    world.ball.vel = v_n_out + v_t_out;
+    world.ball.omega = w_out;
+
+    // Strict passivity invariant guard against Q32.32 rounding edge cases
+    let post_ke = world.ball_kinetic_energy();
+    if post_ke > pre_ke && post_ke > Fixed64::EPSILON {
+        let scale = (pre_ke / post_ke).sqrt();
+        world.ball.vel = world.ball.vel.scale(scale);
+        world.ball.omega = world.ball.omega.scale(scale);
+    }
+}
+
+#[inline]
+fn is_in_bounds(spec: &SportSpec, pos: Vec3Fixed) -> bool {
+    pos.x.abs() <= spec.arena.half_length_x && pos.z.abs() <= spec.arena.half_width_z
+}
+
+fn check_scoring_sensors(world: &WorldState, p0: Vec3Fixed, obs: &mut WorldObservation) {
+    let p1 = world.ball.pos;
+
+    if world.spec.hoop.present {
+        let hoop = world.spec.hoop;
+        if p0.y >= hoop.rim_y && p1.y < hoop.rim_y {
+            let denom = p0.y - p1.y;
+            let t = if denom > Fixed64::ZERO {
+                ((p0.y - hoop.rim_y) / denom).clamp(Fixed64::ZERO, Fixed64::ONE)
+            } else {
+                Fixed64::ZERO
+            };
+            let cross_pos = p0.lerp(p1, t);
+            let inner_r = hoop.rim_radius - hoop.tube_radius;
+            for side in [-1_i8, 1_i8] {
+                let hx = Fixed64::from_int(side as i64) * hoop.hoop_x;
+                let dx = cross_pos.x - hx;
+                let dz = cross_pos.z;
+                let dist_sq = dx * dx + dz * dz;
+                if dist_sq < inner_r * inner_r {
+                    obs.scored_side = side;
+                    // Classify 2pt vs 3pt from shot_origin
+                    let sx = world.ball.shot_origin.x - hx;
+                    let sz = world.ball.shot_origin.z;
+                    let shot_dist_sq = sx * sx + sz * sz;
+                    let is_3pt = shot_dist_sq >= hoop.three_pt_radius * hoop.three_pt_radius
+                        || sz.abs() >= hoop.three_pt_corner_z;
+                    obs.shot_points = if is_3pt { 3 } else { 2 };
+                    return;
+                }
+            }
+        }
+    }
+
+    if world.spec.goal.present && world.spec.sport_id == SportId::SoccerFifa {
+        let goal = world.spec.goal;
+        let threshold_x = goal.goal_line_x + world.spec.ball.radius_m;
+        if p1.z.abs() < goal.half_width_z - world.spec.ball.radius_m
+            && p1.y < goal.crossbar_y - world.spec.ball.radius_m
+        {
+            if p0.x <= threshold_x && p1.x > threshold_x {
+                obs.scored_side = 1;
+                obs.shot_points = 1;
+            } else if p0.x >= -threshold_x && p1.x < -threshold_x {
+                obs.scored_side = -1;
+                obs.shot_points = 1;
+            }
+        }
+    }
+}
+
+fn clamp_containment(world: &mut WorldState) {
+    let a = world.spec.arena;
+    let r = world.spec.ball.radius_m;
+    if world.ball.pos.x > a.containment_x {
+        world.ball.pos.x = a.containment_x;
+        if world.ball.vel.x > Fixed64::ZERO {
+            world.ball.vel.x = -world.ball.vel.x * Fixed64::HALF;
+        }
+    } else if world.ball.pos.x < -a.containment_x {
+        world.ball.pos.x = -a.containment_x;
+        if world.ball.vel.x < Fixed64::ZERO {
+            world.ball.vel.x = -world.ball.vel.x * Fixed64::HALF;
+        }
+    }
+
+    if world.ball.pos.z > a.containment_z {
+        world.ball.pos.z = a.containment_z;
+        if world.ball.vel.z > Fixed64::ZERO {
+            world.ball.vel.z = -world.ball.vel.z * Fixed64::HALF;
+        }
+    } else if world.ball.pos.z < -a.containment_z {
+        world.ball.pos.z = -a.containment_z;
+        if world.ball.vel.z < Fixed64::ZERO {
+            world.ball.vel.z = -world.ball.vel.z * Fixed64::HALF;
+        }
+    }
+
+    if world.ball.pos.y > a.containment_y {
+        world.ball.pos.y = a.containment_y;
+        if world.ball.vel.y > Fixed64::ZERO {
+            world.ball.vel.y = Fixed64::ZERO;
+        }
+    } else if world.ball.pos.y < r {
+        world.ball.pos.y = r;
+    }
+}

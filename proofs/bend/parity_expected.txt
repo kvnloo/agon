@@ -1,0 +1,20 @@
+PB1: phase=Live sets=0-0 pts=10-9 srv=A.P2/S2
+PB2: phase=Live sets=0-0 pts=10-9 srv=B.P1/S1
+PB6: phase=Live sets=0-0 pts=11-10 srv=A.P1/S1
+PB7: phase=Live sets=1-0 pts=0-0 srv=B.P1/S1
+PBR2: phase=Over(B) sets=0-1 pts=0-0 srv=B.P1/S1
+TN1: 40-40
+TN2: Ad-40
+TN3: 40-40
+TN6: Over(B)
+SC1: 1H 1-0
+SC5: FT 1-1
+FB3: poss=A 4th&1 score=0-0
+FB4: poss=B 1st&10 score=0-0
+FB5: poss=A 1st&10 score=0-6
+FB7: poss=A 1st&10 score=5-6
+BB1: poss=B sc=24 score=3-0
+BB2: poss=B sc=14 score=3-0
+BB3: poss=A sc=24 score=3-0
+BB5: poss=A sc=24 score=5-1
+PHY: bounce_ok=true net_clear=true net_clip=false

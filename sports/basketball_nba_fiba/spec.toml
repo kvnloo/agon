@@ -1,0 +1,31 @@
+[sport]
+slug = "basketball_nba_fiba"
+name = "Basketball (NBA / FIBA)"
+ruleset = "NBA & FIBA Official Rules (2pt/3pt/FT, 24s Shot Clock)"
+citations = [
+  "NBA Official Rulebook — Rule 1 (Court Dimensions & Equipment)",
+  "Okubo, H. & Hubbard, M. (2006) — Dynamics of the basketball shot with application to the free throw, J. Sports Sciences 24(12)",
+]
+
+[ball]
+mass_kg = 0.624
+radius_m = 0.1193
+inertia_factor = 0.6667
+drag_cd = 0.50
+magnus_cl_scale = 0.16
+aero_model = "basketball_rim"
+
+[surfaces.hardwood]
+cor = 0.81
+mu = 0.50
+athlete_max_speed_mps = 8.6
+
+[arena]
+half_length_x_m = 14.325
+half_width_z_m = 7.62
+hoop_x_m = 12.75
+rim_y_m = 3.048
+rim_radius_m = 0.2286
+rim_tube_radius_m = 0.010
+backboard_x_m = 13.106
+three_point_radius_m = 7.24

@@ -1,0 +1,1750 @@
+//! Sport-blind `RuleKernel` protocol and complete, panic-free `RuleProfile` implementations
+//! for all 5 sports (Tennis ITF, Pickleball USAPA 2026 with explicit player identity,
+//! Soccer FIFA, American Football NFL, and Basketball NBA/FIBA).
+
+use core::fmt::Debug;
+
+use crate::fixed::{Fixed64, Fnv1a64};
+use crate::sports::SportId;
+
+/// Explicit player identity (`0..=3`, `u8::MAX` = none). Never derived from score parity.
+#[repr(transparent)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PlayerId(pub u8);
+
+impl PlayerId {
+    pub const NONE: Self = Self(u8::MAX);
+}
+
+/// Lateral court side for explicit service area tracking.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum CourtSide {
+    #[default]
+    RightEven = 0,
+    LeftOdd = 1,
+}
+
+/// Sport-blind lifecycle phase driven by `RuleKernel`.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum RulePhase {
+    #[default]
+    Idle = 0,
+    Live = 1,
+    Terminal = 2,
+}
+
+/// Provenance metadata citing the official rulebook edition encoded by a `RuleProfile`.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct RuleProvenance {
+    pub sport: SportId,
+    pub ruleset_id: &'static str,
+    pub authority: &'static str,
+    pub edition: &'static str,
+}
+
+/// Structured fault taxonomy across racket/ball sports.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum FaultReason {
+    #[default]
+    None = 0,
+    OutOfBounds = 1,
+    NetMesh = 2,
+    NetPost = 3,
+    OwnEndBounce = 4,
+    TwoBounceViolation = 5,
+    NvzVolley = 6,
+    ConsecutiveTeamHit = 7,
+    DoubleBounce = 8,
+    WrongServerOrReceiver = 9,
+    ServeFootOrLineFault = 10,
+    Offside = 11,
+    ShotClockViolation = 12,
+    TurnoverOnDowns = 13,
+}
+
+/// Outcome returned by every pure `RuleProfile::transition`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuleResult<S> {
+    pub state: S,
+    pub phase: RulePhase,
+    pub winner: Option<u8>,
+    pub point_awarded_to: Option<u8>,
+    pub fault_triggered: Option<FaultReason>,
+    pub state_changed: bool,
+}
+
+/// Sport-blind rule profile protocol. `RuleKernel` never inspects concrete sport internals.
+pub trait RuleProfile {
+    type State: Clone + Debug + Eq;
+    type Event: Clone + Debug;
+
+    fn sport_id(&self) -> SportId;
+    fn provenance(&self) -> RuleProvenance;
+    fn initial_state(&self) -> Self::State;
+    fn phase(&self, state: &Self::State) -> RulePhase;
+    fn winner(&self, state: &Self::State) -> Option<u8>;
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State>;
+    fn state_hash(&self, state: &Self::State) -> u64;
+}
+
+/// Sport-blind lifecycle driver enforcing `Terminal` absorption invariants over any `RuleProfile`.
+#[derive(Clone, Debug)]
+pub struct RuleKernel<P: RuleProfile> {
+    pub profile: P,
+    pub state: P::State,
+}
+
+impl<P: RuleProfile> RuleKernel<P> {
+    pub fn new(profile: P) -> Self {
+        let state = profile.initial_state();
+        Self { profile, state }
+    }
+
+    pub fn phase(&self) -> RulePhase {
+        self.profile.phase(&self.state)
+    }
+
+    pub fn winner(&self) -> Option<u8> {
+        self.profile.winner(&self.state)
+    }
+
+    pub fn state_hash(&self) -> u64 {
+        self.profile.state_hash(&self.state)
+    }
+
+    /// Purely step the rule kernel. In `RulePhase::Terminal`, all events are absorbed cleanly.
+    pub fn step(&mut self, event: &P::Event) -> RuleResult<P::State> {
+        if self.profile.phase(&self.state) == RulePhase::Terminal {
+            return RuleResult {
+                state: self.state.clone(),
+                phase: RulePhase::Terminal,
+                winner: self.profile.winner(&self.state),
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+        let res = self.profile.transition(&self.state, event);
+        self.state = res.state.clone();
+        res
+    }
+}
+
+// ============================================================================
+// 1. TENNIS (ITF) RULE PROFILE
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct TennisConfig {
+    pub best_of_sets: u8,
+    pub tiebreak_target: u8,
+    pub final_set_tiebreak: bool,
+}
+
+impl Default for TennisConfig {
+    fn default() -> Self {
+        Self {
+            best_of_sets: 3,
+            tiebreak_target: 7,
+            final_set_tiebreak: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TennisState {
+    pub phase: RulePhase,
+    pub points: [u8; 2],
+    pub games: [u8; 2],
+    pub sets: [u8; 2],
+    pub server: u8,
+    pub serve_faults: u8,
+    pub in_tiebreak: bool,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TennisEvent {
+    StartMatch,
+    PointWon { team: u8 },
+    ServeFault,
+    ServeLet,
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TennisRuleProfile {
+    pub config: TennisConfig,
+}
+
+impl TennisRuleProfile {
+    pub fn new(config: TennisConfig) -> Self {
+        Self { config }
+    }
+
+    /// Format standard ITF point label (`"0"`, `"15"`, `"30"`, `"40"`, `"AD"`).
+    pub fn format_point_label(state: &TennisState, team: usize) -> u8 {
+        if state.in_tiebreak {
+            return state.points[team];
+        }
+        match state.points[team] {
+            0 => 0,
+            1 => 15,
+            2 => 30,
+            3 => 40,
+            _ => 45, // Advantage sentinel
+        }
+    }
+
+    fn award_point(&self, mut next: TennisState, winner_team: u8) -> RuleResult<TennisState> {
+        let w = (winner_team & 1) as usize;
+        let l = 1 - w;
+        next.serve_faults = 0;
+
+        if next.in_tiebreak {
+            next.points[w] = next.points[w].saturating_add(1);
+            let total_tb_pts = next.points[0].saturating_add(next.points[1]);
+            // Tiebreak serve switches after point 1, then every 2 points
+            if total_tb_pts % 2 == 1 {
+                next.server = 1 - next.server;
+            }
+            let target = self.config.tiebreak_target;
+            if next.points[w] >= target && next.points[w].saturating_sub(next.points[l]) >= 2 {
+                next.games[w] = next.games[w].saturating_add(1);
+                next.points = [0, 0];
+                next.in_tiebreak = false;
+                return self.award_set_check(next, w);
+            }
+        } else {
+            // Standard 0/15/30/40/Deuce/Ad state machine
+            if next.points[w] == 3 && next.points[l] == 4 {
+                // Opponent had Advantage -> back to 40-40 (Deuce)
+                next.points[l] = 3;
+            } else {
+                next.points[w] = next.points[w].saturating_add(1);
+                if next.points[w] >= 4 && next.points[w].saturating_sub(next.points[l]) >= 2 {
+                    next.games[w] = next.games[w].saturating_add(1);
+                    next.points = [0, 0];
+                    next.server = 1 - next.server;
+                    return self.award_set_check(next, w);
+                }
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: None,
+            state_changed: true,
+            state: next,
+        }
+    }
+
+    fn award_set_check(&self, mut next: TennisState, w: usize) -> RuleResult<TennisState> {
+        let l = 1 - w;
+        let won_by_tiebreak = next.games[w] == 7 && next.games[l] == 6;
+        let won_normal = next.games[w] >= 6 && next.games[w].saturating_sub(next.games[l]) >= 2;
+        if won_by_tiebreak || won_normal {
+            next.sets[w] = next.sets[w].saturating_add(1);
+            next.games = [0, 0];
+            let sets_needed = (self.config.best_of_sets.max(1) / 2) + 1;
+            if next.sets[w] >= sets_needed {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(w as u8);
+            }
+        } else if next.games[0] == 6 && next.games[1] == 6 {
+            let is_final_set = (next.sets[0] + next.sets[1] + 1) >= self.config.best_of_sets;
+            if !is_final_set || self.config.final_set_tiebreak {
+                next.in_tiebreak = true;
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: None,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for TennisRuleProfile {
+    type State = TennisState;
+    type Event = TennisEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::TennisItf
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::TennisItf,
+            ruleset_id: "itf_tennis_2026",
+            authority: "International Tennis Federation",
+            edition: "2026 Rules of Tennis",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        TennisState {
+            phase: RulePhase::Idle,
+            points: [0, 0],
+            games: [0, 0],
+            sets: [0, 0],
+            server: 0,
+            serve_faults: 0,
+            in_tiebreak: false,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            TennisEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            TennisEvent::PointWon { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_point(next, *team)
+            }
+            TennisEvent::ServeFault => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                next.serve_faults = next.serve_faults.saturating_add(1);
+                if next.serve_faults >= 2 {
+                    let receiver = 1 - (next.server & 1);
+                    let mut res = self.award_point(next, receiver);
+                    res.fault_triggered = Some(FaultReason::ServeFootOrLineFault);
+                    res
+                } else {
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: Some(FaultReason::ServeFootOrLineFault),
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            TennisEvent::ServeLet | TennisEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.points[0]);
+        h.write_u8(state.points[1]);
+        h.write_u8(state.games[0]);
+        h.write_u8(state.games[1]);
+        h.write_u8(state.sets[0]);
+        h.write_u8(state.sets[1]);
+        h.write_u8(state.server);
+        h.write_u8(state.serve_faults);
+        h.write_u8(state.in_tiebreak as u8);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 2. PICKLEBALL USAPA 2026 RULE PROFILE (EXPLICIT PLAYER IDENTITY & FULL OFFICIAL RULES)
+// ============================================================================
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum PickleballScoringMode {
+    #[default]
+    SideOut = 0,
+    Rally = 1,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct Pickleball2026Config {
+    pub scoring_mode: PickleballScoringMode,
+    pub doubles: bool,
+    pub target_points: u8,
+    pub win_by: u8,
+    pub best_of_games: u8,
+}
+
+impl Default for Pickleball2026Config {
+    fn default() -> Self {
+        Self {
+            scoring_mode: PickleballScoringMode::SideOut,
+            doubles: true,
+            target_points: 11,
+            win_by: 2,
+            best_of_games: 3,
+        }
+    }
+}
+
+/// Complete USAPA 2026 Pickleball state with explicit `PlayerId` tracking (closing `RULE-101-01..10`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Pickleball2026State {
+    pub phase: RulePhase,
+    pub scores: [u8; 2],
+    pub games_won: [u8; 2],
+    pub serving_team: u8,
+    /// `1` or `2` in side-out doubles; always `1` in singles OR rally doubles (`RULE-101-03`).
+    pub server_number: u8,
+    /// Explicit server identity (`RULE-101-01`) — NEVER derived from `score % 2`.
+    pub active_server: PlayerId,
+    /// Explicit `[right_even_player, left_odd_player]` per team (`RULE-101-01`).
+    pub team_positions: [[PlayerId; 2]; 2],
+    /// Designated starting-right-court player per team (for positional court-side validation).
+    pub starting_right_player: [PlayerId; 2],
+    pub expected_serve_side: CourtSide,
+    pub rally_shot_count: u16,
+    pub bounces_since_last_hit: u8,
+    pub two_bounce_satisfied: bool,
+    pub last_hitter: PlayerId,
+    pub last_hitting_team: Option<u8>,
+    pub net_crossed_since_hit: bool,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Pickleball2026Event {
+    StartMatch,
+    /// Explicit serve attempt verifying `RULE-101-01` & `RULE-101-02`.
+    Serve {
+        server: PlayerId,
+        side: CourtSide,
+    },
+    /// Player strike verifying consecutive-hit (`RULE-101-08/09`), two-bounce, & NVZ kitchen volley.
+    PlayerHit {
+        player: PlayerId,
+        team: u8,
+        in_nvz: bool,
+    },
+    BallCrossedNet,
+    /// Ball ground bounce verifying own-end return fault (`RULE-101-05`) & double bounce.
+    BallBounced {
+        pos_x: Fixed64,
+        pos_z: Fixed64,
+        in_bounds: bool,
+    },
+    /// Physical net-post collision (`RULE-101-06` & `RULE-101-07`) — strictly collision-evidenced.
+    NetPostHit {
+        last_hitter: PlayerId,
+        team: u8,
+    },
+    /// Explicit fault by `offending_team` (e.g., ball into net mesh or out-of-bounds).
+    Fault {
+        offending_team: u8,
+        reason: FaultReason,
+    },
+    /// Wrong-server / wrong-receiver claim (`RULE-101-02`).
+    ClaimWrongServer {
+        claimed_player: PlayerId,
+        actual_side: CourtSide,
+    },
+    RallyLet,
+    DeadBall,
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Pickleball2026RuleProfile {
+    pub config: Pickleball2026Config,
+}
+
+impl Pickleball2026RuleProfile {
+    pub fn new(config: Pickleball2026Config) -> Self {
+        Self { config }
+    }
+
+    fn reset_rally_tracking(next: &mut Pickleball2026State) {
+        next.rally_shot_count = 0;
+        next.bounces_since_last_hit = 0;
+        next.two_bounce_satisfied = false;
+        next.last_hitter = PlayerId::NONE;
+        next.last_hitting_team = None;
+        next.net_crossed_since_hit = false;
+    }
+
+    fn player_team(&self, p: PlayerId) -> Option<u8> {
+        match p.0 {
+            0 | 1 => Some(0),
+            2 | 3 => Some(1),
+            _ => None,
+        }
+    }
+
+    fn swap_team_positions(state: &mut Pickleball2026State, team: usize) {
+        state.team_positions[team].swap(0, 1);
+    }
+
+    /// Resolve a rally where `faulting_team` committed a fault (so `1 - faulting_team` won the rally).
+    fn resolve_rally_fault(
+        &self,
+        mut next: Pickleball2026State,
+        faulting_team: u8,
+        reason: FaultReason,
+    ) -> RuleResult<Pickleball2026State> {
+        let fault_t = (faulting_team & 1) as usize;
+        let rally_winner = 1 - fault_t;
+        let serving_t = (next.serving_team & 1) as usize;
+        let mut point_awarded_to = None;
+
+        match self.config.scoring_mode {
+            PickleballScoringMode::SideOut => {
+                if rally_winner == serving_t {
+                    next.scores[serving_t] = next.scores[serving_t].saturating_add(1);
+                    point_awarded_to = Some(serving_t as u8);
+                    if self.config.doubles {
+                        Self::swap_team_positions(&mut next, serving_t);
+                        next.expected_serve_side = if next.expected_serve_side == CourtSide::RightEven {
+                            CourtSide::LeftOdd
+                        } else {
+                            CourtSide::RightEven
+                        };
+                    }
+                } else if self.config.doubles && next.server_number == 1 {
+                    // Advance from server 1 to partner (server 2)
+                    next.server_number = 2;
+                    let partner_side_idx = if next.expected_serve_side == CourtSide::RightEven {
+                        1
+                    } else {
+                        0
+                    };
+                    next.expected_serve_side = if next.expected_serve_side == CourtSide::RightEven {
+                        CourtSide::LeftOdd
+                    } else {
+                        CourtSide::RightEven
+                    };
+                    next.active_server = next.team_positions[serving_t][partner_side_idx];
+                } else {
+                    // Side-out to receiving team
+                    let new_serving = 1 - serving_t;
+                    next.serving_team = new_serving as u8;
+                    next.server_number = 1;
+                    next.expected_serve_side = CourtSide::RightEven;
+                    next.active_server = next.team_positions[new_serving][0];
+                }
+            }
+            PickleballScoringMode::Rally => {
+                // USAPA 2026 Rally Scoring: every rally awards a point; single-server entitlement (`RULE-101-03`).
+                next.scores[rally_winner] = next.scores[rally_winner].saturating_add(1);
+                point_awarded_to = Some(rally_winner as u8);
+                next.server_number = 1;
+                if rally_winner == serving_t {
+                    if self.config.doubles {
+                        Self::swap_team_positions(&mut next, serving_t);
+                        next.expected_serve_side = if next.expected_serve_side == CourtSide::RightEven {
+                            CourtSide::LeftOdd
+                        } else {
+                            CourtSide::RightEven
+                        };
+                    }
+                } else {
+                    // Side-out on rally win by receiver: new serving team serves from right-even (or parity court)
+                    next.serving_team = rally_winner as u8;
+                    next.expected_serve_side = CourtSide::RightEven;
+                    next.active_server = next.team_positions[rally_winner][0];
+                }
+            }
+        }
+
+        Self::reset_rally_tracking(&mut next);
+
+        // Check game & bestOf match completion (`RULE-101-04`)
+        let target = self.config.target_points.max(1);
+        let win_by = self.config.win_by.max(1);
+        if let Some(awarded) = point_awarded_to {
+            let w = awarded as usize;
+            let l = 1 - w;
+            if next.scores[w] >= target && next.scores[w].saturating_sub(next.scores[l]) >= win_by {
+                next.games_won[w] = next.games_won[w].saturating_add(1);
+                let games_needed = (self.config.best_of_games.max(1) / 2) + 1;
+                if next.games_won[w] >= games_needed {
+                    next.phase = RulePhase::Terminal;
+                    next.winner = Some(w as u8);
+                } else {
+                    // Start next game in match
+                    next.scores = [0, 0];
+                    next.serving_team = 1 - (w as u8);
+                    next.server_number = if self.config.doubles
+                        && self.config.scoring_mode == PickleballScoringMode::SideOut
+                    {
+                        2
+                    } else {
+                        1
+                    };
+                    next.expected_serve_side = CourtSide::RightEven;
+                    next.team_positions = [[PlayerId(0), PlayerId(1)], [PlayerId(2), PlayerId(3)]];
+                    next.active_server = next.team_positions[next.serving_team as usize][0];
+                }
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to,
+            fault_triggered: if reason == FaultReason::None {
+                None
+            } else {
+                Some(reason)
+            },
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for Pickleball2026RuleProfile {
+    type State = Pickleball2026State;
+    type Event = Pickleball2026Event;
+
+    fn sport_id(&self) -> SportId {
+        SportId::PickleballUsapa2026
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::PickleballUsapa2026,
+            ruleset_id: "usapa_2026_full",
+            authority: "USA Pickleball",
+            edition: "2026 Official Rulebook (Sections 4, 7, 9, 11, 12)",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        let initial_server_num =
+            if self.config.doubles && self.config.scoring_mode == PickleballScoringMode::SideOut {
+                2
+            } else {
+                1
+            };
+        Pickleball2026State {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            games_won: [0, 0],
+            serving_team: 0,
+            server_number: initial_server_num,
+            active_server: PlayerId(0),
+            team_positions: [[PlayerId(0), PlayerId(1)], [PlayerId(2), PlayerId(3)]],
+            starting_right_player: [PlayerId(0), PlayerId(2)],
+            expected_serve_side: CourtSide::RightEven,
+            rally_shot_count: 0,
+            bounces_since_last_hit: 0,
+            two_bounce_satisfied: false,
+            last_hitter: PlayerId::NONE,
+            last_hitting_team: None,
+            net_crossed_since_hit: false,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        // RULE-101-10: Terminal state absorbs all further events cleanly
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            Pickleball2026Event::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            Pickleball2026Event::Serve { server, side } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                // RULE-101-01 & RULE-101-02: Validate explicit server identity & court side
+                if *server != next.active_server || *side != next.expected_serve_side {
+                    let serving_team = next.serving_team;
+                    return self.resolve_rally_fault(
+                        next,
+                        serving_team,
+                        FaultReason::WrongServerOrReceiver,
+                    );
+                }
+                next.rally_shot_count = 0;
+                next.bounces_since_last_hit = 0;
+                next.two_bounce_satisfied = false;
+                next.last_hitter = *server;
+                next.last_hitting_team = Some(next.serving_team);
+                next.net_crossed_since_hit = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            Pickleball2026Event::PlayerHit {
+                player,
+                team,
+                in_nvz,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *team & 1;
+
+                // RULE-101-08 & RULE-101-09: Consecutive hit by same player OR partner is a fault!
+                if next.last_hitting_team == Some(t) {
+                    return self.resolve_rally_fault(next, t, FaultReason::ConsecutiveTeamHit);
+                }
+
+                // First stroke if serve wasn't explicitly called
+                if next.last_hitting_team.is_none() {
+                    if *player != next.active_server {
+                        let serving_team = next.serving_team;
+                        return self.resolve_rally_fault(
+                            next,
+                            serving_team,
+                            FaultReason::WrongServerOrReceiver,
+                        );
+                    }
+                    next.rally_shot_count = 0;
+                } else {
+                    // Must obey two-bounce rule on return of serve (shot 1) and 3rd shot (shot 2)
+                    let is_volley = next.bounces_since_last_hit == 0;
+                    if !next.two_bounce_satisfied && is_volley {
+                        return self.resolve_rally_fault(next, t, FaultReason::TwoBounceViolation);
+                    }
+                    // NVZ ("Kitchen") volley fault after two-bounce rule is satisfied
+                    if *in_nvz && is_volley {
+                        return self.resolve_rally_fault(next, t, FaultReason::NvzVolley);
+                    }
+                    next.rally_shot_count = next.rally_shot_count.saturating_add(1);
+                    if next.rally_shot_count >= 2 {
+                        next.two_bounce_satisfied = true;
+                    }
+                }
+
+                next.last_hitter = *player;
+                next.last_hitting_team = Some(t);
+                next.bounces_since_last_hit = 0;
+                next.net_crossed_since_hit = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            Pickleball2026Event::BallCrossedNet => {
+                next.net_crossed_since_hit = true;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            Pickleball2026Event::BallBounced {
+                pos_x,
+                pos_z: _,
+                in_bounds,
+            } => {
+                let hitter_team = next.last_hitting_team.unwrap_or(next.serving_team) & 1;
+                let receiver_team = 1 - hitter_team;
+
+                // RULE-101-05: Ball bouncing on hitter's OWN end (e.g. own-end first return) faults immediately!
+                // Team 0 stands on x < 0; Team 1 stands on x > 0.
+                let bounced_on_team0_side = *pos_x < Fixed64::ZERO;
+                let bounced_on_hitter_side =
+                    (hitter_team == 0 && bounced_on_team0_side) || (hitter_team == 1 && !bounced_on_team0_side);
+
+                if next.bounces_since_last_hit == 0 && (!next.net_crossed_since_hit || bounced_on_hitter_side) {
+                    return self.resolve_rally_fault(next, hitter_team, FaultReason::OwnEndBounce);
+                }
+
+                if next.bounces_since_last_hit == 0 && !*in_bounds {
+                    return self.resolve_rally_fault(next, hitter_team, FaultReason::OutOfBounds);
+                }
+
+                next.bounces_since_last_hit = next.bounces_since_last_hit.saturating_add(1);
+                if next.bounces_since_last_hit >= 2 {
+                    // Double bounce on receiver's side -> point/win for hitter_team (receiver faults)
+                    return self.resolve_rally_fault(next, receiver_team, FaultReason::DoubleBounce);
+                }
+
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            Pickleball2026Event::NetPostHit { last_hitter, team } => {
+                // RULE-101-06 & RULE-101-07: Explicit collision-evidenced net-post fault attribution
+                let offending = self.player_team(*last_hitter).unwrap_or(*team & 1);
+                self.resolve_rally_fault(next, offending, FaultReason::NetPost)
+            }
+            Pickleball2026Event::Fault {
+                offending_team,
+                reason,
+            } => self.resolve_rally_fault(next, *offending_team, *reason),
+            Pickleball2026Event::ClaimWrongServer {
+                claimed_player,
+                actual_side,
+            } => {
+                // RULE-101-02: Verify explicit server identity and expected service area
+                let wrong = *claimed_player != next.active_server || *actual_side != next.expected_serve_side;
+                if wrong {
+                    let serving_team = next.serving_team;
+                    self.resolve_rally_fault(
+                        next,
+                        serving_team,
+                        FaultReason::WrongServerOrReceiver,
+                    )
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            Pickleball2026Event::RallyLet | Pickleball2026Event::DeadBall => {
+                Self::reset_rally_tracking(&mut next);
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            Pickleball2026Event::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.scores[0]);
+        h.write_u8(state.scores[1]);
+        h.write_u8(state.games_won[0]);
+        h.write_u8(state.games_won[1]);
+        h.write_u8(state.serving_team);
+        h.write_u8(state.server_number);
+        h.write_u8(state.active_server.0);
+        h.write_u8(state.team_positions[0][0].0);
+        h.write_u8(state.team_positions[0][1].0);
+        h.write_u8(state.team_positions[1][0].0);
+        h.write_u8(state.team_positions[1][1].0);
+        h.write_u8(state.expected_serve_side as u8);
+        h.write_u16(state.rally_shot_count);
+        h.write_u8(state.bounces_since_last_hit);
+        h.write_u8(state.two_bounce_satisfied as u8);
+        h.write_u8(state.last_hitter.0);
+        h.write_u8(state.last_hitting_team.unwrap_or(u8::MAX));
+        h.write_u8(state.net_crossed_since_hit as u8);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 3. SOCCER (FIFA) RULE PROFILE
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct SoccerConfig {
+    pub half_duration_ms: u32,
+}
+
+impl Default for SoccerConfig {
+    fn default() -> Self {
+        Self {
+            half_duration_ms: 45 * 60 * 1000,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoccerState {
+    pub phase: RulePhase,
+    pub scores: [u8; 2],
+    pub half: u8,
+    pub clock_ms: u32,
+    pub possession_team: u8,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SoccerEvent {
+    StartMatch,
+    GoalScored { scoring_team: u8 },
+    Offside { offending_team: u8 },
+    OutOfPlay { restart_team: u8 },
+    TickClock { dt_ms: u32 },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SoccerRuleProfile {
+    pub config: SoccerConfig,
+}
+
+impl SoccerRuleProfile {
+    pub fn new(config: SoccerConfig) -> Self {
+        Self { config }
+    }
+}
+
+impl RuleProfile for SoccerRuleProfile {
+    type State = SoccerState;
+    type Event = SoccerEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::SoccerFifa
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::SoccerFifa,
+            ruleset_id: "fifa_laws_2026",
+            authority: "IFAB / FIFA",
+            edition: "Laws of the Game 2026",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        SoccerState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            half: 1,
+            clock_ms: 0,
+            possession_team: 0,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            SoccerEvent::StartMatch => {
+                next.phase = RulePhase::Live;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            SoccerEvent::GoalScored { scoring_team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = (*scoring_team & 1) as usize;
+                next.scores[t] = next.scores[t].saturating_add(1);
+                next.possession_team = 1 - (t as u8);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: Some(t as u8),
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            SoccerEvent::Offside { offending_team } => {
+                next.possession_team = 1 - (*offending_team & 1);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: Some(FaultReason::Offside),
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            SoccerEvent::OutOfPlay { restart_team } => {
+                next.possession_team = *restart_team & 1;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: Some(FaultReason::OutOfBounds),
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            SoccerEvent::TickClock { dt_ms } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                next.clock_ms = next.clock_ms.saturating_add(*dt_ms);
+                let half_ms = self.config.half_duration_ms.max(1);
+                if next.half == 1 && next.clock_ms >= half_ms {
+                    next.half = 2;
+                    next.possession_team = 1;
+                }
+                let full_time = half_ms.saturating_mul(2);
+                if next.clock_ms >= full_time {
+                    next.clock_ms = full_time;
+                    next.phase = RulePhase::Terminal;
+                    next.winner = if next.scores[0] > next.scores[1] {
+                        Some(0)
+                    } else if next.scores[1] > next.scores[0] {
+                        Some(1)
+                    } else {
+                        None
+                    };
+                }
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            SoccerEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.scores[0]);
+        h.write_u8(state.scores[1]);
+        h.write_u8(state.half);
+        h.write_u32(state.clock_ms);
+        h.write_u8(state.possession_team);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 4. AMERICAN FOOTBALL (NFL) RULE PROFILE
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct FootballConfig {
+    pub quarter_duration_ms: u32,
+}
+
+impl Default for FootballConfig {
+    fn default() -> Self {
+        Self {
+            quarter_duration_ms: 15 * 60 * 1000,
+        }
+    }
+}
+
+/// NFL 4-down & 10-yard line-to-gain state (`los_tenths_yd in [-500..=500]`, 0 = 50-yard line).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FootballState {
+    pub phase: RulePhase,
+    pub scores: [u16; 2],
+    pub possession: u8,
+    pub down: u8,
+    /// Line of scrimmage in tenths of a yard (`-500` = Team 0 own goal line, `+500` = Team 0 opponent goal line).
+    pub los_tenths_yd: i32,
+    pub line_to_gain_tenths_yd: i32,
+    pub awaiting_pat: bool,
+    pub quarter: u8,
+    pub quarter_clock_ms: u32,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FootballEvent {
+    StartGame,
+    PlayEnd {
+        yards_gained_x10: i32,
+        turnover_fumble_or_int: bool,
+    },
+    FieldGoalAttempt {
+        made: bool,
+    },
+    PatAttempt {
+        points: u8,
+        made: bool,
+    },
+    Touchback,
+    TickClock {
+        dt_ms: u32,
+    },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FootballRuleProfile {
+    pub config: FootballConfig,
+}
+
+impl FootballRuleProfile {
+    pub fn new(config: FootballConfig) -> Self {
+        Self { config }
+    }
+
+    fn dir(team: u8) -> i32 {
+        if (team & 1) == 0 {
+            1
+        } else {
+            -1
+        }
+    }
+
+    fn compute_line_to_gain(possession: u8, los: i32) -> i32 {
+        let d = Self::dir(possession);
+        (los + d * 100).clamp(-500, 500)
+    }
+
+    fn kickoff_reset(next: &mut FootballState, receiving_team: u8) {
+        let rec = receiving_team & 1;
+        next.possession = rec;
+        next.down = 1;
+        next.awaiting_pat = false;
+        // Touchback at own 25-yard line (-250 for Team 0, +250 for Team 1)
+        next.los_tenths_yd = -Self::dir(rec) * 250;
+        next.line_to_gain_tenths_yd = Self::compute_line_to_gain(rec, next.los_tenths_yd);
+    }
+}
+
+impl RuleProfile for FootballRuleProfile {
+    type State = FootballState;
+    type Event = FootballEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::FootballNfl
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::FootballNfl,
+            ruleset_id: "nfl_2026",
+            authority: "National Football League",
+            edition: "2026 Official Playing Rules",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        let mut s = FootballState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            possession: 0,
+            down: 1,
+            los_tenths_yd: -250,
+            line_to_gain_tenths_yd: -150,
+            awaiting_pat: false,
+            quarter: 1,
+            quarter_clock_ms: self.config.quarter_duration_ms,
+            winner: None,
+        };
+        Self::kickoff_reset(&mut s, 0);
+        s
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            FootballEvent::StartGame => {
+                next.phase = RulePhase::Live;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            FootballEvent::PlayEnd {
+                yards_gained_x10,
+                turnover_fumble_or_int,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let off = (next.possession & 1) as usize;
+                let def = 1 - off;
+                let d = Self::dir(next.possession);
+                let new_los = next.los_tenths_yd.saturating_add(d * *yards_gained_x10);
+
+                // Check Touchdown (offense crosses opponent goal line)
+                if (d == 1 && new_los >= 500) || (d == -1 && new_los <= -500) {
+                    next.scores[off] = next.scores[off].saturating_add(6);
+                    next.los_tenths_yd = d * 480;
+                    next.awaiting_pat = true;
+                    return RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: Some(off as u8),
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    };
+                }
+
+                // Check Safety (offense downed in own end zone)
+                if (d == 1 && new_los <= -500) || (d == -1 && new_los >= 500) {
+                    next.scores[def] = next.scores[def].saturating_add(2);
+                    Self::kickoff_reset(&mut next, def as u8);
+                    return RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: Some(def as u8),
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    };
+                }
+
+                next.los_tenths_yd = new_los;
+
+                if *turnover_fumble_or_int {
+                    next.possession = def as u8;
+                    next.down = 1;
+                    next.line_to_gain_tenths_yd = Self::compute_line_to_gain(next.possession, new_los);
+                    return RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    };
+                }
+
+                // Check First Down reached
+                let first_down = if d == 1 {
+                    new_los >= next.line_to_gain_tenths_yd
+                } else {
+                    new_los <= next.line_to_gain_tenths_yd
+                };
+
+                if first_down {
+                    next.down = 1;
+                    next.line_to_gain_tenths_yd = Self::compute_line_to_gain(next.possession, new_los);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else if next.down < 4 {
+                    next.down += 1;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    // 4th down failed -> Turnover on downs!
+                    next.possession = def as u8;
+                    next.down = 1;
+                    next.line_to_gain_tenths_yd = Self::compute_line_to_gain(next.possession, new_los);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: Some(FaultReason::TurnoverOnDowns),
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            FootballEvent::FieldGoalAttempt { made } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let off = (next.possession & 1) as usize;
+                let def = 1 - off;
+                if *made {
+                    next.scores[off] = next.scores[off].saturating_add(3);
+                    Self::kickoff_reset(&mut next, def as u8);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: Some(off as u8),
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    next.possession = def as u8;
+                    next.down = 1;
+                    next.line_to_gain_tenths_yd =
+                        Self::compute_line_to_gain(next.possession, next.los_tenths_yd);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: Some(FaultReason::TurnoverOnDowns),
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            FootballEvent::PatAttempt { points, made } => {
+                let off = (next.possession & 1) as usize;
+                let def = 1 - off;
+                let pts = if *made { (*points).min(2) as u16 } else { 0 };
+                if pts > 0 {
+                    next.scores[off] = next.scores[off].saturating_add(pts);
+                }
+                Self::kickoff_reset(&mut next, def as u8);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: if pts > 0 { Some(off as u8) } else { None },
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            FootballEvent::Touchback => {
+                let pos = next.possession;
+                Self::kickoff_reset(&mut next, pos);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            FootballEvent::TickClock { dt_ms } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                if next.quarter_clock_ms > *dt_ms {
+                    next.quarter_clock_ms -= *dt_ms;
+                } else if next.quarter < 4 {
+                    next.quarter += 1;
+                    next.quarter_clock_ms = self.config.quarter_duration_ms;
+                } else {
+                    next.quarter_clock_ms = 0;
+                    if next.scores[0] != next.scores[1] {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = Some(if next.scores[0] > next.scores[1] { 0 } else { 1 });
+                    } else {
+                        // Enter overtime period
+                        next.quarter = next.quarter.saturating_add(1);
+                        next.quarter_clock_ms = self.config.quarter_duration_ms;
+                    }
+                }
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            FootballEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u16(state.scores[0]);
+        h.write_u16(state.scores[1]);
+        h.write_u8(state.possession);
+        h.write_u8(state.down);
+        h.write_i32(state.los_tenths_yd);
+        h.write_i32(state.line_to_gain_tenths_yd);
+        h.write_u8(state.awaiting_pat as u8);
+        h.write_u8(state.quarter);
+        h.write_u32(state.quarter_clock_ms);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 5. BASKETBALL (NBA / FIBA) RULE PROFILE
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct BasketballConfig {
+    pub quarter_duration_ms: u32,
+    pub shot_clock_ms: u32,
+}
+
+impl Default for BasketballConfig {
+    fn default() -> Self {
+        Self {
+            quarter_duration_ms: 12 * 60 * 1000,
+            shot_clock_ms: 24_000,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BasketballState {
+    pub phase: RulePhase,
+    pub scores: [u16; 2],
+    pub possession: u8,
+    pub shot_clock_ms: u32,
+    pub quarter: u8,
+    pub quarter_clock_ms: u32,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BasketballEvent {
+    StartGame,
+    BasketScored { scoring_team: u8, points: u8 },
+    OffensiveRebound,
+    Turnover,
+    TickClock { dt_ms: u32 },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BasketballRuleProfile {
+    pub config: BasketballConfig,
+}
+
+impl BasketballRuleProfile {
+    pub fn new(config: BasketballConfig) -> Self {
+        Self { config }
+    }
+}
+
+impl RuleProfile for BasketballRuleProfile {
+    type State = BasketballState;
+    type Event = BasketballEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::BasketballNbaFiba
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::BasketballNbaFiba,
+            ruleset_id: "nba_fiba_2026",
+            authority: "NBA / FIBA",
+            edition: "2026 Official Basketball Rules",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        BasketballState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            possession: 0,
+            shot_clock_ms: self.config.shot_clock_ms,
+            quarter: 1,
+            quarter_clock_ms: self.config.quarter_duration_ms,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            BasketballEvent::StartGame => {
+                next.phase = RulePhase::Live;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::BasketScored {
+                scoring_team,
+                points,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = (*scoring_team & 1) as usize;
+                let pts = (*points).clamp(1, 3) as u16;
+                next.scores[t] = next.scores[t].saturating_add(pts);
+                next.possession = 1 - (t as u8);
+                next.shot_clock_ms = self.config.shot_clock_ms;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: Some(t as u8),
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::OffensiveRebound => {
+                next.shot_clock_ms = next.shot_clock_ms.max(14_000).min(self.config.shot_clock_ms);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::Turnover => {
+                next.possession = 1 - (next.possession & 1);
+                next.shot_clock_ms = self.config.shot_clock_ms;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::TickClock { dt_ms } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let mut fault = None;
+                if next.shot_clock_ms > *dt_ms {
+                    next.shot_clock_ms -= *dt_ms;
+                } else {
+                    // 24-second shot clock violation flips possession and resets clock
+                    next.possession = 1 - (next.possession & 1);
+                    next.shot_clock_ms = self.config.shot_clock_ms;
+                    fault = Some(FaultReason::ShotClockViolation);
+                }
+
+                if next.quarter_clock_ms > *dt_ms {
+                    next.quarter_clock_ms -= *dt_ms;
+                } else if next.quarter < 4 {
+                    next.quarter += 1;
+                    next.quarter_clock_ms = self.config.quarter_duration_ms;
+                    next.shot_clock_ms = self.config.shot_clock_ms;
+                } else {
+                    next.quarter_clock_ms = 0;
+                    if next.scores[0] != next.scores[1] {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = Some(if next.scores[0] > next.scores[1] { 0 } else { 1 });
+                    } else {
+                        next.quarter = next.quarter.saturating_add(1);
+                        next.quarter_clock_ms = 5 * 60 * 1000;
+                        next.shot_clock_ms = self.config.shot_clock_ms;
+                    }
+                }
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: None,
+                    fault_triggered: fault,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BasketballEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u16(state.scores[0]);
+        h.write_u16(state.scores[1]);
+        h.write_u8(state.possession);
+        h.write_u32(state.shot_clock_ms);
+        h.write_u8(state.quarter);
+        h.write_u32(state.quarter_clock_ms);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}

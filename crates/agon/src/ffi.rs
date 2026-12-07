@@ -1,0 +1,459 @@
+//! Clean C-ABI FFI surface for Swift (iOS), Kotlin/JNI (Android), C/C++, C# (Unity), and Python hosts.
+
+use crate::fixed::{Fixed64, Vec3Fixed};
+use crate::hardware::{
+    ExecutionPlan, HardwareProfile, WorkloadRequest, select_execution_plan,
+};
+use crate::physics::{
+    AthleteInput, MAX_ATHLETES, ShotType, WorldObservation, WorldState, step_world,
+    world_state_hash,
+};
+use crate::rules::{
+    CourtSide, FaultReason, Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile,
+    Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel,
+};
+use crate::sports::{SportId, SurfaceKind};
+
+/// Opaque FFI handle owning a deterministic `WorldState`.
+pub struct AgonWorldHandle {
+    world: WorldState,
+}
+
+/// Opaque FFI handle owning a `RuleKernel<Pickleball2026RuleProfile>`.
+pub struct AgonPickleballRuleHandle {
+    kernel: RuleKernel<Pickleball2026RuleProfile>,
+}
+
+/// C-ABI per-tick athlete control struct.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default)]
+pub struct AgonAthleteInputFfi {
+    pub move_x: f64,
+    pub move_z: f64,
+    pub aim_x: f64,
+    pub aim_z: f64,
+    pub shot_type: u8,
+    pub charge_held: u8,
+    pub strike_pressed: u8,
+    pub dive_pressed: u8,
+}
+
+/// C-ABI summary returned from `agon_world_step`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default)]
+pub struct AgonStepSummary {
+    pub tick: u64,
+    pub state_hash: u64,
+    pub ball_pos: [f64; 3],
+    pub ball_vel: [f64; 3],
+    pub collision_kind: u8,
+    pub bounced_ground: u8,
+    pub bounce_in_bounds: u8,
+    pub crossed_net: u8,
+    pub scored_side: i8,
+    pub shot_points: u8,
+    pub athlete_struck: u8,
+    pub sweet_spot_strike: u8,
+}
+
+/// C-ABI event payload for `agon_rule_step_pickleball`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default)]
+pub struct AgonPickleballEventFfi {
+    /// 0=StartMatch, 1=Serve, 2=PlayerHit, 3=BallCrossedNet, 4=BallBounced,
+    /// 5=NetPostHit, 6=Fault, 7=ClaimWrongServer, 8=RallyLet, 9=DeadBall, 10=ContestResult
+    pub kind: u8,
+    pub player_id: u8,
+    pub team: u8,
+    pub side: u8,
+    pub in_nvz: u8,
+    pub in_bounds: u8,
+    pub fault_reason: u8,
+    pub _reserved: u8,
+    pub pos_x: f64,
+    pub pos_z: f64,
+}
+
+/// C-ABI state snapshot returned by `agon_rule_step_pickleball`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default)]
+pub struct AgonPickleballStateFfi {
+    pub phase: u8,
+    pub score_0: u8,
+    pub score_1: u8,
+    pub games_0: u8,
+    pub games_1: u8,
+    pub serving_team: u8,
+    pub server_number: u8,
+    pub active_server: u8,
+    pub expected_serve_side: u8,
+    pub winner: u8,
+    pub fault_triggered: u8,
+    pub state_changed: u8,
+    pub state_hash: u64,
+}
+
+fn summarize(world: &WorldState, obs: WorldObservation) -> AgonStepSummary {
+    AgonStepSummary {
+        tick: world.tick,
+        state_hash: world_state_hash(world),
+        ball_pos: world.ball.pos.to_f64_array(),
+        ball_vel: world.ball.vel.to_f64_array(),
+        collision_kind: obs.collision as u8,
+        bounced_ground: obs.bounced_ground as u8,
+        bounce_in_bounds: obs.bounce_in_bounds as u8,
+        crossed_net: obs.crossed_net as u8,
+        scored_side: obs.scored_side,
+        shot_points: obs.shot_points,
+        athlete_struck: obs.athlete_struck,
+        sweet_spot_strike: obs.sweet_spot_strike as u8,
+    }
+}
+
+/// Allocate a new `AgonWorldHandle` for `sport_id` (`0..=4`) and optional `surface_id` (`255` = default)
+/// at the default 240 Hz rate.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_new(sport_id: u8, surface_id: u8, seed: u64) -> *mut AgonWorldHandle {
+    agon_world_new_with_hz(sport_id, surface_id, seed, crate::physics::PHYSICS_HZ)
+}
+
+/// Allocate a new `AgonWorldHandle` at any hardware-negotiated simulation rate (`60..=20_000 Hz`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_new_with_hz(
+    sport_id: u8,
+    surface_id: u8,
+    seed: u64,
+    sim_hz: u32,
+) -> *mut AgonWorldHandle {
+    let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
+    let surface = SurfaceKind::from_u8(surface_id);
+    let handle = Box::new(AgonWorldHandle {
+        world: WorldState::with_sim_hz(sport, surface, seed, sim_hz),
+    });
+    Box::into_raw(handle)
+}
+
+/// Evaluate the frameless Cubic Hermite `C¹` continuous ball pose at fractional scanout `alpha in [0, 1]`.
+/// Enables smooth rendering at ANY display refresh rate (60 Hz, VRR, 1000 Hz, beam-racing).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_eval_continuous(
+    handle: *const AgonWorldHandle,
+    alpha: f64,
+    out_pos_xyz: *mut f64,
+    out_vel_xyz: *mut f64,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let pose = unsafe { (*handle).world.evaluate_continuous(Fixed64::from_f64(alpha)) };
+    if !out_pos_xyz.is_null() {
+        let p = pose.pos.to_f64_array();
+        unsafe {
+            *out_pos_xyz.add(0) = p[0];
+            *out_pos_xyz.add(1) = p[1];
+            *out_pos_xyz.add(2) = p[2];
+        }
+    }
+    if !out_vel_xyz.is_null() {
+        let v = pose.vel.to_f64_array();
+        unsafe {
+            *out_vel_xyz.add(0) = v[0];
+            *out_vel_xyz.add(1) = v[1];
+            *out_vel_xyz.add(2) = v[2];
+        }
+    }
+}
+
+/// Free a previously allocated `AgonWorldHandle`. Null-safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_free(handle: *mut AgonWorldHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+/// Reset an existing `AgonWorldHandle` in place with zero heap allocation.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_reset(
+    handle: *mut AgonWorldHandle,
+    sport_id: u8,
+    surface_id: u8,
+    seed: u64,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
+    let surface = SurfaceKind::from_u8(surface_id);
+    unsafe {
+        (*handle).world = WorldState::new(sport, surface, seed);
+    }
+}
+
+/// Step the physics kernel forward by `steps` 240 Hz ticks with neutral athlete inputs.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_step(handle: *mut AgonWorldHandle, steps: u32) -> AgonStepSummary {
+    if handle.is_null() {
+        return AgonStepSummary::default();
+    }
+    let world = unsafe { &mut (*handle).world };
+    let neutral = [AthleteInput::default(); MAX_ATHLETES];
+    let mut last_obs = WorldObservation::default();
+    let count = steps.max(1);
+    for _ in 0..count {
+        last_obs = step_world(world, &neutral);
+    }
+    summarize(world, last_obs)
+}
+
+/// Step the physics kernel forward by `steps` 240 Hz ticks with control input for `athlete_idx`.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_step_with_input(
+    handle: *mut AgonWorldHandle,
+    athlete_idx: u8,
+    input: AgonAthleteInputFfi,
+    steps: u32,
+) -> AgonStepSummary {
+    if handle.is_null() {
+        return AgonStepSummary::default();
+    }
+    let world = unsafe { &mut (*handle).world };
+    let mut controls = [AthleteInput::default(); MAX_ATHLETES];
+    let idx = (athlete_idx as usize).min(MAX_ATHLETES - 1);
+    controls[idx] = AthleteInput {
+        move_x: Fixed64::from_f64(input.move_x),
+        move_z: Fixed64::from_f64(input.move_z),
+        aim_x: Fixed64::from_f64(input.aim_x),
+        aim_z: Fixed64::from_f64(input.aim_z),
+        shot_type: ShotType::from_u8(input.shot_type),
+        charge_held: input.charge_held != 0,
+        strike_pressed: input.strike_pressed != 0,
+        dive_pressed: input.dive_pressed != 0,
+    };
+    let mut last_obs = WorldObservation::default();
+    let count = steps.max(1);
+    for _ in 0..count {
+        last_obs = step_world(world, &controls);
+    }
+    summarize(world, last_obs)
+}
+
+/// Launch the ball at an exact `(pos, vel, omega)` in SI meters / rad/s.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_launch_ball(
+    handle: *mut AgonWorldHandle,
+    px: f64,
+    py: f64,
+    pz: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    wx: f64,
+    wy: f64,
+    wz: f64,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let world = unsafe { &mut (*handle).world };
+    world.launch_ball(
+        Vec3Fixed::from_f64(px, py, pz),
+        Vec3Fixed::from_f64(vx, vy, vz),
+        Vec3Fixed::from_f64(wx, wy, wz),
+    );
+}
+
+/// Read ball position `[x, y, z]` in meters.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_ball_pos(handle: *const AgonWorldHandle, out_xyz: *mut f64) {
+    if handle.is_null() || out_xyz.is_null() {
+        return;
+    }
+    let pos = unsafe { (*handle).world.ball.pos.to_f64_array() };
+    unsafe {
+        *out_xyz.add(0) = pos[0];
+        *out_xyz.add(1) = pos[1];
+        *out_xyz.add(2) = pos[2];
+    }
+}
+
+/// Read ball velocity `[vx, vy, vz]` in m/s.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_ball_vel(handle: *const AgonWorldHandle, out_xyz: *mut f64) {
+    if handle.is_null() || out_xyz.is_null() {
+        return;
+    }
+    let vel = unsafe { (*handle).world.ball.vel.to_f64_array() };
+    unsafe {
+        *out_xyz.add(0) = vel[0];
+        *out_xyz.add(1) = vel[1];
+        *out_xyz.add(2) = vel[2];
+    }
+}
+
+/// Read ball angular spin `[wx, wy, wz]` in rad/s.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_ball_omega(handle: *const AgonWorldHandle, out_xyz: *mut f64) {
+    if handle.is_null() || out_xyz.is_null() {
+        return;
+    }
+    let w = unsafe { (*handle).world.ball.omega.to_f64_array() };
+    unsafe {
+        *out_xyz.add(0) = w[0];
+        *out_xyz.add(1) = w[1];
+        *out_xyz.add(2) = w[2];
+    }
+}
+
+/// Return deterministic FNV-1a 64-bit state hash for GGPO rollback verification.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_state_hash(handle: *const AgonWorldHandle) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    unsafe { world_state_hash(&(*handle).world) }
+}
+
+/// Create a USAPA 2026 Pickleball rule kernel handle.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_pickleball_new(
+    rally_scoring: u8,
+    doubles: u8,
+    best_of: u8,
+    target_points: u8,
+) -> *mut AgonPickleballRuleHandle {
+    let config = Pickleball2026Config {
+        scoring_mode: if rally_scoring != 0 {
+            PickleballScoringMode::Rally
+        } else {
+            PickleballScoringMode::SideOut
+        },
+        doubles: doubles != 0,
+        target_points: target_points.max(1),
+        win_by: 2,
+        best_of_games: best_of.max(1),
+    };
+    let profile = Pickleball2026RuleProfile::new(config);
+    Box::into_raw(Box::new(AgonPickleballRuleHandle {
+        kernel: RuleKernel::new(profile),
+    }))
+}
+
+/// Free a Pickleball rule kernel handle. Null-safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_pickleball_free(handle: *mut AgonPickleballRuleHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+fn fault_from_u8(v: u8) -> FaultReason {
+    match v {
+        1 => FaultReason::OutOfBounds,
+        2 => FaultReason::NetMesh,
+        3 => FaultReason::NetPost,
+        4 => FaultReason::OwnEndBounce,
+        5 => FaultReason::TwoBounceViolation,
+        6 => FaultReason::NvzVolley,
+        7 => FaultReason::ConsecutiveTeamHit,
+        8 => FaultReason::DoubleBounce,
+        9 => FaultReason::WrongServerOrReceiver,
+        _ => FaultReason::None,
+    }
+}
+
+fn state_to_ffi(
+    s: &Pickleball2026State,
+    hash: u64,
+    fault: Option<FaultReason>,
+    state_changed: bool,
+) -> AgonPickleballStateFfi {
+    AgonPickleballStateFfi {
+        phase: s.phase as u8,
+        score_0: s.scores[0],
+        score_1: s.scores[1],
+        games_0: s.games_won[0],
+        games_1: s.games_won[1],
+        serving_team: s.serving_team,
+        server_number: s.server_number,
+        active_server: s.active_server.0,
+        expected_serve_side: s.expected_serve_side as u8,
+        winner: s.winner.unwrap_or(u8::MAX),
+        fault_triggered: fault.unwrap_or(FaultReason::None) as u8,
+        state_changed: state_changed as u8,
+        state_hash: hash,
+    }
+}
+
+/// Step the USAPA 2026 Pickleball rule kernel with one structured event.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_step_pickleball(
+    handle: *mut AgonPickleballRuleHandle,
+    event: AgonPickleballEventFfi,
+) -> AgonPickleballStateFfi {
+    if handle.is_null() {
+        return AgonPickleballStateFfi::default();
+    }
+    let kernel = unsafe { &mut (*handle).kernel };
+    let side = if event.side == 0 {
+        CourtSide::RightEven
+    } else {
+        CourtSide::LeftOdd
+    };
+    let ev = match event.kind {
+        0 => Pickleball2026Event::StartMatch,
+        1 => Pickleball2026Event::Serve {
+            server: PlayerId(event.player_id),
+            side,
+        },
+        2 => Pickleball2026Event::PlayerHit {
+            player: PlayerId(event.player_id),
+            team: event.team,
+            in_nvz: event.in_nvz != 0,
+        },
+        3 => Pickleball2026Event::BallCrossedNet,
+        4 => Pickleball2026Event::BallBounced {
+            pos_x: Fixed64::from_f64(event.pos_x),
+            pos_z: Fixed64::from_f64(event.pos_z),
+            in_bounds: event.in_bounds != 0,
+        },
+        5 => Pickleball2026Event::NetPostHit {
+            last_hitter: PlayerId(event.player_id),
+            team: event.team,
+        },
+        6 => Pickleball2026Event::Fault {
+            offending_team: event.team,
+            reason: fault_from_u8(event.fault_reason),
+        },
+        7 => Pickleball2026Event::ClaimWrongServer {
+            claimed_player: PlayerId(event.player_id),
+            actual_side: side,
+        },
+        8 => Pickleball2026Event::RallyLet,
+        9 => Pickleball2026Event::DeadBall,
+        _ => Pickleball2026Event::ContestResult,
+    };
+
+    let res = kernel.step(&ev);
+    let hash = kernel.state_hash();
+    state_to_ffi(&res.state, hash, res.fault_triggered, res.state_changed)
+}
+
+/// Probe host CPU SIMD ISA, core count, cache line size, and unified memory topology.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_hardware_detect() -> HardwareProfile {
+    HardwareProfile::detect()
+}
+
+/// Select the optimal deterministic execution route for a hardware profile and workload request.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_select_route(
+    hw: HardwareProfile,
+    req: WorkloadRequest,
+) -> ExecutionPlan {
+    select_execution_plan(&hw, &req)
+}

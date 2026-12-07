@@ -1,0 +1,68 @@
+{
+  "tool": "bend",
+  "version": "2.0.40",
+  "releaseTag": "v2.0.40",
+  "binaryPath": ".tools/bend/bend/bin/bend",
+  "binarySha256": "c362cdac355d84f51278db97cb29a3b2e0be084d59b76a5cff013199b3513539",
+  "lawCount": 24,
+  "laws": [
+    "terminal_contest_absorbed",
+    "over_has_one_winner",
+    "live_has_no_winner",
+    "team_flip_involutive",
+    "let_keeps_live_game",
+    "dead_keeps_live_game",
+    "pickleball_side_out_receiving_keeps_score",
+    "pickleball_match_over_absorbing",
+    "pickleball_player_flip_involutive",
+    "tennis_game_over_absorbing",
+    "tennis_deuce_ad_return_to_deuce",
+    "soccer_fulltime_absorbing",
+    "soccer_goal_increments_exactly_one",
+    "football_fourth_down_turnover_flips_possession",
+    "football_touchdown_adds_six",
+    "football_first_down_resets_to_d1",
+    "football_field_goal_adds_three",
+    "football_safety_adds_two",
+    "basketball_three_pointer_adds_three",
+    "basketball_shot_clock_zero_flips_possession",
+    "basketball_possession_flip_involutive",
+    "physics_passive_bounce_non_amplifying",
+    "physics_bounce_sign_never_downward",
+    "physics_net_clearance_requires_strict_above"
+  ],
+  "proofCheck": {
+    "command": ".tools/bend/bend/bin/bend proofs/bend/PROOF.bend --check-only",
+    "status": "ALL PROOFS CHECK",
+    "exitCode": 0,
+    "elapsedMs": 126.77,
+    "output": "ALL PROOFS CHECK\nUse --verdict for mathematical validity."
+  },
+  "parityCheck": {
+    "command": ".tools/bend/bend/bin/bend proofs/bend/parity.bend",
+    "matchedExpected": true,
+    "lineCount": 20,
+    "exitCode": 0,
+    "elapsedMs": 118.17
+  },
+  "sabotageControls": [
+    {
+      "name": "pickleball-sideout-receiver-scores",
+      "description": "Pickleball side-out erroneously gives receiving team +1 point on FirstServer loss",
+      "expectedFailedLaw": "L.pickleball_side_out_receiving_keeps_score",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 126.99,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (1n+score_a, score_b)\n- observed : (score_a, score_b)\nContext:\n- sets_to_win : Nat\n- sets_a      : Nat\n- sets_b      : Nat\n- score_a     : Nat\n- score_b     : Nat\n- server_id   : M.PlayerId\n- target      : Nat"
+    },
+    {
+      "name": "football-4th-down-no-turnover",
+      "description": "Football 4th-down short of line-to-gain fails to flip possession",
+      "expectedFailedLaw": "L.football_fourth_down_turnover_flips_possession",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 171.66,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.FootballDrive{poss, M.D1{}, 10n, sa, sb}\n- observed : M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb}\nContext:\n- poss  : M.Team\n- to_go : Nat\n- yards : Nat\n- sa    : Nat\n- sb    : Nat\n- h     : {Cmp.is_ge(Nat.cmp(yards, to_go)) == False{} : Bool}\nLocation: L.football_fourth_down_turnover_flips_possession"
+    }
+  ]
+}

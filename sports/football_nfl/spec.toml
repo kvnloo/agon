@@ -1,0 +1,28 @@
+[sport]
+slug = "football_nfl"
+name = "American Football (NFL)"
+ruleset = "NFL Official Playing Rules (4 Downs, TD +6 / PAT +1|+2 / FG +3 / Safety +2)"
+citations = [
+  "NFL Official Rulebook — Rule 2 (The Ball) & Rule 1 (The Field)",
+  "Rae, W. J. & Streit, R. J. (2002) — Wind-tunnel measurements of the aerodynamic loads on an American football, Sports Engineering",
+  "Rae, W. J. (2003) — Flight dynamics of an American football in a forward pass, Sports Engineering 6(3)",
+]
+
+[ball]
+mass_kg = 0.410
+major_radius_m = 0.141
+minor_radius_m = 0.088
+inertia_factor = 0.40
+drag_cd_spiral = 0.14
+drag_cd_broadside = 0.62
+aero_model = "football_prolate"
+
+[surfaces.turf]
+cor = 0.64
+mu = 0.60
+athlete_max_speed_mps = 9.8
+
+[arena]
+half_length_x_m = 54.864
+half_width_z_m = 24.384
+endzone_depth_m = 9.144

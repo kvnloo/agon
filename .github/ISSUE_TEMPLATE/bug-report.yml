@@ -1,0 +1,19 @@
+name: Bug Report
+description: Report a physics desync, rule bug, FFI issue, or build failure
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include the sport, initial state/events, expected behavior, and observed behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction
+      description: Paste a Rust test, JS snippet, or state hash divergence trace.
+    validations:
+      required: true

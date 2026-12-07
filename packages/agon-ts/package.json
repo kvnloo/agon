@@ -1,0 +1,31 @@
+{
+  "name": "@kvnloo/agon",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zero-allocation 240 Hz deterministic multi-sport physics, 50-year equipment SI specs, and formally verified rules (Tennis, Pickleball 2026, Soccer, Football, Basketball).",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kvnloo/agon.git",
+    "directory": "packages/agon-ts"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./sports": "./src/sports.js",
+    "./equipment": "./src/equipment.js",
+    "./world": "./src/world.js",
+    "./rules": "./src/rules.js",
+    "./pacing": "./src/pacing.js"
+  },
+  "files": [
+    "src/**/*.js",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

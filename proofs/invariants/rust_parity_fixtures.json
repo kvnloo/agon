@@ -1,0 +1,53 @@
+{
+  "schema": "agon_parity_v1",
+  "fixed64_vectors": {
+    "one_raw": 4294967296,
+    "pi_raw": 13493037705,
+    "sqrt2_raw": 6074000999,
+    "fnv1a_sample": "0x941b494d20b0e087"
+  },
+  "physics_240_tick_snapshots": [
+    {
+      "sport": "tennis_itf",
+      "ticks": 240,
+      "state_hash": "0xc863ec5616452566",
+      "ball_pos": [9.820457490, 1.485001864, -0.271291029],
+      "ball_vel": [11.918900471, -5.457787939, -0.532364512]
+    },
+    {
+      "sport": "pickleball_usapa_2026",
+      "ticks": 240,
+      "state_hash": "0x8700ac3a25e57119",
+      "ball_pos": [7.966295081, 1.480491593, -0.158828730],
+      "ball_vel": [9.102060697, -5.043659375, -0.340401050]
+    },
+    {
+      "sport": "soccer_fifa",
+      "ticks": 240,
+      "state_hash": "0x58e9508f786a1e4d",
+      "ball_pos": [10.704895746, 0.823414094, -0.489745798],
+      "ball_vel": [13.213022789, -6.884644070, -0.938539887]
+    },
+    {
+      "sport": "football_nfl",
+      "ticks": 240,
+      "state_hash": "0xe8c1bf1839ff2a64",
+      "ball_pos": [11.311459205, 1.891075970, -0.264504780],
+      "ball_vel": [14.458015211, -5.035905939, -0.521043285]
+    },
+    {
+      "sport": "basketball_nba_fiba",
+      "ticks": 240,
+      "state_hash": "0x0467e2dc40de34d2",
+      "ball_pos": [9.757004501, 1.437185935, -0.279274091],
+      "ball_vel": [11.801345033, -5.525344473, -0.545856480]
+    }
+  ],
+  "rule_hashes": {
+    "pickleball_2026": "0xe8268c1af6a67700",
+    "tennis_itf": "0xc916d7eae90f582f",
+    "soccer_fifa": "0x1f49979be07193a8",
+    "football_nfl": "0x5f4c032d49cabf81",
+    "basketball_nba_fiba": "0xa3ef2c8ff665ad53"
+  }
+}

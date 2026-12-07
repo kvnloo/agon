@@ -1,0 +1,30 @@
+// Template for empirical physics validation in crates/agon/tests/empirical_validation.rs.
+// Every new sport PR must include at least one test grounded in a published measurement
+// or official rulebook drop/flight specification.
+
+/*
+#[test]
+fn empirical_my_sport_drop_bounce_and_flight() {
+    let neutral = [AthleteInput::default(); MAX_ATHLETES];
+    let mut w = WorldState::new(SportId::MySport, None, 900);
+    // Official rulebook drop test (e.g. dropped from 2.54 m onto concrete/surface)
+    w.launch_ball(
+        Vec3Fixed::from_f64(0.0, 2.54, 0.0),
+        Vec3Fixed::ZERO,
+        Vec3Fixed::ZERO,
+    );
+    let mut apex = 0.0_f64;
+    let mut bounced = false;
+    for _ in 0..480 {
+        let obs = step_world(&mut w, &neutral);
+        if obs.bounced_ground {
+            bounced = true;
+        }
+        if bounced {
+            apex = apex.max(w.ball.pos.y.to_f64());
+        }
+    }
+    assert!(bounced);
+    assert!(apex >= 1.35 && apex <= 1.47, "Rebound height {apex:.3} m outside official spec");
+}
+*/

@@ -1,0 +1,7 @@
+/target/
+crates/*/target/
+.tools/
+node_modules/
+*.local.json
+.DS_Store
+*.swp

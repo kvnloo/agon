@@ -1,0 +1,17 @@
+# Template for Bend 2.0.40 sport rule laws.
+# Add your transition function to proofs/bend/model.bend, laws to proofs/bend/LAWS.bend,
+# and proofs to proofs/bend/PROOF.bend.
+
+# Law 1: Terminal absorption (once Over, no further point events mutate match state)
+# law my_sport_terminal_absorption :
+#   ∀ (s : MySportState) (e : MySportEvent).
+#     is_terminal(s) == True -> step_my_sport(s, e) == s
+
+# Law 2: Score monotonicity (points never decrease on live transitions)
+# law my_sport_score_monotone :
+#   ∀ (s : MySportState) (e : MySportEvent).
+#     score_sum(step_my_sport(s, e)) >= score_sum(s)
+
+# Law 3: Sport-specific invariant (e.g., tiebreak margin, golden point, shot clock, or server rotation)
+# law my_sport_specific_invariant :
+#   ...

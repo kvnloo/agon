@@ -1,0 +1,184 @@
+import Base
+import ./model.bend as M
+import ./LAWS.bend as L
+
+# ============================================================================
+# Helper Lemmas for Nat Inequalities (Structural Induction)
+# ============================================================================
+
+def nat_le_refl(+n: Nat) -> {Nat.is_le(n, n) == True{} : Bool}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      nat_le_refl(p)
+
+def bool_disc(b: Bool) -> Type:
+  match b:
+    case False{}:
+      Unit
+    case True{}:
+      Empty
+
+def bool_false_ne_true(h: {False{} == True{} : Bool}) -> Empty:
+  %h : bool_disc(_)
+  Unit{}
+
+def nat_le_step_impossible(ap: Nat, h: {False{} == True{} : Bool}) -> {Nat.is_le(1n+ap, 1n) == True{} : Bool}:
+  Empty.absurd({Nat.is_le(1n+ap, 1n) == True{} : Bool}, bool_false_ne_true(h))
+
+def nat_le_step(+a: Nat, +b: Nat, h: {Nat.is_le(a, b) == True{} : Bool}) -> {Nat.is_le(a, 1n+b) == True{} : Bool}:
+  match a b:
+    case 0n _:
+      {==}
+    case 1n+ap 0n:
+      nat_le_step_impossible(ap, h)
+    case 1n+ap 1n+bp:
+      nat_le_step(ap, bp, h)
+
+def nat_sub_le(+a: Nat, +b: Nat) -> {Nat.is_le(Nat.sub(a, b), a) == True{} : Bool}:
+  match a b:
+    case 0n _:
+      {==}
+    case 1n+ap 0n:
+      nat_le_refl(ap)
+    case 1n+ap 1n+bp:
+      nat_le_step(Nat.sub(ap, bp), ap, nat_sub_le(ap, bp))
+
+# ============================================================================
+# Proofs of All 23 Formal Laws in LAWS.bend
+# ============================================================================
+
+# --- Shared Sport-Blind Lifecycle ---
+
+def L.terminal_contest_absorbed(w, sa, sb, turn, ev):
+  {==}
+
+def L.over_has_one_winner(w, sa, sb, turn):
+  {==}
+
+def L.live_has_no_winner(sa, sb, turn):
+  {==}
+
+def L.team_flip_involutive(t):
+  match t:
+    case M.A{}:
+      {==}
+    case M.B{}:
+      {==}
+
+def L.let_keeps_live_game(sa, sb, turn):
+  {==}
+
+def L.dead_keeps_live_game(sa, sb, turn):
+  {==}
+
+# --- Pickleball 2026 (USAPA 2026) ---
+
+def L.pickleball_side_out_receiving_keeps_score(
+  sets_to_win, sets_a, sets_b, score_a, score_b,
+  serving_team, server_id, slot, target, margin
+):
+  match serving_team slot:
+    case M.A{} M.FirstServer{}:
+      {==}
+    case M.A{} M.SecondServer{}:
+      {==}
+    case M.B{} M.FirstServer{}:
+      {==}
+    case M.B{} M.SecondServer{}:
+      {==}
+
+def L.pickleball_match_over_absorbing(
+  w, mode, sets_to_win, sets_a, sets_b, score_a, score_b,
+  serving_team, server_id, slot, target, margin, winner
+):
+  {==}
+
+def L.pickleball_player_flip_involutive(p):
+  match p:
+    case M.P1{}:
+      {==}
+    case M.P2{}:
+      {==}
+
+# --- Tennis (ITF) ---
+
+def L.tennis_game_over_absorbing(w, scorer):
+  {==}
+
+def L.tennis_deuce_ad_return_to_deuce(t):
+  match t:
+    case M.A{}:
+      {==}
+    case M.B{}:
+      {==}
+
+# --- Soccer ---
+
+def L.soccer_fulltime_absorbing(ga, gb, ev):
+  {==}
+
+def L.soccer_goal_increments_exactly_one(ga, gb):
+  {==}
+
+# --- American Football ---
+
+def L.football_fourth_down_turnover_flips_possession(poss, to_go, yards, sa, sb, h):
+  %Equal.sym(Bool, Nat.is_ge(yards, to_go), False{}, h) : {M.football_gain_step(_, poss, M.D4{}, to_go, yards, sa, sb) == M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb} : M.FootballDrive}
+  {==}
+
+def L.football_touchdown_adds_six(down, to_go, sa, sb):
+  {==}
+
+def L.football_first_down_resets_to_d1(poss, down, to_go, yards, sa, sb, h):
+  %Equal.sym(Bool, Nat.is_ge(yards, to_go), True{}, h) : {M.football_gain_step(_, poss, down, to_go, yards, sa, sb) == M.FootballDrive{poss, M.D1{}, 10n, sa, sb} : M.FootballDrive}
+  {==}
+
+def L.football_field_goal_adds_three(down, to_go, sa, sb):
+  {==}
+
+def L.football_safety_adds_two(down, to_go, sa, sb):
+  {==}
+
+# --- Basketball ---
+
+def L.basketball_three_pointer_adds_three(sc, sa, sb):
+  {==}
+
+def L.basketball_shot_clock_zero_flips_possession(poss, sc, sec, sa, sb, h):
+  %Equal.sym(Bool, Nat.is_le(sc, sec), True{}, h) : {M.bball_clock_step(_, poss, Nat.sub(sc, sec), sa, sb) == M.BasketballState{M.flip_team(poss), 24n, sa, sb} : M.BasketballState}
+  {==}
+
+def L.basketball_possession_flip_involutive(poss, sc, sa, sb):
+  match poss:
+    case M.A{}:
+      %Equal.sym(Bool, Nat.is_le(sc, sc), True{}, nat_le_refl(sc)) : {M.step_basketball(M.bball_clock_step(_, M.A{}, Nat.sub(sc, sc), sa, sb), M.TickClock{24n}) == M.BasketballState{M.A{}, 24n, sa, sb} : M.BasketballState}
+      {==}
+    case M.B{}:
+      %Equal.sym(Bool, Nat.is_le(sc, sc), True{}, nat_le_refl(sc)) : {M.step_basketball(M.bball_clock_step(_, M.B{}, Nat.sub(sc, sc), sa, sb), M.TickClock{24n}) == M.BasketballState{M.B{}, 24n, sa, sb} : M.BasketballState}
+      {==}
+
+# --- Discrete Physics Bounds ---
+
+def L.physics_passive_bounce_non_amplifying(v_pre, loss):
+  nat_sub_le(v_pre, loss)
+
+def L.physics_bounce_sign_never_downward(v):
+  match v:
+    case M.Downward{}:
+      {==}
+    case M.Upward{}:
+      {==}
+    case M.ZeroVel{}:
+      {==}
+
+def nat_ge_add_succ_false(+n: Nat, +r: Nat) -> {Nat.is_ge(n, Nat.add(n, 1n+r)) == False{} : Bool}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+np:
+      nat_ge_add_succ_false(np, r)
+
+def L.physics_net_clearance_requires_strict_above(net_h, r):
+  nat_ge_add_succ_false(net_h, r)

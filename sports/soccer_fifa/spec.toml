@@ -1,0 +1,36 @@
+[sport]
+slug = "soccer_fifa"
+name = "Soccer (FIFA)"
+ruleset = "FIFA Laws of the Game"
+citations = [
+  "FIFA Quality Programme for Footballs — Size 5 Match Ball Specification",
+  "Goff, J. E. & Carré, M. J. (2010) — Soccer ball lift coefficients via trajectory analysis, Eur. J. Phys.",
+  "Asai, T. et al. (2007) — Fundamental aerodynamics of the soccer ball, Sports Engineering",
+]
+
+[ball]
+mass_kg = 0.430
+radius_m = 0.110
+inertia_factor = 0.6667
+drag_cd_subcritical = 0.47
+drag_cd_supercritical = 0.19
+magnus_cl_scale = 0.32
+knuckleball_spin_threshold_rad_s = 12.0
+aero_model = "soccer_drag_crisis"
+
+[surfaces.turf]
+cor = 0.68
+mu = 0.52
+athlete_max_speed_mps = 9.4
+
+[surfaces.wet_turf]
+cor = 0.70
+mu = 0.34
+athlete_max_speed_mps = 9.2
+
+[arena]
+half_length_x_m = 52.5
+half_width_z_m = 34.0
+goal_width_m = 7.32
+goal_height_m = 2.44
+post_radius_m = 0.06
