@@ -90,6 +90,9 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if tcpConn, ok := netConn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
 
 	accept := ComputeAcceptKey(key)
 	resp := "HTTP/1.1 101 Switching Protocols\r\n" +

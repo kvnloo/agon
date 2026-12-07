@@ -69,9 +69,83 @@ pub struct WasmBatchHandle {
     batch: WorldBatch,
 }
 
-/// Opaque handle owning a 32-frame zero-alloc GGPO `RollbackSession`.
+/// Number of `f64` fields packed per athlete row in `WasmRollbackOut::athletes`.
+pub const ROLLBACK_ATHLETE_STRIDE_F64: usize = 10;
+
+/// Fixed 8-byte-aligned linear-memory readback struct embedded inside `WasmRollbackHandle`.
+///
+/// Enables zero-allocation browser / WebGL2 rendering directly from the authoritative Q32.32
+/// GGPO `RollbackSession` without running a parallel JS/TS simulation kernel.
+///
+/// Layout (251 x 8-byte slots = 2,008 bytes, identical on wasm32, aarch64, and x86_64):
+/// - `0`   (`u64` / `u64[0]`):  `tick` (`current_frame`)
+/// - `8`   (`u64` / `u64[1]`):  `confirmed_frame`
+/// - `16`  (`u64` / `u64[2]`):  `state_hash` (FNV-1a 64-bit)
+/// - `24`  (`u64` / `u64[3]`):  `confirmed_hash` (FNV-1a 64-bit)
+/// - `32`  (`u64` / `u64[4]`):  `obs_flags` (bit-packed last step observation summary)
+/// - `40`  (`u64` / `u64[5]`):  `total_rollbacks`
+/// - `48`  (`[f64; 3]` / `f64[6..9]`):   `ball_pos` (meters)
+/// - `72`  (`[f64; 3]` / `f64[9..12]`):  `prev_ball_pos` (meters)
+/// - `96`  (`[f64; 3]` / `f64[12..15]`): `ball_vel` (m/s)
+/// - `120` (`[f64; 3]` / `f64[15..18]`): `ball_omega` (rad/s)
+/// - `144` (`[f64; 3]` / `f64[18..21]`): `ball_orientation` (unit axis)
+/// - `168` (`[f64; 3]` / `f64[21..24]`): `cont_pos` (frameless Cubic Hermite continuous pos)
+/// - `192` (`[f64; 3]` / `f64[24..27]`): `cont_vel` (frameless Cubic Hermite continuous vel)
+/// - `216` (`[u32; 8]` / `u32[54..62]`): `meta`:
+///     `[0]=active_athletes`, `[1]=window_size`, `[2]=max_rollback_depth`, `[3]=sim_hz`,
+///     `[4]=sport_id`, `[5]=ball_carrier_id`, `[6]=athlete_stride_f64 (10)`, `[7]=reserved`
+/// - `248` (`[f64; MAX_ATHLETES * 10]` / `f64[31..251]`): compact athlete rows:
+///     per athlete `i` at `f64[31 + i * 10]`:
+///     `[px, py, pz, vx, vy, vz, charge, dive_timer, stamina, flags_u32_as_f64]`
+///     where `flags` bits: `0=active`, `1=charging`, `2=sweet_spot_active`, `3=diving`,
+///     `8..15=team`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug)]
+pub struct WasmRollbackOut {
+    pub tick: u64,
+    pub confirmed_frame: u64,
+    pub state_hash: u64,
+    pub confirmed_hash: u64,
+    pub obs_flags: u64,
+    pub total_rollbacks: u64,
+    pub ball_pos: [f64; 3],
+    pub prev_ball_pos: [f64; 3],
+    pub ball_vel: [f64; 3],
+    pub ball_omega: [f64; 3],
+    pub ball_orientation: [f64; 3],
+    pub cont_pos: [f64; 3],
+    pub cont_vel: [f64; 3],
+    pub meta: [u32; 8],
+    pub athletes: [f64; MAX_ATHLETES * ROLLBACK_ATHLETE_STRIDE_F64],
+}
+
+impl Default for WasmRollbackOut {
+    fn default() -> Self {
+        Self {
+            tick: 0,
+            confirmed_frame: 0,
+            state_hash: 0,
+            confirmed_hash: 0,
+            obs_flags: 0,
+            total_rollbacks: 0,
+            ball_pos: [0.0; 3],
+            prev_ball_pos: [0.0; 3],
+            ball_vel: [0.0; 3],
+            ball_omega: [0.0; 3],
+            ball_orientation: [1.0, 0.0, 0.0],
+            cont_pos: [0.0; 3],
+            cont_vel: [0.0; 3],
+            meta: [0; 8],
+            athletes: [0.0; MAX_ATHLETES * ROLLBACK_ATHLETE_STRIDE_F64],
+        }
+    }
+}
+
+/// Opaque handle owning a 32-frame zero-alloc GGPO `RollbackSession` and readback struct.
 pub struct WasmRollbackHandle {
     session: Box<RollbackSession<HIGH_RATE_ROLLBACK_WINDOW>>,
+    last_obs: WorldObservation,
+    out: WasmRollbackOut,
 }
 
 /// Opaque handle owning an ITF Tennis `RuleKernel`.
@@ -129,6 +203,65 @@ fn sync_world_out(handle: &mut WasmWorldHandle, obs: WorldObservation) -> u64 {
 }
 
 #[inline]
+fn sync_rollback_out(handle: &mut WasmRollbackHandle) -> u32 {
+    let world = handle.session.world();
+    let stats = handle.session.stats();
+    let active = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+
+    handle.out.tick = stats.current_frame;
+    handle.out.confirmed_frame = stats.confirmed_frame;
+    handle.out.state_hash = handle.session.state_hash();
+    handle.out.confirmed_hash = handle.session.confirmed_state_hash().1;
+    handle.out.obs_flags = pack_observation_flags(handle.last_obs);
+    handle.out.total_rollbacks = stats.total_rollbacks;
+    handle.out.ball_pos = world.ball.pos.to_f64_array();
+    handle.out.prev_ball_pos = world.prev_ball_pos.to_f64_array();
+    handle.out.ball_vel = world.ball.vel.to_f64_array();
+    handle.out.ball_omega = world.ball.omega.to_f64_array();
+    handle.out.ball_orientation = world.ball.orientation.to_f64_array();
+    handle.out.meta = [
+        active as u32,
+        HIGH_RATE_ROLLBACK_WINDOW as u32,
+        stats.max_rollback_depth,
+        world.sim_hz,
+        world.spec.sport_id as u32,
+        world.ball.carrier_id as u32,
+        ROLLBACK_ATHLETE_STRIDE_F64 as u32,
+        0,
+    ];
+
+    for i in 0..active {
+        let a = &world.athletes[i];
+        let base = i * ROLLBACK_ATHLETE_STRIDE_F64;
+        let mut flags: u32 = ((a.team as u32) & 0xFF) << 8;
+        if a.active {
+            flags |= 1 << 0;
+        }
+        if a.charging {
+            flags |= 1 << 1;
+        }
+        if a.sweet_spot_active {
+            flags |= 1 << 2;
+        }
+        if a.diving {
+            flags |= 1 << 3;
+        }
+        handle.out.athletes[base] = a.pos.x.to_f64();
+        handle.out.athletes[base + 1] = a.pos.y.to_f64();
+        handle.out.athletes[base + 2] = a.pos.z.to_f64();
+        handle.out.athletes[base + 3] = a.vel.x.to_f64();
+        handle.out.athletes[base + 4] = a.vel.y.to_f64();
+        handle.out.athletes[base + 5] = a.vel.z.to_f64();
+        handle.out.athletes[base + 6] = a.charge.to_f64();
+        handle.out.athletes[base + 7] = a.dive_timer.to_f64();
+        handle.out.athletes[base + 8] = a.stamina.to_f64();
+        handle.out.athletes[base + 9] = flags as f64;
+    }
+
+    active as u32
+}
+
+#[inline]
 #[allow(clippy::too_many_arguments)]
 fn make_athlete_input(
     move_x: f64,
@@ -145,6 +278,30 @@ fn make_athlete_input(
         move_z: Fixed64::from_f64(move_z),
         aim_x: Fixed64::from_f64(aim_x),
         aim_z: Fixed64::from_f64(aim_z),
+        shot_type: ShotType::from_u8((shot_type & 0xFF) as u8),
+        charge_held: charge_held != 0,
+        strike_pressed: strike_pressed != 0,
+        dive_pressed: dive_pressed != 0,
+    }
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn make_athlete_input_raw(
+    move_x_q32: i64,
+    move_z_q32: i64,
+    aim_x_q32: i64,
+    aim_z_q32: i64,
+    shot_type: u32,
+    charge_held: u32,
+    strike_pressed: u32,
+    dive_pressed: u32,
+) -> AthleteInput {
+    AthleteInput {
+        move_x: Fixed64::from_raw(move_x_q32),
+        move_z: Fixed64::from_raw(move_z_q32),
+        aim_x: Fixed64::from_raw(aim_x_q32),
+        aim_z: Fixed64::from_raw(aim_z_q32),
         shot_type: ShotType::from_u8((shot_type & 0xFF) as u8),
         charge_held: charge_held != 0,
         strike_pressed: strike_pressed != 0,
@@ -751,9 +908,64 @@ pub extern "C" fn agon_wasm_rollback_new(
         Vec3Fixed::from_f64(vx, vy, vz),
         Vec3Fixed::from_f64(wx, wy, wz),
     );
-    Box::into_raw(Box::new(WasmRollbackHandle {
+    let mut handle = Box::new(WasmRollbackHandle {
         session: RollbackSession::<HIGH_RATE_ROLLBACK_WINDOW>::new_boxed(world, local_mask),
-    }))
+        last_obs: WorldObservation::default(),
+        out: WasmRollbackOut::default(),
+    });
+    sync_rollback_out(&mut handle);
+    Box::into_raw(handle)
+}
+
+/// Create a 32-frame zero-allocation GGPO rollback session with exact raw Q32.32 (`i64`)
+/// initial ball state (0-ULP parity with `AGN1` wire `MatchStart.LaunchBall`).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn agon_wasm_rollback_new_raw(
+    sport_id: u32,
+    surface_id: u32,
+    seed: u64,
+    sim_hz: u32,
+    athletes_per_team: u32,
+    local_mask: u32,
+    px_q32: i64,
+    py_q32: i64,
+    pz_q32: i64,
+    vx_q32: i64,
+    vy_q32: i64,
+    vz_q32: i64,
+    wx_q32: i64,
+    wy_q32: i64,
+    wz_q32: i64,
+) -> *mut WasmRollbackHandle {
+    let sport = SportId::from_u8((sport_id & 0xFF) as u8).unwrap_or(SportId::TennisItf);
+    let surface = SurfaceKind::from_u8((surface_id & 0xFF) as u8);
+    let per_team = (athletes_per_team.clamp(1, 11)) as u8;
+    let mut world = WorldState::with_team_roster(sport, surface, seed, sim_hz, per_team);
+    world.launch_ball(
+        Vec3Fixed::new(
+            Fixed64::from_raw(px_q32),
+            Fixed64::from_raw(py_q32),
+            Fixed64::from_raw(pz_q32),
+        ),
+        Vec3Fixed::new(
+            Fixed64::from_raw(vx_q32),
+            Fixed64::from_raw(vy_q32),
+            Fixed64::from_raw(vz_q32),
+        ),
+        Vec3Fixed::new(
+            Fixed64::from_raw(wx_q32),
+            Fixed64::from_raw(wy_q32),
+            Fixed64::from_raw(wz_q32),
+        ),
+    );
+    let mut handle = Box::new(WasmRollbackHandle {
+        session: RollbackSession::<HIGH_RATE_ROLLBACK_WINDOW>::new_boxed(world, local_mask),
+        last_obs: WorldObservation::default(),
+        out: WasmRollbackOut::default(),
+    });
+    sync_rollback_out(&mut handle);
+    Box::into_raw(handle)
 }
 
 /// Free a GGPO rollback session handle. Null-safe.
@@ -785,7 +997,7 @@ pub extern "C" fn agon_wasm_rollback_advance_local(
     if handle.is_null() {
         return 0;
     }
-    let session = unsafe { &mut (*handle).session };
+    let h = unsafe { &mut *handle };
     let input = make_athlete_input(
         move_x,
         move_z,
@@ -796,7 +1008,44 @@ pub extern "C" fn agon_wasm_rollback_advance_local(
         strike_pressed,
         dive_pressed,
     );
-    let res = session.advance_local(&[((local_athlete_idx & 0xFF) as u8, input)]);
+    let res = h.session.advance_local(&[((local_athlete_idx & 0xFF) as u8, input)]);
+    h.last_obs = res.observation;
+    res.state_hash
+}
+
+/// Advance the rollback session by 1 tick with exact raw Q32.32 (`i64`) local input for
+/// `local_athlete_idx` (0-ULP parity with `AGN1` wire `InputEntry`).
+/// Returns the post-step deterministic 64-bit FNV-1a state hash.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn agon_wasm_rollback_advance_local_raw(
+    handle: *mut WasmRollbackHandle,
+    local_athlete_idx: u32,
+    move_x_q32: i64,
+    move_z_q32: i64,
+    aim_x_q32: i64,
+    aim_z_q32: i64,
+    shot_type: u32,
+    charge_held: u32,
+    strike_pressed: u32,
+    dive_pressed: u32,
+) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let input = make_athlete_input_raw(
+        move_x_q32,
+        move_z_q32,
+        aim_x_q32,
+        aim_z_q32,
+        shot_type,
+        charge_held,
+        strike_pressed,
+        dive_pressed,
+    );
+    let res = h.session.advance_local(&[((local_athlete_idx & 0xFF) as u8, input)]);
+    h.last_obs = res.observation;
     res.state_hash
 }
 
@@ -838,6 +1087,96 @@ pub extern "C" fn agon_wasm_rollback_receive_remote(
         RollbackEvent::RolledBack { .. } => 3,
         RollbackEvent::OutOfWindow => 4,
     }
+}
+
+/// Deliver a confirmed exact raw Q32.32 (`i64`) remote input for `frame` and `athlete_idx`.
+/// Returns: `0`=BufferedFuture, `1`=Duplicate, `2`=PredictionMatched, `3`=RolledBack, `4`=OutOfWindow.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn agon_wasm_rollback_receive_remote_raw(
+    handle: *mut WasmRollbackHandle,
+    frame: u64,
+    athlete_idx: u32,
+    move_x_q32: i64,
+    move_z_q32: i64,
+    aim_x_q32: i64,
+    aim_z_q32: i64,
+    shot_type: u32,
+    charge_held: u32,
+    strike_pressed: u32,
+    dive_pressed: u32,
+) -> u32 {
+    if handle.is_null() {
+        return 4;
+    }
+    let session = unsafe { &mut (*handle).session };
+    let input = make_athlete_input_raw(
+        move_x_q32,
+        move_z_q32,
+        aim_x_q32,
+        aim_z_q32,
+        shot_type,
+        charge_held,
+        strike_pressed,
+        dive_pressed,
+    );
+    match session.receive_remote_input(frame, (athlete_idx & 0xFF) as u8, input) {
+        RollbackEvent::BufferedFuture => 0,
+        RollbackEvent::Duplicate => 1,
+        RollbackEvent::PredictionMatched => 2,
+        RollbackEvent::RolledBack { .. } => 3,
+        RollbackEvent::OutOfWindow => 4,
+    }
+}
+
+/// Pointer into WASM linear memory for `handle`'s embedded `WasmRollbackOut` snapshot struct.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_rollback_out_ptr(
+    handle: *const WasmRollbackHandle,
+) -> *const WasmRollbackOut {
+    if handle.is_null() {
+        return core::ptr::null();
+    }
+    unsafe { &(*handle).out as *const WasmRollbackOut }
+}
+
+/// Synchronize the rollback session's authoritative world state (ball, athletes, telemetry)
+/// into `handle`'s embedded `WasmRollbackOut` readback struct with zero allocations.
+/// Returns `active_athlete_count` (`2..=22`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_rollback_sync_out(handle: *mut WasmRollbackHandle) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    sync_rollback_out(h)
+}
+
+/// Evaluate frameless Cubic Hermite `C^1` continuous ball pose at fractional `alpha in [0, 1]`
+/// from the authoritative rollback world and write results into `out.cont_pos` and `out.cont_vel`.
+/// Returns `1` if Cubic Hermite was used, `0` if linear fallback (post-collision tick).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_rollback_eval_continuous(
+    handle: *mut WasmRollbackHandle,
+    alpha: f64,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let pose = h.session.world().evaluate_continuous(Fixed64::from_f64(alpha));
+    h.out.cont_pos = pose.pos.to_f64_array();
+    h.out.cont_vel = pose.vel.to_f64_array();
+    u32::from(pose.used_hermite)
+}
+
+/// Return compile-time rollback ring buffer capacity (`HIGH_RATE_ROLLBACK_WINDOW = 32`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_rollback_window_size(handle: *const WasmRollbackHandle) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    HIGH_RATE_ROLLBACK_WINDOW as u32
 }
 
 /// Return current frame number of the rollback session.
@@ -1163,6 +1502,87 @@ mod tests {
             assert_eq!(out.ball_pos_q32[2], direct.ball.pos.z.raw());
             agon_wasm_world_free(h);
         }
+    }
+
+    #[test]
+    fn wasm_rollback_out_layout_is_strictly_8byte_aligned() {
+        assert_eq!(size_of::<WasmRollbackOut>(), 2008);
+        assert_eq!(offset_of!(WasmRollbackOut, tick), 0);
+        assert_eq!(offset_of!(WasmRollbackOut, confirmed_frame), 8);
+        assert_eq!(offset_of!(WasmRollbackOut, state_hash), 16);
+        assert_eq!(offset_of!(WasmRollbackOut, confirmed_hash), 24);
+        assert_eq!(offset_of!(WasmRollbackOut, obs_flags), 32);
+        assert_eq!(offset_of!(WasmRollbackOut, total_rollbacks), 40);
+        assert_eq!(offset_of!(WasmRollbackOut, ball_pos), 48);
+        assert_eq!(offset_of!(WasmRollbackOut, prev_ball_pos), 72);
+        assert_eq!(offset_of!(WasmRollbackOut, ball_vel), 96);
+        assert_eq!(offset_of!(WasmRollbackOut, ball_omega), 120);
+        assert_eq!(offset_of!(WasmRollbackOut, ball_orientation), 144);
+        assert_eq!(offset_of!(WasmRollbackOut, cont_pos), 168);
+        assert_eq!(offset_of!(WasmRollbackOut, cont_vel), 192);
+        assert_eq!(offset_of!(WasmRollbackOut, meta), 216);
+        assert_eq!(offset_of!(WasmRollbackOut, athletes), 248);
+    }
+
+    #[test]
+    fn wasm_rollback_raw_and_snapshot_match_direct_session() {
+        let px = Fixed64::from_f64(-8.0).raw();
+        let py = Fixed64::from_f64(2.25).raw();
+        let pz = Fixed64::from_f64(0.5).raw();
+        let vx = Fixed64::from_f64(24.0).raw();
+        let vy = Fixed64::from_f64(4.25).raw();
+        let vz = Fixed64::from_f64(-1.25).raw();
+        let wx = Fixed64::ZERO.raw();
+        let wy = Fixed64::from_f64(12.0).raw();
+        let wz = Fixed64::from_f64(-180.0).raw();
+
+        let h0 = agon_wasm_rollback_new_raw(0, 255, 0xD03, 240, 1, 1 << 0, px, py, pz, vx, vy, vz, wx, wy, wz);
+        let h1 = agon_wasm_rollback_new_raw(0, 255, 0xD03, 240, 1, 1 << 1, px, py, pz, vx, vy, vz, wx, wy, wz);
+        assert_eq!(agon_wasm_rollback_window_size(h0), HIGH_RATE_ROLLBACK_WINDOW as u32);
+
+        let mx0 = Fixed64::from_f64(0.6).raw();
+        let mz0 = Fixed64::from_f64(-0.35).raw();
+        let mx1 = Fixed64::from_f64(-0.5).raw();
+        let mz1 = Fixed64::from_f64(0.45).raw();
+        let aim0 = Fixed64::ONE.raw();
+        let aim1 = Fixed64::NEG_ONE.raw();
+
+        for f in 0u64..120 {
+            agon_wasm_rollback_advance_local_raw(h0, 0, mx0, mz0, aim0, 0, 0, 1, u32::from(f == 40), 0);
+            agon_wasm_rollback_advance_local_raw(h1, 1, mx1, mz1, aim1, 1, 0, 0, u32::from(f == 65), 0);
+            if f >= 5 {
+                let d = f - 5;
+                agon_wasm_rollback_receive_remote_raw(h0, d, 1, mx1, mz1, aim1, 1, 0, 0, u32::from(d == 65), 0);
+                agon_wasm_rollback_receive_remote_raw(h1, d, 0, mx0, mz0, aim0, 0, 0, 1, u32::from(d == 40), 0);
+            }
+        }
+        for d in 115u64..120 {
+            agon_wasm_rollback_receive_remote_raw(h0, d, 1, mx1, mz1, aim1, 1, 0, 0, u32::from(d == 65), 0);
+            agon_wasm_rollback_receive_remote_raw(h1, d, 0, mx0, mz0, aim0, 0, 0, 1, u32::from(d == 40), 0);
+        }
+
+        assert_eq!(agon_wasm_rollback_confirmed_frame(h0), 120);
+        assert_eq!(agon_wasm_rollback_confirmed_frame(h1), 120);
+        assert_eq!(agon_wasm_rollback_confirmed_hash(h0), agon_wasm_rollback_confirmed_hash(h1));
+
+        assert_eq!(agon_wasm_rollback_sync_out(h0), 2);
+        assert_eq!(agon_wasm_rollback_sync_out(h1), 2);
+        agon_wasm_rollback_eval_continuous(h0, 0.5);
+        agon_wasm_rollback_eval_continuous(h1, 0.5);
+
+        let out0 = unsafe { *agon_wasm_rollback_out_ptr(h0) };
+        let out1 = unsafe { *agon_wasm_rollback_out_ptr(h1) };
+        assert_eq!(out0.tick, 120);
+        assert_eq!(out0.confirmed_hash, out1.confirmed_hash);
+        assert_eq!(out0.ball_pos, out1.ball_pos);
+        assert_eq!(out0.cont_pos, out1.cont_pos);
+        assert_eq!(out0.athletes[0..20], out1.athletes[0..20]);
+        assert_eq!(out0.meta[0], 2);
+        assert_eq!(out0.meta[1], HIGH_RATE_ROLLBACK_WINDOW as u32);
+        assert_eq!(out0.meta[6], ROLLBACK_ATHLETE_STRIDE_F64 as u32);
+
+        agon_wasm_rollback_free(h0);
+        agon_wasm_rollback_free(h1);
     }
 
     #[test]

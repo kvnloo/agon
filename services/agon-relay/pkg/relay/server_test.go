@@ -426,3 +426,33 @@ func TestRoomCodeIsolationPingPongAndUnauthorizedRejection(t *testing.T) {
 		t.Fatalf("match should be inactive after Leave: %+v", h)
 	}
 }
+
+func TestBrowserCORSPreflightAndHeaders(t *testing.T) {
+	srv := startTestServer(t, Config{
+		UDPAddr:  "127.0.0.1:0",
+		HTTPAddr: "127.0.0.1:0",
+	})
+	base := "http://" + srv.HTTPAddr()
+
+	req, _ := http.NewRequest(http.MethodOptions, base+"/v1/negotiate", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("OPTIONS /v1/negotiate: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("OPTIONS status = %d, want 204", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("CORS Allow-Origin = %q, want *", got)
+	}
+
+	hz, err := http.Get(base + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	_ = hz.Body.Close()
+	if got := hz.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("/healthz CORS Allow-Origin = %q, want *", got)
+	}
+}

@@ -141,6 +141,33 @@ export class AgonWasmModule {
       launchPos,
       launchVel,
       launchOmega,
+      false,
+    );
+  }
+
+  createRollbackRaw({
+    sportId = SPORT_TENNIS_ITF,
+    surfaceId = SURFACE_DEFAULT,
+    seed = 1n,
+    simHz = 240,
+    athletesPerTeam = 1,
+    localMask = 1,
+    launchPosQ32 = [0n, 1n << 32n, 0n],
+    launchVelQ32 = [0n, 0n, 0n],
+    launchOmegaQ32 = [0n, 0n, 0n],
+  } = {}) {
+    return new AgonWasmRollback(
+      this,
+      sportId,
+      surfaceId,
+      BigInt(seed),
+      simHz,
+      athletesPerTeam,
+      localMask,
+      launchPosQ32,
+      launchVelQ32,
+      launchOmegaQ32,
+      true,
     );
   }
 
@@ -453,6 +480,8 @@ export class AgonWasmBatch {
   }
 }
 
+export const ROLLBACK_ATHLETE_STRIDE_F64 = 10;
+
 export class AgonWasmRollback {
   constructor(
     wasm,
@@ -465,25 +494,64 @@ export class AgonWasmRollback {
     launchPos,
     launchVel,
     launchOmega,
+    rawQ32 = false,
   ) {
+    this._wasm = wasm;
     this._ex = wasm.exports;
-    this._ptr = this._ex.agon_wasm_rollback_new(
-      sportId >>> 0,
-      surfaceId >>> 0,
-      BigInt.asUintN(64, seed),
-      simHz >>> 0,
-      athletesPerTeam >>> 0,
-      localMask >>> 0,
-      launchPos[0],
-      launchPos[1],
-      launchPos[2],
-      launchVel[0],
-      launchVel[1],
-      launchVel[2],
-      launchOmega[0],
-      launchOmega[1],
-      launchOmega[2],
-    );
+    if (rawQ32) {
+      this._ptr = this._ex.agon_wasm_rollback_new_raw(
+        sportId >>> 0,
+        surfaceId >>> 0,
+        BigInt.asUintN(64, seed),
+        simHz >>> 0,
+        athletesPerTeam >>> 0,
+        localMask >>> 0,
+        BigInt.asIntN(64, BigInt(launchPos[0])),
+        BigInt.asIntN(64, BigInt(launchPos[1])),
+        BigInt.asIntN(64, BigInt(launchPos[2])),
+        BigInt.asIntN(64, BigInt(launchVel[0])),
+        BigInt.asIntN(64, BigInt(launchVel[1])),
+        BigInt.asIntN(64, BigInt(launchVel[2])),
+        BigInt.asIntN(64, BigInt(launchOmega[0])),
+        BigInt.asIntN(64, BigInt(launchOmega[1])),
+        BigInt.asIntN(64, BigInt(launchOmega[2])),
+      );
+    } else {
+      this._ptr = this._ex.agon_wasm_rollback_new(
+        sportId >>> 0,
+        surfaceId >>> 0,
+        BigInt.asUintN(64, seed),
+        simHz >>> 0,
+        athletesPerTeam >>> 0,
+        localMask >>> 0,
+        launchPos[0],
+        launchPos[1],
+        launchPos[2],
+        launchVel[0],
+        launchVel[1],
+        launchVel[2],
+        launchOmega[0],
+        launchOmega[1],
+        launchOmega[2],
+      );
+    }
+    this._outPtr = this._ex.agon_wasm_rollback_out_ptr(this._ptr) >>> 0;
+    this._buf = null;
+    this._f64 = null;
+    this._u64 = null;
+    this._u32 = null;
+    this._refreshViews();
+  }
+
+  _refreshViews() {
+    const buf = this._wasm.memory.buffer;
+    if (this._buf !== buf) {
+      this._buf = buf;
+      // WasmRollbackOut is 251 x 8-byte slots (2,008 bytes)
+      this._f64 = new Float64Array(buf, this._outPtr, 251);
+      this._u64 = new BigUint64Array(buf, this._outPtr, 251);
+      this._u32 = new Uint32Array(buf, this._outPtr, 502);
+    }
   }
 
   advanceLocal(
@@ -506,6 +574,34 @@ export class AgonWasmRollback {
         moveZ,
         aimX,
         aimZ,
+        shotType >>> 0,
+        chargeHeld ? 1 : 0,
+        strikePressed ? 1 : 0,
+        divePressed ? 1 : 0,
+      ),
+    );
+  }
+
+  advanceLocalRaw(
+    athleteIdx,
+    moveXQ32,
+    moveZQ32,
+    aimXQ32 = 0n,
+    aimZQ32 = 0n,
+    shotType = 0,
+    chargeHeld = false,
+    strikePressed = false,
+    divePressed = false,
+  ) {
+    return BigInt.asUintN(
+      64,
+      this._ex.agon_wasm_rollback_advance_local_raw(
+        this._ptr,
+        athleteIdx >>> 0,
+        BigInt.asIntN(64, BigInt(moveXQ32)),
+        BigInt.asIntN(64, BigInt(moveZQ32)),
+        BigInt.asIntN(64, BigInt(aimXQ32)),
+        BigInt.asIntN(64, BigInt(aimZQ32)),
         shotType >>> 0,
         chargeHeld ? 1 : 0,
         strikePressed ? 1 : 0,
@@ -541,6 +637,79 @@ export class AgonWasmRollback {
         divePressed ? 1 : 0,
       ) >>> 0
     );
+  }
+
+  receiveRemoteRaw(
+    frame,
+    athleteIdx,
+    moveXQ32,
+    moveZQ32,
+    aimXQ32 = 0n,
+    aimZQ32 = 0n,
+    shotType = 0,
+    chargeHeld = false,
+    strikePressed = false,
+    divePressed = false,
+  ) {
+    return (
+      this._ex.agon_wasm_rollback_receive_remote_raw(
+        this._ptr,
+        BigInt.asUintN(64, BigInt(frame)),
+        athleteIdx >>> 0,
+        BigInt.asIntN(64, BigInt(moveXQ32)),
+        BigInt.asIntN(64, BigInt(moveZQ32)),
+        BigInt.asIntN(64, BigInt(aimXQ32)),
+        BigInt.asIntN(64, BigInt(aimZQ32)),
+        shotType >>> 0,
+        chargeHeld ? 1 : 0,
+        strikePressed ? 1 : 0,
+        divePressed ? 1 : 0,
+      ) >>> 0
+    );
+  }
+
+  /** Synchronize authoritative rollback world into the zero-GC linear-memory snapshot buffer. */
+  syncOut() {
+    const active = this._ex.agon_wasm_rollback_sync_out(this._ptr) >>> 0;
+    this._refreshViews();
+    return active;
+  }
+
+  /** Evaluate Cubic Hermite C^1 pose directly into caller-owned `[x, y, z]` buffers. */
+  evalContinuousInto(alpha, dstPos, dstVel = null) {
+    const usedHermite = this._ex.agon_wasm_rollback_eval_continuous(this._ptr, alpha) === 1;
+    this._refreshViews();
+    dstPos[0] = this._f64[21];
+    dstPos[1] = this._f64[22];
+    dstPos[2] = this._f64[23];
+    if (dstVel) {
+      dstVel[0] = this._f64[24];
+      dstVel[1] = this._f64[25];
+      dstVel[2] = this._f64[26];
+    }
+    return usedHermite;
+  }
+
+  /** Persistent Float64Array view over `WasmRollbackOut` (call `syncOut()` before reading). */
+  get outF64() {
+    this._refreshViews();
+    return this._f64;
+  }
+
+  /** Persistent BigUint64Array view over `WasmRollbackOut` (call `syncOut()` before reading). */
+  get outU64() {
+    this._refreshViews();
+    return this._u64;
+  }
+
+  /** Persistent Uint32Array view over `WasmRollbackOut` (call `syncOut()` before reading). */
+  get outU32() {
+    this._refreshViews();
+    return this._u32;
+  }
+
+  get windowSize() {
+    return this._ex.agon_wasm_rollback_window_size(this._ptr) >>> 0;
   }
 
   get currentFrame() {

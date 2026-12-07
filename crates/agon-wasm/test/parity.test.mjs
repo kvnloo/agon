@@ -654,3 +654,103 @@ test('9. Team-sport multi-body physics parity (5v5 Basketball screen/pass + 11v1
     `  [Team Multi-Body Parity] 5v5 Basketball (${tm.bball_hash}) + 11v11 Soccer offside@t=${tm.soccer_offside_tick} (${tm.soccer_hash}): BIT-EXACT`,
   );
 });
+
+test('10. Rollback raw-Q32 ABI + zero-GC WasmRollbackOut snapshot & Hermite parity', () => {
+  const ggpo = ORACLE.ggpo_cross_arch;
+  const launch = BENCH_LAUNCH[SPORT_TENNIS_ITF];
+  const q32 = (x) => BigInt(Math.round(x * 4_294_967_296));
+  const peerRaw = WASM.createRollbackRaw({
+    sportId: SPORT_TENNIS_ITF,
+    surfaceId: SURFACE_DEFAULT,
+    seed: BigInt(ggpo.seed),
+    simHz: 240,
+    athletesPerTeam: 1,
+    localMask: 1 << 1,
+    launchPosQ32: launch.pos.map(q32),
+    launchVelQ32: launch.vel.map(q32),
+    launchOmegaQ32: launch.omega.map(q32),
+  });
+
+  try {
+    assert.equal(peerRaw.windowSize, 32, 'Expected HIGH_RATE_ROLLBACK_WINDOW == 32');
+    const inFlight = [];
+    for (let f = 0; f < ggpo.total_frames; f++) {
+      const in0 = scriptedInput(f, 0);
+      const in1 = scriptedInput(f, 1);
+      const delay = 3 + ((f * 23 + ((f >> 1) ^ 0x5a)) % 18);
+      const deliverAt = Math.min(f + delay, ggpo.total_frames - 1);
+      inFlight.push({ deliverAt, frame: f, inp: in0 });
+
+      peerRaw.advanceLocalRaw(
+        1,
+        q32(in1.moveX),
+        q32(in1.moveZ),
+        q32(in1.aimX),
+        q32(in1.aimZ),
+        in1.shotType,
+        in1.chargeHeld,
+        in1.strikePressed,
+        in1.divePressed,
+      );
+
+      for (let i = inFlight.length - 1; i >= 0; i--) {
+        if (inFlight[i].deliverAt <= f) {
+          const pkt = inFlight.splice(i, 1)[0];
+          peerRaw.receiveRemoteRaw(
+            pkt.frame,
+            0,
+            q32(pkt.inp.moveX),
+            q32(pkt.inp.moveZ),
+            q32(pkt.inp.aimX),
+            q32(pkt.inp.aimZ),
+            pkt.inp.shotType,
+            pkt.inp.chargeHeld,
+            pkt.inp.strikePressed,
+            pkt.inp.divePressed,
+          );
+        }
+      }
+    }
+    for (const pkt of inFlight) {
+      peerRaw.receiveRemoteRaw(
+        pkt.frame,
+        0,
+        q32(pkt.inp.moveX),
+        q32(pkt.inp.moveZ),
+        q32(pkt.inp.aimX),
+        q32(pkt.inp.aimZ),
+        pkt.inp.shotType,
+        pkt.inp.chargeHeld,
+        pkt.inp.strikePressed,
+        pkt.inp.divePressed,
+      );
+    }
+
+    assert.equal(hashToHex(peerRaw.confirmedHash()), ggpo.native_peer_a_confirmed_hash);
+    assert.equal(hashToHex(peerRaw.stateHash()), ggpo.truth_checkpoints[String(ggpo.total_frames)]);
+
+    const active = peerRaw.syncOut();
+    assert.equal(active, 2);
+    const f64 = peerRaw.outF64;
+    const u64 = peerRaw.outU64;
+    const u32 = peerRaw.outU32;
+    assert.equal(u64[0], BigInt(ggpo.total_frames));
+    assert.equal(u64[1], BigInt(ggpo.native_peer_a_confirmed_frame));
+    assert.equal(hashToHex(u64[3]), ggpo.native_peer_a_confirmed_hash);
+    assert.equal(u32[54], 2);
+    assert.equal(u32[55], 32);
+    assert.equal(u32[60], 10);
+    assert.ok(Number.isFinite(f64[6]) && Number.isFinite(f64[7]) && Number.isFinite(f64[8]));
+    assert.ok(Number.isFinite(f64[31]) && Number.isFinite(f64[41]));
+
+    const cPos = new Float64Array(3);
+    const cVel = new Float64Array(3);
+    peerRaw.evalContinuousInto(0.5, cPos, cVel);
+    assert.ok(Number.isFinite(cPos[0]) && Number.isFinite(cPos[1]) && Number.isFinite(cPos[2]));
+    console.log(
+      `  [Rollback Raw-Q32 Snapshot] window=${u32[55]} active=${active} ball=(${f64[6].toFixed(2)},${f64[7].toFixed(2)},${f64[8].toFixed(2)}) hash=${hashToHex(u64[3])}: BIT-EXACT`,
+    );
+  } finally {
+    peerRaw.free();
+  }
+});
