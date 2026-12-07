@@ -21,14 +21,18 @@ c++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror -x c++ bindings/unreal/AgonWo
 python3 bindings/python/test_agon.py
 echo "C-ABI + Godot/Unreal C++17 + Python ctypes bindings: ok"
 
-echo "=== 5. Zero-GC JavaScript/ESM & AgonIR multi-backend tests ==="
+echo "=== 5. WebAssembly (wasm32-unknown-unknown + SIMD128) build & native FNV-1a parity ==="
+bash crates/agon-wasm/scripts/build.sh
+node --test crates/agon-wasm/test/parity.test.mjs
+
+echo "=== 6. Zero-GC JavaScript/ESM & AgonIR multi-backend tests ==="
 node --test packages/agon-ts/test/*.test.mjs
 node tools/agon-ir/agon_ir.mjs --verify
 
-echo "=== 6. Exhaustive reachability prover (22 invariants + 5 sabotages) ==="
+echo "=== 7. Exhaustive reachability prover (22 invariants + 5 sabotages) ==="
 node proofs/invariants/verify_all_sports.mjs
 
-echo "=== 7. Bend 2.0.40 machine-checked proofs (24 laws + 2 sabotages) ==="
+echo "=== 8. Bend 2.0.40 machine-checked proofs (28 laws + 4 sabotages) ==="
 if [ ! -x ".tools/bend/bend/bin/bend" ]; then
   echo "Bend 2.0.40 not installed yet; installing via scripts/install-bend.sh..."
   bash scripts/install-bend.sh

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/agon",
+    "crates/agon-wasm",
 ]
 
 [workspace.package]

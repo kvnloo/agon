@@ -12,6 +12,7 @@
 //! with FNV-1a 64-bit state hashing for bit-identical GGPO rollback networking and RL simulation.
 
 pub mod batch;
+#[cfg(feature = "c-abi")]
 pub mod ffi;
 pub mod fixed;
 pub mod hardware;

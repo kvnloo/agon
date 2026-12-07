@@ -13,8 +13,8 @@ Every `Shipped` cell below is backed by live code and passing tests in this repo
 | **Open Historical Equipment SI Database** (1975–2025 rackets & era rules) | **Shipped** (42 frames across 15 brands) | Not included | Not included |
 | **Zero-Dep C-ABI (`agon.h`)** (Swift / Kotlin JNI / C++ / Unity) | **Shipped** | Available (C++/Rust bindings) | Available (C API) |
 | **Zero-GC JS/TS Mirror (`@kvnloo/agon`)** | **Shipped** (`241 ns/step`, static AST zero-GC test) | WASM wrappers available | WASM port available |
-| **Batch SoA Multi-World SIMD (`step_batch_N`)** | **Planned** (v0.2) | Varies | MJX (JAX/GPU) |
-| **Rust -> WASM (`crates/agon-wasm`, SIMD128)** | **Planned** (v0.2) | Shipped (Rapier WASM) | Shipped |
+| **Batch SoA Multi-World SIMD (`step_batch_N`)** | **Shipped** (`WorldBatch` SoA + lock-free multi-core work-stealing) | Varies | MJX (JAX/GPU) |
+| **Rust -> WASM (`crates/agon-wasm`, SIMD128)** | **Shipped** (226 KB, 0 imports, bit-exact 64-bit FNV-1a parity vs native) | Shipped (Rapier WASM) | Shipped |
 | **Python / Gymnasium Bindings (`crates/agon-py`, PyO3)** | **Planned** (v0.2) | Community bindings | First-class |
 | **Godot 4 GDExtension (`crates/agon-godot`)** | **Planned** (v0.3) | Jolt built into Godot 4 | Community |
 | **Additional Community Sports** (Padel, Table Tennis, Badminton, Squash, Golf, Baseball, Volleyball) | **Planned** (1-PR `_template/` ready) | N/A | N/A |

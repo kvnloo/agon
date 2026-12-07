@@ -204,57 +204,67 @@ impl WorldBatch {
     pub fn step_parallel(&mut self, steps: u32, worker_threads: usize) {
         let steps = steps.max(1);
         let n = self.worlds.len();
-        let threads = worker_threads.clamp(1, n);
-        if threads <= 1 {
-            self.step_soa_tiled(steps, 32);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (worker_threads, n);
+            self.step_soa_tiled(steps, 16);
             return;
         }
-
-        // Split into ~4x more L1-resident tiles than threads so fast P-cores steal extra tiles
-        // instead of stalling on slower E-cores.
-        let tile_size = (n / (threads * 4)).clamp(4, 32);
-        let num_tiles = n.div_ceil(tile_size);
-        let next_tile = std::sync::atomic::AtomicUsize::new(0);
-
-        // Safe disjoint-slice handoff via raw base pointers (each tile [lo..hi) is claimed at most once).
-        struct PtrSend<T>(*mut T);
-        unsafe impl<T: Send> Send for PtrSend<T> {}
-        unsafe impl<T: Send> Sync for PtrSend<T> {}
-
-        let worlds_ptr = PtrSend(self.worlds.as_mut_ptr());
-        let obs_ptr = PtrSend(self.last_obs.as_mut_ptr());
-        let controls = &self.controls;
-        let next_tile_ref = &next_tile;
-        let worlds_ref = &worlds_ptr;
-        let obs_ref = &obs_ptr;
-
-        std::thread::scope(|scope| {
-            for _ in 0..threads {
-                scope.spawn(move || {
-                    loop {
-                        let t = next_tile_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if t >= num_tiles {
-                            break;
-                        }
-                        let lo = t * tile_size;
-                        let hi = (lo + tile_size).min(n);
-                        for idx in lo..hi {
-                            // SAFETY: `t` is uniquely owned by this worker, so `idx in lo..hi`
-                            // never aliases any other worker thread's range.
-                            let w = unsafe { &mut *worlds_ref.0.add(idx) };
-                            let obs_slot = unsafe { &mut *obs_ref.0.add(idx) };
-                            let ctrl = &controls[idx];
-                            let mut obs = WorldObservation::default();
-                            for _ in 0..steps {
-                                obs = step_world(w, ctrl);
-                            }
-                            *obs_slot = obs;
-                        }
-                    }
-                });
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let threads = worker_threads.clamp(1, n);
+            if threads <= 1 {
+                self.step_soa_tiled(steps, 32);
+                return;
             }
-        });
-        self.soa.pack_from(&self.worlds);
+
+            // Split into ~4x more L1-resident tiles than threads so fast P-cores steal extra tiles
+            // instead of stalling on slower E-cores.
+            let tile_size = (n / (threads * 4)).clamp(4, 32);
+            let num_tiles = n.div_ceil(tile_size);
+            let next_tile = std::sync::atomic::AtomicUsize::new(0);
+
+            // Safe disjoint-slice handoff via raw base pointers (each tile [lo..hi) is claimed at most once).
+            struct PtrSend<T>(*mut T);
+            unsafe impl<T: Send> Send for PtrSend<T> {}
+            unsafe impl<T: Send> Sync for PtrSend<T> {}
+
+            let worlds_ptr = PtrSend(self.worlds.as_mut_ptr());
+            let obs_ptr = PtrSend(self.last_obs.as_mut_ptr());
+            let controls = &self.controls;
+            let next_tile_ref = &next_tile;
+            let worlds_ref = &worlds_ptr;
+            let obs_ref = &obs_ptr;
+
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(move || {
+                        loop {
+                            let t =
+                                next_tile_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if t >= num_tiles {
+                                break;
+                            }
+                            let lo = t * tile_size;
+                            let hi = (lo + tile_size).min(n);
+                            for idx in lo..hi {
+                                // SAFETY: `t` is uniquely owned by this worker, so `idx in lo..hi`
+                                // never aliases any other worker thread's range.
+                                let w = unsafe { &mut *worlds_ref.0.add(idx) };
+                                let obs_slot = unsafe { &mut *obs_ref.0.add(idx) };
+                                let ctrl = &controls[idx];
+                                let mut obs = WorldObservation::default();
+                                for _ in 0..steps {
+                                    obs = step_world(w, ctrl);
+                                }
+                                *obs_slot = obs;
+                            }
+                        }
+                    });
+                }
+            });
+            self.soa.pack_from(&self.worlds);
+        }
     }
 
     /// Execute the exact route selected by `select_execution_plan`.

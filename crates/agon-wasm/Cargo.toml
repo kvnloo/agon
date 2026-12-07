@@ -1,0 +1,21 @@
+[package]
+name = "agon-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Zero-dependency WebAssembly (wasm32-unknown-unknown + SIMD128) bindings for the Agon deterministic Q32.32 multi-sport physics, GGPO rollback, and formal rule kernel"
+readme = "README.md"
+
+[lib]
+name = "agon_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "agon-native-oracle"
+path = "src/bin/agon-native-oracle.rs"
+
+[dependencies]
+agon = { path = "../agon", default-features = false }
