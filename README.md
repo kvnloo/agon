@@ -2,8 +2,9 @@
 
 **Agon** (*ἀγών* — the contest, the arena) is a deterministic, zero-allocation, **rate-agnostic (240 Hz – 10 kHz + frameless Cubic Hermite rendering) multi-sport physics and formally verified rule kernel** built for competitive games, sports analytics, and sim2real robotics.
 
-- **Zero runtime dependencies** in Rust (`crates/agon`, Q32.32 `Fixed64` arithmetic + FNV-1a state hashing) and JavaScript/TypeScript (`packages/agon-ts`, zero-GC typed arrays).
-- **Renderer-agnostic, rate-agnostic & hardware-aware**: embed directly in Rust, Godot 4.7 (GDExtension), Unreal 5 (C++), Unity (C# P/Invoke), iOS Swift (Metal 4), Android Kotlin (JNI), or Python (`ctypes`, `78.0M+ steps/sec`, zero wheel build) via [`agon.h`](crates/agon/include/agon.h) and [`bindings/`](bindings/README.md). Supports hardware-negotiated simulation clocks (`WorldState::with_sim_hz`, `240–10,000 Hz`), **frameless Cubic Hermite `C¹` render evaluation** (`evaluate_continuous`, `0.115 mm` max error on a 150 mph serve at 1,000 Hz), live CPU ISA fingerprinting, a **Dual-Brain Router** (`hardware.rs`), explicit **ARM64 NEON / x86_64 AVX2+FMA wide-lane SoA (`step_4_q32`)** + lock-free heterogeneous work-stealing batching (**113.6M bit-exact Q32.32 steps/sec** on Apple M5 Max), and our equality-saturation **AgonIR** 6-target e-graph compiler (`tools/agon-ir/agon_ir.mjs`). See [`docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md`](docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md).
+- **Zero runtime dependencies** in Rust (`crates/agon`, Q32.32 `Fixed64` arithmetic + FNV-1a state hashing), WebAssembly (`crates/agon-wasm`, `270 KB` SIMD128 bundle with `0` imports), and JavaScript/TypeScript (`packages/agon-ts`, zero-GC typed arrays).
+- **Interactive 8-Sport WebAssembly Trajectory Lab ([`docs/lab/`](docs/lab/))**: zero-dependency browser lab running the real compiled `agon_wasm.wasm` SIMD128 Q32.32 engine with 24 empirical presets across all 8 sports, live Side & Top-Down canvases, aerodynamic ghost overlays, Cubic Hermite `C¹` playback, code export (`Rust` / `agon.h` / `WASM`), and a live 800,000-step cross-architecture FNV-1a oracle verifier.
+- **Renderer-agnostic, rate-agnostic & hardware-aware**: embed directly in Rust, WebAssembly, Godot 4.7 (GDExtension), Unreal 5 (C++), Unity (C# P/Invoke), iOS Swift (Metal 4), Android Kotlin (JNI), or Python (`ctypes`, `78.0M+ steps/sec`, zero wheel build) via [`agon.h`](crates/agon/include/agon.h) and [`bindings/`](bindings/README.md). Supports hardware-negotiated simulation clocks (`WorldState::with_sim_hz`, `240–10,000 Hz`), **frameless Cubic Hermite `C¹` render evaluation** (`evaluate_continuous`, `0.115 mm` max error on a 150 mph serve at 1,000 Hz), live CPU ISA fingerprinting, a **Dual-Brain Router** (`hardware.rs`), explicit **ARM64 NEON / x86_64 AVX2+FMA wide-lane SoA (`step_4_q32`)** + lock-free heterogeneous work-stealing batching (**113.6M bit-exact Q32.32 steps/sec** on Apple M5 Max), and our equality-saturation **AgonIR** 6-target e-graph compiler (`tools/agon-ir/agon_ir.mjs`). See [`docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md`](docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md) and [`CHANGELOG.md`](CHANGELOG.md).
 - **Formally verified rules & physics**: machine-checked in **Bend 2.0.40** (`45/45` laws, `9/9` sabotages rejected), exhaustively proved across **218,012 reachable states & 2,355,096 transitions** (`36/36` invariants, `10/10` sabotages refuted, Lean 4 certificate emitted), and tested with intentional sabotage negative controls that must fail.
 - **Empirically validated**: verified against published sports-science regimes (ITF Court Pace Rating, Brody/Cross/Lindsey tennis Magnus & bounce, Goff/Carré soccer drag crisis, Rae football spiral stability, Okubo/Hubbard basketball rim gear-effect, FIP Padel 2.54 m drop & glass/mesh enclosure, ITTF T1 Table Tennis 0.30 m drop & ultra-high-spin Magnus ratio, FIVB Volleyball float-serve drag crisis & suspended net).
 - **Built to grow**: add a new sport (Badminton, Squash, Baseball, Golf, Cricket) in one pull request via [`sports/_template/`](sports/_template/).
@@ -64,11 +65,35 @@ for _ in 0..240 {
 println!("Deterministic state hash: 0x{:016x}", world_state_hash(&world));
 ```
 
-### C-ABI (Swift / Kotlin JNI / C++ / Unity)
+### Interactive 8-Sport WebAssembly Trajectory Lab (`docs/lab/`)
 
-Build the static or dynamic library (`cargo build --release -p agon`) and include [`crates/agon/include/agon.h`](crates/agon/include/agon.h):
+Launch the zero-dependency browser lab backed by the prebuilt `docs/lab/agon_wasm.wasm` (`wasm32-unknown-unknown + SIMD128`, `0` imports) — no Node build step or external CDN required:
+
+```bash
+python3 -m http.server 8080 --directory docs/lab
+# Open http://127.0.0.1:8080/
+```
+
+### Prebuilt WebAssembly SIMD128 (`agon_wasm.wasm`)
+
+Use the prebuilt release bundle in [`docs/lab/agon_wasm.wasm`](docs/lab/) (or rebuild via `bash crates/agon-wasm/scripts/build.sh`):
+
+```js
+import { loadAgonWasm, SPORT_TENNIS_ITF, SURFACE_TENNIS_CLAY, hashToHex } from './crates/agon-wasm/js/agon_wasm.mjs';
+
+const agon = await loadAgonWasm('./docs/lab/agon_wasm.wasm');
+const world = agon.createWorld({ sportId: SPORT_TENNIS_ITF, surfaceId: SURFACE_TENNIS_CLAY, seed: 42n, simHz: 240 });
+world.launchBall([-10.5, 2.5, 0.0], [28.0, 2.2, 0.0], [0.0, 0.0, -240.0]);
+console.log('Bit-exact WASM FNV-1a:', hashToHex(world.step(240)));
+world.free();
+```
+
+### C-ABI (`agon.h` — C / C++ / Swift / Kotlin JNI / Godot / Unreal / Unity)
+
+Build the static or dynamic library (`cargo build --release -p agon`, producing `libagon.{dylib,so,dll,a}`) and include [`crates/agon/include/agon.h`](crates/agon/include/agon.h):
 
 ```c
+/* cc demo.c -Icrates/agon/include -Ltarget/release -lagon -Wl,-rpath,target/release -o demo */
 #include "agon.h"
 
 AgonWorldHandle* w = agon_world_new(AGON_SPORT_TENNIS_ITF, AGON_SURFACE_TENNIS_CLAY, 42);
@@ -97,11 +122,12 @@ Agon treats sports rules and numerical invariants as executable proofs rather th
 
 | Verification Layer | Command | Verified Result | Negative Controls |
 |---|---|---|---|
-| **Bend 2.0.40 Algebraic Laws** | `node proofs/bend/verify_bend.mjs` | **45 / 45 laws** `ALL PROOFS CHECK` (~70 ms) | **9 / 9 sabotages** rejected (`SOME PROOFS FAIL`) |
+| **Bend 2.0.40 Algebraic Laws** | `node proofs/bend/verify_bend.mjs` | **50 / 50 laws** `ALL PROOFS CHECK` (~80 ms) | **12 / 12 sabotages** rejected (`SOME PROOFS FAIL`) |
 | **Exhaustive Reachability Prover** | `node proofs/invariants/verify_all_sports.mjs` | **36 / 36 invariants** across **218,012 states** & **2,355,096 transitions** | **10 / 10 sabotages** refuted with minimal BFS traces |
 | **Rust Kernel, SIMD SoA, Frameless Clock & Empirical Physics** | `cargo test --release` | **64 / 64 tests** (125k-step fuzz, swept CCD, 8-sport rules, FFI, literature physics, hardware routing, explicit NEON/AVX2 `step_4_q32` 50k-vector parity, 1000 Hz frameless Hermite, GGPO rollback, GPU Metal parity) | Strict passivity, zero-tunneling, 1-ULP SIMD sabotage & Determinism Firewall assertions |
 | **Zero-GC JS Hot-Loop Contract** | `npm --prefix packages/agon-ts test` | **12 / 12 tests** (static AST zero-alloc audit + `241 ns/step` runtime) | Fails on any `new`, closure, or array/object alloc in `step()` |
 | **Go GGPO Cross-Play Relay & E2E** | `go test -race ./...` + `crossplay_e2e.test.mjs` | **100% PASS** (`UDP<->UDP`, `UDP<->WS`, `WS<->WS`; `240/480/2000 Hz` `negotiate_match_sim_hz`, `5%` loss + jitter, `0` FNV-1a desyncs) | Live 1-ULP (`2^-32 m`) sabotage triggers immediate `MsgDesyncAlert` on both peers |
+| **WASM SIMD128 Parity & 8-Sport Lab** | `crates/agon-wasm/test/parity.test.mjs` + `docs/lab/verify_lab.test.mjs` | **14 / 14 tests** (`0` imports, `149` `v128` locals, 24 empirical lab presets + `8/8` 100k-step bit-exact oracles) | 1-ULP (`0.23 nm`) & 1 rad/s sabotage negative controls must diverge |
 
 <details>
 <summary>Repository layout</summary>
@@ -119,6 +145,10 @@ agon/
 │   ├── bend/                 # Bend 2.0.40 live machine-checked laws + parity + sabotage controls
 │   └── invariants/           # Exhaustive reachable-state prover + Lean 4 theorem certificate
 ├── validation/               # Published sports-physics literature validation documentation
+├── docs/
+│   ├── HARDWARE-AGNOSTIC-ARCHITECTURE.md
+│   └── lab/                  # Zero-dep Interactive 8-Sport WebAssembly Trajectory Lab + prebuilt agon_wasm.wasm
+├── CHANGELOG.md              # Full v0.2.0 release notes + prebuilt WASM & agon.h instructions
 ├── benches/                  # Reproducible performance leaderboard & SIMD optimization targets
 └── scripts/                  # setup.sh, verify.sh, install-bend.sh, check-no-local-paths.sh
 ```

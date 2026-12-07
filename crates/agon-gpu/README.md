@@ -1,13 +1,13 @@
 # `agon-gpu` — Non-Authoritative GPU Batch Physics Engine
 
-**Zero-dependency** GPU compute batch physics engine for **Agon** (`AGPL-3.0-or-later`), built for massively parallel non-authoritative workloads (**100M–1B+ world-steps/sec**): reinforcement learning self-play, player-twin parameter fitting, and Monte-Carlo shot-value search across all 5 flagship sports (Tennis, Pickleball, Soccer, American Football, Basketball).
+**Zero-dependency** GPU compute batch physics engine for **Agon** (`AGPL-3.0-or-later`), built for massively parallel non-authoritative workloads (**100M–4.7B+ world-steps/sec**): reinforcement learning self-play, player-twin parameter fitting, and Monte-Carlo shot-value search across all 8 shipped sports (Tennis, Pickleball, Soccer, American Football, Basketball, Padel, Table Tennis, Volleyball).
 
 ## Architecture & Strict Determinism Firewall
 
 `agon-gpu` strictly enforces Agon's **Determinism Firewall** (`src/firewall.rs`):
 - Every GPU execution requires a [`RolloutAuthorization`](src/firewall.rs) witness constructed from a `WorkloadRequest` with `require_bit_exact_rollback: false`.
 - Requests with `require_bit_exact_rollback: true` are unconditionally rejected with `FirewallViolation::RollbackRequiresBitExactQ32` and directed to Agon's bit-exact Q32.32 backends (`crates/agon` / `crates/agon-wasm`).
-- FP32 GPU trajectories carry verified bounded accuracy (`< 1 mm` mean across all 5 sports over 240 ticks) against the Q32.32 `agon` oracle and enforce strict bounce energy passivity (`0` passivity violations, `0` NaNs).
+- FP32 GPU trajectories carry verified bounded accuracy (`0.0015–0.0189 mm` max error across all 8 sports over 240 ticks) against the Q32.32 `agon` oracle and enforce strict bounce energy passivity (`0` passivity violations, `0` NaNs).
 
 ## Target Backends (Zero External Crates)
 

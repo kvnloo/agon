@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agon v0.2.0 — 8-Sport WebAssembly Trajectory Lab</title>
+  <meta name="description" content="Zero-dependency interactive 8-sport Q32.32 deterministic physics and spin trajectory lab powered by agon_wasm.wasm (SIMD128)." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230ea5e9'/%3E%3Ctext x='18' y='25' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='21' fill='%2304111d'%3EA%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./lab.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">A</div>
+      <div>
+        <h1>Agon <span class="ver">v0.2.0</span> <span class="subtitle">8-Sport WebAssembly Trajectory Lab</span></h1>
+        <p class="tagline">Bit-exact Q32.32 fixed-point physics · Zero external dependencies · Real compiled <code>agon_wasm.wasm</code> SIMD128</p>
+      </div>
+    </div>
+    <div class="runtime-badges" id="runtime-badges">
+      <span class="badge badge-pending" id="badge-wasm">Loading WASM…</span>
+      <span class="badge badge-neutral" id="badge-simd">SIMD128: —</span>
+      <span class="badge badge-neutral" id="badge-imports">Imports: 0</span>
+      <a class="badge badge-link" href="https://github.com/kvnloo/agon" target="_blank" rel="noopener noreferrer">kvnloo/agon</a>
+    </div>
+  </header>
+
+  <nav class="sport-bar" id="sport-bar" aria-label="Select Sport"></nav>
+
+  <main class="workbench">
+    <aside class="controls-panel" aria-label="Trajectory Parameters">
+      <section class="card">
+        <div class="card-head">
+          <h2 id="sport-title">Tennis</h2>
+          <span class="meta-pill" id="sport-ball-meta">57.7 g · r 33.5 mm</span>
+        </div>
+        <p class="sport-desc" id="sport-ruleset">ITF Rules</p>
+        <p class="aero-tag" id="sport-aero">StandardSphere</p>
+
+        <div class="section-label">Empirical Presets</div>
+        <div class="preset-grid" id="preset-grid"></div>
+        <p class="preset-note" id="preset-note"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Surface &amp; Clock</h3>
+          <button type="button" class="btn-ghost" id="btn-reset">Reset Preset</button>
+        </div>
+
+        <label class="field-select">
+          <span>Playing Surface</span>
+          <select id="select-surface"></select>
+        </label>
+
+        <div class="row-2">
+          <label class="field-select">
+            <span>Sim Rate</span>
+            <select id="select-hz"></select>
+          </label>
+          <label class="field-select">
+            <span>Seed</span>
+            <input type="number" id="input-seed" min="0" max="999999" step="1" value="202" />
+          </label>
+        </div>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-ghost" checked />
+          <span id="ghost-toggle-label">Show Zero-Spin Comparison Ghost</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Launch Kinematics</h3>
+        </div>
+        <div class="slider-group" id="kinematics-sliders"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>3D Angular Spin (ω)</h3>
+        </div>
+        <div class="slider-group" id="spin-sliders"></div>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div class="kpi-grid" aria-label="Live Telemetry">
+        <div class="kpi-card kpi-hash">
+          <div class="kpi-label">FNV-1a 64-Bit Hash <button type="button" class="btn-tiny" id="btn-copy-hash">Copy</button></div>
+          <div class="kpi-value mono" id="kpi-hash">0x0000000000000000</div>
+          <div class="kpi-sub mono" id="kpi-q32">Q32.32 final: —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Apex &amp; Net Clearance</div>
+          <div class="kpi-value" id="kpi-apex">—</div>
+          <div class="kpi-sub" id="kpi-net">x = 0: —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">First Ground Bounce</div>
+          <div class="kpi-value" id="kpi-bounce">—</div>
+          <div class="kpi-sub" id="kpi-bounce-sub">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Aero Δ vs Ghost</div>
+          <div class="kpi-value" id="kpi-aero-y">—</div>
+          <div class="kpi-sub" id="kpi-aero-z">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">CCD Contacts</div>
+          <div class="kpi-value" id="kpi-contacts">—</div>
+          <div class="kpi-sub" id="kpi-contacts-sub">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">WASM Kernel Time</div>
+          <div class="kpi-value" id="kpi-perf">—</div>
+          <div class="kpi-sub" id="kpi-perf-sub">—</div>
+        </div>
+      </div>
+
+      <div class="canvas-stack">
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>Side Elevation <strong>(X–Y, meters)</strong></span>
+            <div class="legend">
+              <span class="leg"><i class="dot dot-primary"></i>Live Q32.32 Trajectory</span>
+              <span class="leg"><i class="dot dot-ghost"></i><span id="legend-ghost-text">Zero-Spin Ghost</span></span>
+              <span class="leg"><i class="dot dot-impact"></i>CCD Impact</span>
+            </div>
+          </div>
+          <canvas id="canvas-side" width="900" height="320"></canvas>
+        </div>
+
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>Top-Down Court / Pitch Plan <strong>(X–Z, meters)</strong></span>
+            <span class="canvas-note" id="top-note">Lateral Magnus Curve &amp; Vortex Deflection</span>
+          </div>
+          <canvas id="canvas-top" width="900" height="240"></canvas>
+        </div>
+      </div>
+
+      <div class="playback-bar">
+        <button type="button" class="btn-primary" id="btn-play">Pause</button>
+        <button type="button" class="btn-ghost" id="btn-replay">Replay</button>
+        <select id="select-playback-speed" aria-label="Playback Speed">
+          <option value="0.1">0.10×</option>
+          <option value="0.25" selected>0.25×</option>
+          <option value="0.5">0.50×</option>
+          <option value="1">1.00×</option>
+        </select>
+        <input type="range" id="scrubber" min="0" max="1000" value="0" aria-label="Timeline Scrubber" />
+        <div class="scrub-readout mono" id="scrub-readout">t = 0.000 s</div>
+      </div>
+
+      <div class="bottom-grid">
+        <section class="card oracle-card">
+          <div class="card-head">
+            <div>
+              <h3>Live 8-Sport Bit-Exact Determinism Oracle</h3>
+              <p class="card-sub">Runs 100,000 Q32.32 steps per sport (800,000 total) in your browser and verifies bit-identical 64-bit FNV-1a parity against native Rust ARM64 / x86_64.</p>
+            </div>
+            <button type="button" class="btn-primary" id="btn-run-oracle">Verify All 8 Sports</button>
+          </div>
+          <div class="oracle-summary" id="oracle-summary">Click “Verify All 8 Sports” to run live cross-architecture parity proof.</div>
+          <div class="table-wrap">
+            <table class="oracle-table">
+              <thead>
+                <tr>
+                  <th>Sport</th>
+                  <th>Browser WASM 100k Hash</th>
+                  <th>Speed</th>
+                  <th>Parity</th>
+                </tr>
+              </thead>
+              <tbody id="oracle-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card code-card">
+          <div class="card-head">
+            <h3>Reproduce This Exact Shot</h3>
+            <div class="code-tabs" role="tablist">
+              <button type="button" class="tab active" data-lang="rust">Rust</button>
+              <button type="button" class="tab" data-lang="c">C-ABI (agon.h)</button>
+              <button type="button" class="tab" data-lang="wasm">WASM ESM</button>
+              <button type="button" class="btn-tiny" id="btn-copy-code">Copy</button>
+            </div>
+          </div>
+          <pre class="code-block"><code id="code-snippet"></code></pre>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Agon v0.2.0 · Licensed under <code>AGPL-3.0-or-later</code> (dual commercial licensing available) · Built with zero external runtime dependencies.</span>
+    <span>Keys: <code>1–8</code> switch sports · <code>Space</code> play/pause · <code>R</code> replay</span>
+  </footer>
+
+  <script type="module" src="./lab.mjs"></script>
+</body>
+</html>

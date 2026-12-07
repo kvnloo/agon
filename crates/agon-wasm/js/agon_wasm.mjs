@@ -20,9 +20,27 @@ export const SURFACE_DEFAULT = 255;
 export const SURFACE_TENNIS_HARD = 0;
 export const SURFACE_TENNIS_CLAY = 1;
 export const SURFACE_TENNIS_GRASS = 2;
+export const SURFACE_PICKLEBALL_OUTDOOR = 3;
+export const SURFACE_PICKLEBALL_INDOOR = 4;
+export const SURFACE_SOCCER_TURF = 5;
+export const SURFACE_SOCCER_WET_TURF = 6;
+export const SURFACE_FOOTBALL_TURF = 7;
+export const SURFACE_BASKETBALL_HARDWOOD = 8;
 export const SURFACE_PADEL_TURF = 9;
 export const SURFACE_TABLE_TENNIS_WOOD = 10;
 export const SURFACE_VOLLEYBALL_HARDWOOD = 11;
+
+export const COLLISION_NONE = 0;
+export const COLLISION_GROUND = 1;
+export const COLLISION_NET_MESH = 2;
+export const COLLISION_NET_CORD = 3;
+export const COLLISION_NET_POST = 4;
+export const COLLISION_BACKBOARD = 5;
+export const COLLISION_RIM = 6;
+export const COLLISION_GOAL_POST = 7;
+export const COLLISION_CROSSBAR = 8;
+export const COLLISION_WALL_GLASS = 9;
+export const COLLISION_WALL_MESH = 10;
 
 export const ROLLBACK_EVENT_BUFFERED_FUTURE = 0;
 export const ROLLBACK_EVENT_DUPLICATE = 1;
@@ -36,6 +54,22 @@ export const MASK_U64 = 0xffff_ffff_ffff_ffffn;
 export function hashToHex(value) {
   const u = BigInt.asUintN(64, BigInt(value));
   return `0x${u.toString(16).padStart(16, '0')}`;
+}
+
+/** Decode bit-packed observation flags from `WasmStepOut.flags` / `WasmRollbackOut.obs_flags`. */
+export function decodeObsFlags(flags) {
+  const f = BigInt.asUintN(64, BigInt(flags));
+  const rawScored = Number((f >> 16n) & 0xffn);
+  return {
+    collision: Number(f & 0xffn),
+    bouncedGround: ((f >> 8n) & 1n) !== 0n,
+    bounceInBounds: ((f >> 9n) & 1n) !== 0n,
+    crossedNet: ((f >> 10n) & 1n) !== 0n,
+    scoredSide: rawScored > 127 ? rawScored - 256 : rawScored,
+    shotPoints: Number((f >> 24n) & 0xffn),
+    athleteStruck: Number((f >> 32n) & 0xffn),
+    sweetSpotStrike: ((f >> 40n) & 1n) !== 0n,
+  };
 }
 
 /**
@@ -341,6 +375,26 @@ export class AgonWasmWorld {
     dst[1] = this._f64[6];
     dst[2] = this._f64[7];
     return dst;
+  }
+
+  readBallOmega() {
+    this._refreshViews();
+    return [this._f64[8], this._f64[9], this._f64[10]];
+  }
+
+  /** Zero-GC variant: writes `[wx, wy, wz]` into a caller-owned array/TypedArray. */
+  readBallOmegaInto(dst) {
+    this._refreshViews();
+    dst[0] = this._f64[8];
+    dst[1] = this._f64[9];
+    dst[2] = this._f64[10];
+    return dst;
+  }
+
+  /** Raw bit-packed 64-bit observation flags from the most recent step (`WasmStepOut.flags`). */
+  readObsFlags() {
+    this._refreshViews();
+    return this._u64[20];
   }
 
   readBallPosQ32() {

@@ -32,7 +32,7 @@ node tools/agon-ir/agon_ir.mjs --verify
 echo "=== 7. Exhaustive reachability prover (36 invariants + 10 sabotages) ==="
 node proofs/invariants/verify_all_sports.mjs
 
-echo "=== 8. Bend 2.0.40 machine-checked proofs (45 laws + 9 sabotages) ==="
+echo "=== 8. Bend 2.0.40 machine-checked proofs (50 laws + 12 sabotages) ==="
 if [ ! -x ".tools/bend/bend/bin/bend" ]; then
   echo "Bend 2.0.40 not installed yet; installing via scripts/install-bend.sh..."
   bash scripts/install-bend.sh
@@ -50,6 +50,9 @@ fi
 (cd services/agon-relay && go vet ./... && go test -count=1 -race ./...)
 cargo build --release -p agon --bin agon-relay-peer
 node --test services/agon-relay/test/crossplay_e2e.test.mjs
+
+echo "=== 11. Interactive 8-Sport WebAssembly Trajectory Lab (docs/lab) ==="
+node --test docs/lab/verify_lab.test.mjs
 
 echo ""
 echo "ALL AGON VERIFICATION GATES PASSED."

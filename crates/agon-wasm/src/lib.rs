@@ -5,10 +5,10 @@
 //! Design goals:
 //! - **Zero external runtime dependencies**: compiles offline to a standalone `.wasm` module
 //!   with no `wasm-bindgen` runtime required.
-//! - **Bit-exact 64-bit FNV-1a parity** with native ARM64 / x86_64 Rust across all 5 sports
-//!   (`Tennis`, `Pickleball 2026`, `Soccer`, `American Football`, `Basketball`), team rosters
-//!   up to 22 athletes, multi-rate clocks, frameless Hermite evaluation, batch SoA, GGPO
-//!   rollback, and formal rule kernels.
+//! - **Bit-exact 64-bit FNV-1a parity** with native ARM64 / x86_64 Rust across all 8 sports
+//!   (`Tennis`, `Pickleball 2026`, `Soccer`, `American Football`, `Basketball`, `Padel FIP`,
+//!   `Table Tennis ITTF`, `Volleyball FIVB`), team rosters up to 22 athletes, multi-rate clocks,
+//!   frameless Hermite evaluation, batch SoA, GGPO rollback, and formal rule kernels.
 //! - **Zero-GC hot-path stepping**: each `WasmWorldHandle` owns a fixed `#[repr(C)]` readback
 //!   buffer (`WasmStepOut`) and persistent `[AthleteInput; MAX_ATHLETES]` array so browser/Node
 //!   hosts can step and read telemetry via persistent TypedArray views with zero allocations.
@@ -371,7 +371,7 @@ pub extern "C" fn agon_wasm_hardware_preferred_soa_tile() -> u32 {
 // 2. Single-World Physics (`WorldState`)
 // ============================================================================
 
-/// Allocate a deterministic `WasmWorldHandle` for any sport (`0..=4`), optional surface
+/// Allocate a deterministic `WasmWorldHandle` for any sport (`0..=7`), optional surface
 /// (`255` = sport default), seed, simulation rate (`60..=20_000 Hz`), and team roster
 /// (`1..=11` athletes per team).
 #[unsafe(no_mangle)]
