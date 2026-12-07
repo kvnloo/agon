@@ -182,3 +182,21 @@ def nat_ge_add_succ_false(+n: Nat, +r: Nat) -> {Nat.is_ge(n, Nat.add(n, 1n+r)) =
 
 def L.physics_net_clearance_requires_strict_above(net_h, r):
   nat_ge_add_succ_false(net_h, r)
+
+# --- Tennis Serve-Box / Let & Pickleball NVZ Momentum (A-02) ---
+
+def L.tennis_serve_let_preserves_fault_count(server, faults, live, pw):
+  {==}
+
+def L.tennis_double_fault_awards_receiver_and_resets(server, live, pw):
+  {==}
+
+def L.pickleball_nvz_momentum_carry_in_faults_volleyer(t):
+  match t:
+    case M.A{}:
+      {==}
+    case M.B{}:
+      {==}
+
+def L.pickleball_nvz_entry_without_volley_momentum_is_legal(t):
+  {==}

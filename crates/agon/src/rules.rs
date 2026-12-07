@@ -63,6 +63,8 @@ pub enum FaultReason {
     Offside = 11,
     ShotClockViolation = 12,
     TurnoverOnDowns = 13,
+    NvzMomentumFault = 14,
+    DoubleFault = 15,
 }
 
 /// Outcome returned by every pure `RuleProfile::transition`.
@@ -154,6 +156,16 @@ impl Default for TennisConfig {
     }
 }
 
+/// Physical classification of an ITF Tennis serve bounce relative to the diagonal service box.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub enum TennisServeOutcome {
+    ValidInBox = 0,
+    ServiceLet = 1,
+    FaultOutOfBox = 2,
+    FaultFoot = 3,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TennisState {
     pub phase: RulePhase,
@@ -162,6 +174,9 @@ pub struct TennisState {
     pub sets: [u8; 2],
     pub server: u8,
     pub serve_faults: u8,
+    pub expected_serve_side: CourtSide,
+    pub serve_in_play: bool,
+    pub serve_let_count: u8,
     pub in_tiebreak: bool,
     pub winner: Option<u8>,
 }
@@ -170,6 +185,13 @@ pub struct TennisState {
 pub enum TennisEvent {
     StartMatch,
     PointWon { team: u8 },
+    /// Physical serve bounce evaluated against the diagonal ITF service box (`6.40m x 4.115m`).
+    ServeLanding {
+        pos_x: Fixed64,
+        pos_z: Fixed64,
+        touched_net_cord: bool,
+        foot_fault: bool,
+    },
     ServeFault,
     ServeLet,
     ContestResult,
@@ -199,10 +221,72 @@ impl TennisRuleProfile {
         }
     }
 
+    /// Expected ITF diagonal serve court side (`RightEven` = deuce, `LeftOdd` = ad) from point parity.
+    #[inline]
+    pub const fn expected_serve_side_for_points(points: [u8; 2]) -> CourtSide {
+        if (points[0].wrapping_add(points[1])) % 2 == 0 {
+            CourtSide::RightEven
+        } else {
+            CourtSide::LeftOdd
+        }
+    }
+
+    /// Classify a Tennis serve bounce `(pos_x, pos_z)` against the exact diagonal ITF service box
+    /// (`x in [0, 6.40m]`, `z in [0, 4.115m]` with ball-radius line tolerance `0.0335m`; lines are IN).
+    pub fn classify_serve_landing(
+        server_team: u8,
+        serve_side: CourtSide,
+        pos_x: Fixed64,
+        pos_z: Fixed64,
+        touched_net_cord: bool,
+        foot_fault: bool,
+    ) -> TennisServeOutcome {
+        if foot_fault {
+            return TennisServeOutcome::FaultFoot;
+        }
+        let service_line = Fixed64::from_f64(6.40);
+        let singles_half_w = Fixed64::from_f64(4.115);
+        let r_tol = Fixed64::from_f64(0.0335);
+
+        let in_box = if (server_team & 1) == 0 {
+            // Team 0 serves from -x into +x half.
+            let x_ok = pos_x >= Fixed64::ZERO && pos_x <= service_line + r_tol;
+            let z_ok = match serve_side {
+                // Deuce (Team 0 right = +z) serves diagonally into receiver's deuce box (-z).
+                CourtSide::RightEven => pos_z >= -(singles_half_w + r_tol) && pos_z <= r_tol,
+                // Ad (Team 0 left = -z) serves diagonally into receiver's ad box (+z).
+                CourtSide::LeftOdd => pos_z >= -r_tol && pos_z <= singles_half_w + r_tol,
+            };
+            x_ok && z_ok
+        } else {
+            // Team 1 serves from +x into -x half.
+            let x_ok = pos_x <= Fixed64::ZERO && pos_x >= -(service_line + r_tol);
+            let z_ok = match serve_side {
+                // Deuce (Team 1 right = -z) serves diagonally into Team 0's deuce box (+z).
+                CourtSide::RightEven => pos_z >= -r_tol && pos_z <= singles_half_w + r_tol,
+                // Ad (Team 1 left = +z) serves diagonally into Team 0's ad box (-z).
+                CourtSide::LeftOdd => pos_z >= -(singles_half_w + r_tol) && pos_z <= r_tol,
+            };
+            x_ok && z_ok
+        };
+
+        if in_box {
+            if touched_net_cord {
+                TennisServeOutcome::ServiceLet
+            } else {
+                TennisServeOutcome::ValidInBox
+            }
+        } else {
+            TennisServeOutcome::FaultOutOfBox
+        }
+    }
+
     fn award_point(&self, mut next: TennisState, winner_team: u8) -> RuleResult<TennisState> {
         let w = (winner_team & 1) as usize;
         let l = 1 - w;
         next.serve_faults = 0;
+        next.serve_in_play = false;
+        next.serve_let_count = 0;
 
         if next.in_tiebreak {
             next.points[w] = next.points[w].saturating_add(1);
@@ -216,6 +300,7 @@ impl TennisRuleProfile {
                 next.games[w] = next.games[w].saturating_add(1);
                 next.points = [0, 0];
                 next.in_tiebreak = false;
+                next.expected_serve_side = CourtSide::RightEven;
                 return self.award_set_check(next, w);
             }
         } else {
@@ -229,10 +314,13 @@ impl TennisRuleProfile {
                     next.games[w] = next.games[w].saturating_add(1);
                     next.points = [0, 0];
                     next.server = 1 - next.server;
+                    next.expected_serve_side = CourtSide::RightEven;
                     return self.award_set_check(next, w);
                 }
             }
         }
+
+        next.expected_serve_side = Self::expected_serve_side_for_points(next.points);
 
         RuleResult {
             phase: next.phase,
@@ -299,6 +387,9 @@ impl RuleProfile for TennisRuleProfile {
             sets: [0, 0],
             server: 0,
             serve_faults: 0,
+            expected_serve_side: CourtSide::RightEven,
+            serve_in_play: false,
+            serve_let_count: 0,
             in_tiebreak: false,
             winner: None,
         }
@@ -354,15 +445,80 @@ impl RuleProfile for TennisRuleProfile {
                 }
                 self.award_point(next, *team)
             }
+            TennisEvent::ServeLanding {
+                pos_x,
+                pos_z,
+                touched_net_cord,
+                foot_fault,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                match Self::classify_serve_landing(
+                    next.server,
+                    next.expected_serve_side,
+                    *pos_x,
+                    *pos_z,
+                    *touched_net_cord,
+                    *foot_fault,
+                ) {
+                    TennisServeOutcome::ValidInBox => {
+                        next.serve_in_play = true;
+                        next.serve_faults = 0;
+                        next.serve_let_count = 0;
+                        RuleResult {
+                            phase: next.phase,
+                            winner: None,
+                            point_awarded_to: None,
+                            fault_triggered: None,
+                            state_changed: true,
+                            state: next,
+                        }
+                    }
+                    TennisServeOutcome::ServiceLet => {
+                        // ITF Rule 22: Service let replays the exact same serve (serve_faults unchanged).
+                        next.serve_in_play = false;
+                        next.serve_let_count = next.serve_let_count.saturating_add(1);
+                        RuleResult {
+                            phase: next.phase,
+                            winner: None,
+                            point_awarded_to: None,
+                            fault_triggered: None,
+                            state_changed: true,
+                            state: next,
+                        }
+                    }
+                    TennisServeOutcome::FaultOutOfBox | TennisServeOutcome::FaultFoot => {
+                        next.serve_in_play = false;
+                        next.serve_faults = next.serve_faults.saturating_add(1);
+                        if next.serve_faults >= 2 {
+                            let receiver = 1 - (next.server & 1);
+                            let mut res = self.award_point(next, receiver);
+                            res.fault_triggered = Some(FaultReason::DoubleFault);
+                            res
+                        } else {
+                            RuleResult {
+                                phase: next.phase,
+                                winner: None,
+                                point_awarded_to: None,
+                                fault_triggered: Some(FaultReason::ServeFootOrLineFault),
+                                state_changed: true,
+                                state: next,
+                            }
+                        }
+                    }
+                }
+            }
             TennisEvent::ServeFault => {
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
                 }
+                next.serve_in_play = false;
                 next.serve_faults = next.serve_faults.saturating_add(1);
                 if next.serve_faults >= 2 {
                     let receiver = 1 - (next.server & 1);
                     let mut res = self.award_point(next, receiver);
-                    res.fault_triggered = Some(FaultReason::ServeFootOrLineFault);
+                    res.fault_triggered = Some(FaultReason::DoubleFault);
                     res
                 } else {
                     RuleResult {
@@ -375,7 +531,19 @@ impl RuleProfile for TennisRuleProfile {
                     }
                 }
             }
-            TennisEvent::ServeLet | TennisEvent::ContestResult => RuleResult {
+            TennisEvent::ServeLet => {
+                next.serve_in_play = false;
+                next.serve_let_count = next.serve_let_count.saturating_add(1);
+                RuleResult {
+                    state: next,
+                    phase: state.phase,
+                    winner: state.winner,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: false,
+                }
+            }
+            TennisEvent::ContestResult => RuleResult {
                 state: next,
                 phase: state.phase,
                 winner: state.winner,
@@ -397,6 +565,9 @@ impl RuleProfile for TennisRuleProfile {
         h.write_u8(state.sets[1]);
         h.write_u8(state.server);
         h.write_u8(state.serve_faults);
+        h.write_u8(state.expected_serve_side as u8);
+        h.write_u8(state.serve_in_play as u8);
+        h.write_u8(state.serve_let_count);
         h.write_u8(state.in_tiebreak as u8);
         h.write_u8(state.winner.unwrap_or(u8::MAX));
         h.finish()
@@ -458,6 +629,10 @@ pub struct Pickleball2026State {
     pub last_hitter: PlayerId,
     pub last_hitting_team: Option<u8>,
     pub net_crossed_since_hit: bool,
+    /// USAPA 2026 §9.B: player who just executed a legal out-of-NVZ volley whose momentum has not
+    /// yet come to rest outside the Non-Volley Zone (`PlayerId::NONE` when clear).
+    pub nvz_momentum_player: PlayerId,
+    pub nvz_momentum_team: Option<u8>,
     pub winner: Option<u8>,
 }
 
@@ -497,6 +672,16 @@ pub enum Pickleball2026Event {
         claimed_player: PlayerId,
         actual_side: CourtSide,
     },
+    /// USAPA 2026 §9.B: athlete entered/touched the Non-Volley Zone (or NVZ line) during a rally.
+    /// Faults ONLY if that player has pending post-volley momentum (`nvz_momentum_player == player`).
+    NvzMomentumEntry {
+        player: PlayerId,
+        team: u8,
+    },
+    /// USAPA 2026 §9.B: athlete re-established full balance outside the NVZ, clearing volley momentum.
+    NvzMomentumReestablished {
+        player: PlayerId,
+    },
     RallyLet,
     DeadBall,
     ContestResult,
@@ -519,6 +704,8 @@ impl Pickleball2026RuleProfile {
         next.last_hitter = PlayerId::NONE;
         next.last_hitting_team = None;
         next.net_crossed_since_hit = false;
+        next.nvz_momentum_player = PlayerId::NONE;
+        next.nvz_momentum_team = None;
     }
 
     fn player_team(&self, p: PlayerId) -> Option<u8> {
@@ -691,6 +878,8 @@ impl RuleProfile for Pickleball2026RuleProfile {
             last_hitter: PlayerId::NONE,
             last_hitting_team: None,
             net_crossed_since_hit: false,
+            nvz_momentum_player: PlayerId::NONE,
+            nvz_momentum_team: None,
             winner: None,
         }
     }
@@ -804,6 +993,15 @@ impl RuleProfile for Pickleball2026RuleProfile {
                     if *in_nvz && is_volley {
                         return self.resolve_rally_fault(next, t, FaultReason::NvzVolley);
                     }
+                    // USAPA 2026 §9.B: legal out-of-NVZ volley arms momentum carry-in tracking!
+                    if is_volley {
+                        next.nvz_momentum_player = *player;
+                        next.nvz_momentum_team = Some(t);
+                    } else if next.nvz_momentum_player == *player {
+                        // Groundstroke after bounce outside momentum sequence clears own momentum flag.
+                        next.nvz_momentum_player = PlayerId::NONE;
+                        next.nvz_momentum_team = None;
+                    }
                     next.rally_shot_count = next.rally_shot_count.saturating_add(1);
                     if next.rally_shot_count >= 2 {
                         next.two_bounce_satisfied = true;
@@ -893,6 +1091,45 @@ impl RuleProfile for Pickleball2026RuleProfile {
                         serving_team,
                         FaultReason::WrongServerOrReceiver,
                     )
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            Pickleball2026Event::NvzMomentumEntry { player, team } => {
+                // USAPA 2026 §9.B / §9.C: momentum carrying the volleyer into the NVZ faults immediately.
+                let t = *team & 1;
+                if next.nvz_momentum_player == *player && next.nvz_momentum_team == Some(t) {
+                    self.resolve_rally_fault(next, t, FaultReason::NvzMomentumFault)
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            Pickleball2026Event::NvzMomentumReestablished { player } => {
+                if next.nvz_momentum_player == *player {
+                    next.nvz_momentum_player = PlayerId::NONE;
+                    next.nvz_momentum_team = None;
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                    }
                 } else {
                     RuleResult {
                         state: next,

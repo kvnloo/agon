@@ -154,6 +154,22 @@ function main() {
       replacement: 'FootballDrive{poss, D1{}, 10n, sa, sb}',
       expectedFailedLaw: 'L.football_fourth_down_turnover_flips_possession',
     }),
+    runSabotageControl({
+      bendBin,
+      name: 'tennis-let-counts-as-fault',
+      description: 'Tennis service let erroneously increments serve_faults instead of replaying same serve',
+      target: 'TServeState{server, faults, False{}, None{}}',
+      replacement: 'TServeState{server, 1n+faults, False{}, None{}}',
+      expectedFailedLaw: 'L.tennis_serve_let_preserves_fault_count',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'pickleball-nvz-momentum-ignored',
+      description: 'Pickleball NVZ momentum carry-in erroneously lets volleyer continue rally without fault',
+      target: 'NvzFaultAwarded{flip_team(volleyer)}',
+      replacement: 'NvzPlayContinues{MomentumClear{}}',
+      expectedFailedLaw: 'L.pickleball_nvz_momentum_carry_in_faults_volleyer',
+    }),
   ];
 
   const receipt = {

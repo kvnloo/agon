@@ -544,3 +544,67 @@ def passive_restitution_ok(v_pre: Nat, v_post: Nat) -> Bool:
 
 def clears_net(ball_y: Nat, ball_radius: Nat, net_h: Nat) -> Bool:
   Nat.is_ge(ball_y, Nat.add(net_h, ball_radius))
+
+# --- 7. Tennis Serve-Box & 1st/2nd Serve / Let + Pickleball NVZ Momentum (A-02) ---
+
+type TennisServeState is Data:
+  TServeState{server: Team, faults: Nat, rally_live: Bool, point_winner: Maybe<&2, Team>}
+
+type TennisServeEvent is Data:
+  TServeValid{}
+  TServeLet{}
+  TServeFault{}
+
+def tennis_serve_fault_step(+server: Team, faults: Nat) -> TennisServeState:
+  match faults:
+    case 0n:
+      TServeState{server, 1n, False{}, None{}}
+    case 1n+_:
+      # Double fault awards point to receiver and resets serve_faults to 0.
+      TServeState{server, 0n, False{}, Some{flip_team(server)}}
+
+def step_tennis_serve(st: TennisServeState, ev: TennisServeEvent) -> TennisServeState:
+  match st:
+    case TServeState{+server, faults, rally_live, pw}:
+      match ev:
+        case TServeValid{}:
+          TServeState{server, 0n, True{}, None{}}
+        case TServeLet{}:
+          # ITF Rule 22: Service let replays exact same serve; fault count unchanged, no point awarded.
+          TServeState{server, faults, False{}, None{}}
+        case TServeFault{}:
+          tennis_serve_fault_step(server, faults)
+
+type NvzMomentum is Data:
+  MomentumClear{}
+  MomentumPending{volleyer: Team}
+
+type NvzMomentumResult is Data:
+  NvzPlayContinues{mom: NvzMomentum}
+  NvzFaultAwarded{rally_winner: Team}
+
+type NvzEvent is Data:
+  NvzStepIn{actor: Team}
+  NvzReestablishBalance{}
+
+def nvz_step_in_check(same_team: Bool, volleyer: Team) -> NvzMomentumResult:
+  match same_team:
+    case True{}:
+      NvzFaultAwarded{flip_team(volleyer)}
+    case False{}:
+      NvzPlayContinues{MomentumPending{volleyer}}
+
+def step_pickle_nvz_momentum(mom: NvzMomentum, ev: NvzEvent) -> NvzMomentumResult:
+  match mom:
+    case MomentumClear{}:
+      match ev:
+        case NvzStepIn{actor}:
+          NvzPlayContinues{MomentumClear{}}
+        case NvzReestablishBalance{}:
+          NvzPlayContinues{MomentumClear{}}
+    case MomentumPending{+volleyer}:
+      match ev:
+        case NvzStepIn{+actor}:
+          nvz_step_in_check(team_eq(actor, volleyer), volleyer)
+        case NvzReestablishBalance{}:
+          NvzPlayContinues{MomentumClear{}}

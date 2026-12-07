@@ -42,7 +42,7 @@ pub use rules::{
     Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State,
     PickleballScoringMode, PlayerId, RuleKernel, RulePhase, RuleProfile, RuleProvenance,
     RuleResult, SoccerConfig, SoccerEvent, SoccerRuleProfile, SoccerState, TennisConfig,
-    TennisEvent, TennisRuleProfile, TennisState,
+    TennisEvent, TennisRuleProfile, TennisServeOutcome, TennisState,
 };
 pub use sports::{
     AeroModel, ArenaBounds, BallSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId, SportSpec,

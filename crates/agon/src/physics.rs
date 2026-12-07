@@ -413,6 +413,50 @@ impl WorldState {
         let rot = Fixed64::HALF * alpha * m * r * r * w_sq;
         trans + rot
     }
+
+    /// USAPA 2026 §9.A foot-circle Non-Volley Zone ("Kitchen") collider.
+    /// Returns `true` if athlete `athlete_idx` touches the NVZ interior or NVZ line (`|x| <= nvz_depth + foot_r`).
+    #[inline]
+    pub fn is_athlete_in_nvz(&self, athlete_idx: usize) -> bool {
+        if self.spec.net.nvz_depth <= Fixed64::ZERO || athlete_idx >= (self.active_athlete_count as usize).min(MAX_ATHLETES) {
+            return false;
+        }
+        let a = &self.athletes[athlete_idx];
+        if !a.active {
+            return false;
+        }
+        let foot_radius = Fixed64::from_f64(0.14);
+        a.pos.x.abs() <= self.spec.net.nvz_depth + foot_radius
+    }
+
+    /// USAPA 2026 §9.B kinematic momentum stopping-distance predictor.
+    /// Returns `true` if athlete `athlete_idx` is already touching the NVZ OR their forward
+    /// velocity toward the net will carry them across the NVZ line under `surface.athlete_decel`.
+    #[inline]
+    pub fn athlete_nvz_momentum_projected_entry(&self, athlete_idx: usize) -> bool {
+        if self.spec.net.nvz_depth <= Fixed64::ZERO || athlete_idx >= (self.active_athlete_count as usize).min(MAX_ATHLETES) {
+            return false;
+        }
+        if self.is_athlete_in_nvz(athlete_idx) {
+            return true;
+        }
+        let a = &self.athletes[athlete_idx];
+        if !a.active {
+            return false;
+        }
+        // Moving toward x = 0 net? (pos.x < 0 and vel.x > 0) OR (pos.x > 0 and vel.x < 0)
+        let moving_toward_net = (a.pos.x < Fixed64::ZERO && a.vel.x > Fixed64::ZERO)
+            || (a.pos.x > Fixed64::ZERO && a.vel.x < Fixed64::ZERO);
+        if !moving_toward_net {
+            return false;
+        }
+        let decel = self.spec.surface.athlete_decel.max(Fixed64::ONE);
+        let vx_abs = a.vel.x.abs();
+        let stop_dist = (vx_abs * vx_abs) / (Fixed64::TWO * decel);
+        let projected_abs_x = (a.pos.x.abs() - stop_dist).max(Fixed64::ZERO);
+        let foot_radius = Fixed64::from_f64(0.14);
+        projected_abs_x <= self.spec.net.nvz_depth + foot_radius
+    }
 }
 
 /// Compute bit-exact FNV-1a 64-bit hash over the entire quantized simulation state.

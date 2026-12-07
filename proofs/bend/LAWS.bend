@@ -218,3 +218,26 @@ law physics_net_clearance_requires_strict_above:
   for +net_h: Nat
   for +r: Nat
   {M.clears_net(net_h, 1n+r, net_h) == False{} : Bool}
+
+# --- Tennis Serve-Box / Let & Pickleball NVZ Momentum Laws (A-02) (4) ---
+
+law tennis_serve_let_preserves_fault_count:
+  for +server: M.Team
+  for +faults: Nat
+  for live: Bool
+  for pw: Maybe<&2, M.Team>
+  {M.step_tennis_serve(M.TServeState{server, faults, live, pw}, M.TServeLet{}) == M.TServeState{server, faults, False{}, None{}} : M.TennisServeState}
+
+law tennis_double_fault_awards_receiver_and_resets:
+  for +server: M.Team
+  for live: Bool
+  for pw: Maybe<&2, M.Team>
+  {M.step_tennis_serve(M.step_tennis_serve(M.TServeState{server, 0n, live, pw}, M.TServeFault{}), M.TServeFault{}) == M.TServeState{server, 0n, False{}, Some{M.flip_team(server)}} : M.TennisServeState}
+
+law pickleball_nvz_momentum_carry_in_faults_volleyer:
+  for +t: M.Team
+  {M.step_pickle_nvz_momentum(M.MomentumPending{t}, M.NvzStepIn{t}) == M.NvzFaultAwarded{M.flip_team(t)} : M.NvzMomentumResult}
+
+law pickleball_nvz_entry_without_volley_momentum_is_legal:
+  for t: M.Team
+  {M.step_pickle_nvz_momentum(M.MomentumClear{}, M.NvzStepIn{t}) == M.NvzPlayContinues{M.MomentumClear{}} : M.NvzMomentumResult}

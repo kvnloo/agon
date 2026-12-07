@@ -454,6 +454,9 @@ fn fault_from_u8(v: u8) -> FaultReason {
         7 => FaultReason::ConsecutiveTeamHit,
         8 => FaultReason::DoubleBounce,
         9 => FaultReason::WrongServerOrReceiver,
+        10 => FaultReason::ServeFootOrLineFault,
+        14 => FaultReason::NvzMomentumFault,
+        15 => FaultReason::DoubleFault,
         _ => FaultReason::None,
     }
 }
