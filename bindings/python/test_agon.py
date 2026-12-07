@@ -1,7 +1,13 @@
 """Live integration & throughput smoke test for Agon's Python ctypes binding."""
 
 import time
-from agon import AgonLib, SPORT_TENNIS_ITF, SURFACE_TENNIS_CLAY
+from agon import (
+    AgonLib,
+    SPORT_BASKETBALL_NBA_FIBA,
+    SPORT_SOCCER_FIFA,
+    SPORT_TENNIS_ITF,
+    SURFACE_TENNIS_CLAY,
+)
 
 
 def main() -> None:
@@ -26,6 +32,14 @@ def main() -> None:
         for _ in range(4):
             st = rules.point_won(0)
         assert st.games_0 == 1 and st.games_1 == 0
+
+    # 2b. Full team rosters via C-ABI (5v5 Basketball = 10, 11v11 Soccer = 22)
+    with lib.world(SPORT_BASKETBALL_NBA_FIBA, seed=11, athletes_per_team=5) as bball:
+        assert bball.active_athletes == 10
+        assert bball.athlete_pos(0)[0] < 0.0 and bball.athlete_pos(5)[0] > 0.0
+    with lib.world(SPORT_SOCCER_FIFA, seed=12, athletes_per_team=11) as soccer:
+        assert soccer.active_athletes == 22
+        assert soccer.athlete_pos(0)[0] < -40.0 and soccer.athlete_pos(11)[0] > 40.0
 
     # 3. 2,048-world multi-core parallel SoA batch from Python (491,520 world-steps!)
     with lib.batch(SPORT_TENNIS_ITF, count=2048, seed=7) as batch:

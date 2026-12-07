@@ -7,47 +7,47 @@
     {
       "sport": "tennis_itf",
       "steps": 100000,
-      "ns_per_step": 340.338,
-      "steps_per_sec": 2938252.6,
-      "budget_pct_120hz_single_step": 0.004084,
-      "budget_pct_120hz_two_substeps": 0.008168,
-      "hash_100k": "0x5480c0e6beb3bcd6"
+      "ns_per_step": 333.234,
+      "steps_per_sec": 3000896.5,
+      "budget_pct_120hz_single_step": 0.003999,
+      "budget_pct_120hz_two_substeps": 0.007998,
+      "hash_100k": "0x321761abbcf7d082"
     },
     {
       "sport": "pickleball_usapa_2026",
       "steps": 100000,
-      "ns_per_step": 392.211,
-      "steps_per_sec": 2549646.4,
-      "budget_pct_120hz_single_step": 0.004707,
-      "budget_pct_120hz_two_substeps": 0.009413,
-      "hash_100k": "0xfeba55b4afe998b0"
+      "ns_per_step": 330.642,
+      "steps_per_sec": 3024414.6,
+      "budget_pct_120hz_single_step": 0.003968,
+      "budget_pct_120hz_two_substeps": 0.007935,
+      "hash_100k": "0x41c1ef0ca67ef164"
     },
     {
       "sport": "soccer_fifa",
       "steps": 100000,
-      "ns_per_step": 819.451,
-      "steps_per_sec": 1220328.8,
-      "budget_pct_120hz_single_step": 0.009833,
-      "budget_pct_120hz_two_substeps": 0.019667,
-      "hash_100k": "0x8e56d4a97c3d0d17"
+      "ns_per_step": 467.588,
+      "steps_per_sec": 2138635.3,
+      "budget_pct_120hz_single_step": 0.005611,
+      "budget_pct_120hz_two_substeps": 0.011222,
+      "hash_100k": "0x0de03e383f6de9ed"
     },
     {
       "sport": "football_nfl",
       "steps": 100000,
-      "ns_per_step": 1870.461,
-      "steps_per_sec": 534627.6,
-      "budget_pct_120hz_single_step": 0.022446,
-      "budget_pct_120hz_two_substeps": 0.044891,
-      "hash_100k": "0x8a9a3d79843366cc"
+      "ns_per_step": 696.659,
+      "steps_per_sec": 1435422.1,
+      "budget_pct_120hz_single_step": 0.008360,
+      "budget_pct_120hz_two_substeps": 0.016720,
+      "hash_100k": "0x2d8353cd306b3cf0"
     },
     {
       "sport": "basketball_nba_fiba",
       "steps": 100000,
-      "ns_per_step": 1065.466,
-      "steps_per_sec": 938556.6,
-      "budget_pct_120hz_single_step": 0.012786,
-      "budget_pct_120hz_two_substeps": 0.025571,
-      "hash_100k": "0xf1274ce1120e0e80"
+      "ns_per_step": 375.265,
+      "steps_per_sec": 2664786.5,
+      "budget_pct_120hz_single_step": 0.004503,
+      "budget_pct_120hz_two_substeps": 0.009006,
+      "hash_100k": "0xffbd9e9759c5c4a6"
     }
   ]
 }

@@ -93,20 +93,33 @@ pub struct WorldBatch {
 }
 
 impl WorldBatch {
-    /// Allocate `count` independent deterministic worlds with distinct sequential seeds.
+    /// Allocate `count` independent deterministic worlds with distinct sequential seeds (1v1 roster).
     pub fn new(
         sport: SportId,
         surface: Option<SurfaceKind>,
         count: usize,
         base_seed: u64,
     ) -> Self {
+        Self::new_team(sport, surface, count, base_seed, 1)
+    }
+
+    /// Allocate `count` independent deterministic worlds with `athletes_per_team` (`1..=11`) per side.
+    pub fn new_team(
+        sport: SportId,
+        surface: Option<SurfaceKind>,
+        count: usize,
+        base_seed: u64,
+        athletes_per_team: u8,
+    ) -> Self {
         let n = count.max(1);
         let mut worlds = Vec::with_capacity(n);
         for i in 0..n {
-            worlds.push(WorldState::new(
+            worlds.push(WorldState::with_team_roster(
                 sport,
                 surface,
                 base_seed.wrapping_add(i as u64),
+                crate::physics::PHYSICS_HZ,
+                athletes_per_team,
             ));
         }
         Self {

@@ -156,12 +156,57 @@ pub extern "C" fn agon_world_new_with_hz(
     seed: u64,
     sim_hz: u32,
 ) -> *mut AgonWorldHandle {
+    agon_world_new_team(sport_id, surface_id, seed, sim_hz, 1)
+}
+
+/// Allocate a new `AgonWorldHandle` with `athletes_per_team` (`1..=11`) per side
+/// (e.g. `1` for 1v1, `2` for 2v2 doubles, `5` for 5v5 Basketball, `11` for 11v11 Soccer/Football).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_new_team(
+    sport_id: u8,
+    surface_id: u8,
+    seed: u64,
+    sim_hz: u32,
+    athletes_per_team: u8,
+) -> *mut AgonWorldHandle {
     let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
     let surface = SurfaceKind::from_u8(surface_id);
     let handle = Box::new(AgonWorldHandle {
-        world: WorldState::with_sim_hz(sport, surface, seed, sim_hz),
+        world: WorldState::with_team_roster(sport, surface, seed, sim_hz, athletes_per_team),
     });
     Box::into_raw(handle)
+}
+
+/// Return the active athlete count (`2..=22`) in `handle`.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_active_athletes(handle: *const AgonWorldHandle) -> u8 {
+    if handle.is_null() {
+        return 0;
+    }
+    unsafe { (*handle).world.active_athlete_count }
+}
+
+/// Read athlete `athlete_idx` (`0..active_athletes`) position `[x, y, z]` in meters.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_world_athlete_pos(
+    handle: *const AgonWorldHandle,
+    athlete_idx: u8,
+    out_xyz: *mut f64,
+) {
+    if handle.is_null() || out_xyz.is_null() {
+        return;
+    }
+    let world = unsafe { &(*handle).world };
+    let idx = athlete_idx as usize;
+    if idx >= (world.active_athlete_count as usize).min(MAX_ATHLETES) {
+        return;
+    }
+    let pos = world.athletes[idx].pos.to_f64_array();
+    unsafe {
+        *out_xyz.add(0) = pos[0];
+        *out_xyz.add(1) = pos[1];
+        *out_xyz.add(2) = pos[2];
+    }
 }
 
 /// Evaluate the frameless Cubic Hermite `C¹` continuous ball pose at fractional scanout `alpha in [0, 1]`.
@@ -223,18 +268,28 @@ pub extern "C" fn agon_world_reset(
     }
 }
 
-/// Step the physics kernel forward by `steps` 240 Hz ticks with neutral athlete inputs.
+const NEUTRAL_CONTROLS: [AthleteInput; MAX_ATHLETES] = [AthleteInput {
+    move_x: Fixed64::ZERO,
+    move_z: Fixed64::ZERO,
+    aim_x: Fixed64::ZERO,
+    aim_z: Fixed64::ZERO,
+    shot_type: ShotType::Topspin,
+    charge_held: false,
+    strike_pressed: false,
+    dive_pressed: false,
+}; MAX_ATHLETES];
+
+/// Step the physics kernel forward by `steps` simulation ticks with neutral athlete inputs.
 #[unsafe(no_mangle)]
 pub extern "C" fn agon_world_step(handle: *mut AgonWorldHandle, steps: u32) -> AgonStepSummary {
     if handle.is_null() {
         return AgonStepSummary::default();
     }
     let world = unsafe { &mut (*handle).world };
-    let neutral = [AthleteInput::default(); MAX_ATHLETES];
     let mut last_obs = WorldObservation::default();
     let count = steps.max(1);
     for _ in 0..count {
-        last_obs = step_world(world, &neutral);
+        last_obs = step_world(world, &NEUTRAL_CONTROLS);
     }
     summarize(world, last_obs)
 }

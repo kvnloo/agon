@@ -113,6 +113,17 @@ class AgonLib:
         L = self._lib
         L.agon_world_new_with_hz.argtypes = [ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint64, ctypes.c_uint32]
         L.agon_world_new_with_hz.restype = ctypes.c_void_p
+        L.agon_world_new_team.argtypes = [
+            ctypes.c_uint8,
+            ctypes.c_uint8,
+            ctypes.c_uint64,
+            ctypes.c_uint32,
+            ctypes.c_uint8,
+        ]
+        L.agon_world_new_team.restype = ctypes.c_void_p
+        L.agon_world_active_athletes.argtypes = [ctypes.c_void_p]
+        L.agon_world_active_athletes.restype = ctypes.c_uint8
+        L.agon_world_athlete_pos.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.POINTER(ctypes.c_double)]
         L.agon_world_free.argtypes = [ctypes.c_void_p]
         L.agon_world_launch_ball.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
         L.agon_world_step.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
@@ -147,8 +158,15 @@ class AgonLib:
     def recommended_sim_hz(self, hw: AgonHardwareProfile, display_hz: int) -> int:
         return int(self._lib.agon_recommended_sim_hz(hw, display_hz))
 
-    def world(self, sport: int = SPORT_TENNIS_ITF, surface: int = SURFACE_DEFAULT, seed: int = 1, sim_hz: int = 240) -> "AgonWorld":
-        return AgonWorld(self._lib, sport, surface, seed, sim_hz)
+    def world(
+        self,
+        sport: int = SPORT_TENNIS_ITF,
+        surface: int = SURFACE_DEFAULT,
+        seed: int = 1,
+        sim_hz: int = 240,
+        athletes_per_team: int = 1,
+    ) -> "AgonWorld":
+        return AgonWorld(self._lib, sport, surface, seed, sim_hz, athletes_per_team)
 
     def batch(self, sport: int = SPORT_TENNIS_ITF, count: int = 1024, surface: int = SURFACE_DEFAULT, seed: int = 1) -> "AgonBatch":
         return AgonBatch(self._lib, sport, surface, count, seed)
@@ -158,9 +176,29 @@ class AgonLib:
 
 
 class AgonWorld:
-    def __init__(self, lib: ctypes.CDLL, sport: int, surface: int, seed: int, sim_hz: int) -> None:
+    def __init__(
+        self,
+        lib: ctypes.CDLL,
+        sport: int,
+        surface: int,
+        seed: int,
+        sim_hz: int,
+        athletes_per_team: int = 1,
+    ) -> None:
         self._lib = lib
-        self._ptr = lib.agon_world_new_with_hz(sport, surface, seed, sim_hz)
+        if athletes_per_team == 1:
+            self._ptr = lib.agon_world_new_with_hz(sport, surface, seed, sim_hz)
+        else:
+            self._ptr = lib.agon_world_new_team(sport, surface, seed, sim_hz, athletes_per_team)
+
+    @property
+    def active_athletes(self) -> int:
+        return int(self._lib.agon_world_active_athletes(self._ptr))
+
+    def athlete_pos(self, athlete_idx: int) -> Tuple[float, float, float]:
+        p = (ctypes.c_double * 3)()
+        self._lib.agon_world_athlete_pos(self._ptr, athlete_idx, p)
+        return (p[0], p[1], p[2])
 
     def launch(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
         self._lib.agon_world_launch_ball(self._ptr, *pos, *vel, *omega)

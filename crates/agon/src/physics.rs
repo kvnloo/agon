@@ -18,8 +18,8 @@ pub const MIN_SIM_HZ: u32 = 60;
 /// Maximum supported simulation tick rate (`10 kHz`, `100 us` step, exact in Q32.32).
 pub const MAX_SIM_HZ: u32 = 20_000;
 
-/// Maximum fixed athletes per world (supports 1v1 singles and 2v2 doubles without heap allocation).
-pub const MAX_ATHLETES: usize = 4;
+/// Maximum fixed athletes per world (supports 1v1, 2v2, 5v5 Basketball, and 11v11 Soccer/Football without heap allocation).
+pub const MAX_ATHLETES: usize = 22;
 
 /// Maximum sequential swept CCD sub-impacts resolved inside a single 240 Hz tick.
 const MAX_SUB_IMPACTS: usize = 4;
@@ -174,7 +174,7 @@ pub struct ContinuousBallPose {
     pub used_hermite: bool,
 }
 
-/// Authoritative deterministic simulation state (`< 2 KB`, GGPO rollback ready).
+/// Authoritative deterministic simulation state (`< 4 KB`, GGPO rollback ready, up to 11v11).
 /// Rate-agnostic: supports any hardware-negotiated `sim_hz` (`60..=20_000 Hz`) plus
 /// continuous-time Cubic Hermite (`C¹`) render evaluation for frameless displays.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -193,6 +193,10 @@ pub struct WorldState {
     pub prev_ball_pos: Vec3Fixed,
     pub prev_ball_vel: Vec3Fixed,
     pub prev_had_collision: bool,
+    /// Active athlete count in `athletes[0..active_athlete_count]` (`2` for 1v1, `4` for 2v2,
+    /// `10` for 5v5 Basketball, `22` for 11v11 Soccer/Football). Hot loops only touch `0..active_athlete_count`
+    /// so 1v1/2v2 pays zero latency penalty for 11v11 capacity.
+    pub active_athlete_count: u8,
     pub athletes: [AthleteState; MAX_ATHLETES],
 }
 
@@ -230,13 +234,52 @@ impl WorldState {
         Self::with_sim_hz(sport, surface, seed, PHYSICS_HZ)
     }
 
+    /// Default regulation athletes per team for a sport (`1` singles, `5` NBA/FIBA, `11` FIFA/NFL).
+    pub const fn regulation_athletes_per_team(sport: SportId) -> u8 {
+        match sport {
+            SportId::TennisItf | SportId::PickleballUsapa2026 => 1,
+            SportId::BasketballNbaFiba => 5,
+            SportId::SoccerFifa | SportId::FootballNfl => 11,
+        }
+    }
+
     /// Create a fresh authoritative `WorldState` at any hardware-negotiated simulation rate
-    /// (`60..=20_000 Hz`, e.g., `240`, `480`, `1000`, `2000`, `4800`, `10000` Hz).
+    /// (`60..=20_000 Hz`, e.g., `240`, `480`, `1000`, `2000`, `4800`, `10000` Hz) with 1v1 roster.
     pub fn with_sim_hz(
         sport: SportId,
         surface: Option<SurfaceKind>,
         seed: u64,
         sim_hz: u32,
+    ) -> Self {
+        Self::with_team_roster(sport, surface, seed, sim_hz, 1)
+    }
+
+    /// Create a fresh authoritative `WorldState` with the sport's full regulation roster
+    /// (`1v1` Tennis/Pickleball, `5v5` Basketball, `11v11` Soccer/Football).
+    pub fn with_regulation_roster(
+        sport: SportId,
+        surface: Option<SurfaceKind>,
+        seed: u64,
+        sim_hz: u32,
+    ) -> Self {
+        Self::with_team_roster(
+            sport,
+            surface,
+            seed,
+            sim_hz,
+            Self::regulation_athletes_per_team(sport),
+        )
+    }
+
+    /// Create a fresh authoritative `WorldState` with `athletes_per_team` (`1..=11`) per side
+    /// placed in authentic sport-specific formations (1v1, 2v2 doubles, 5v5 NBA/FIBA, 11v11 FIFA
+    /// GK+4-3-3, 11v11 NFL Pro-Set Offense vs 4-3 Defense across the line of scrimmage).
+    pub fn with_team_roster(
+        sport: SportId,
+        surface: Option<SurfaceKind>,
+        seed: u64,
+        sim_hz: u32,
+        athletes_per_team: u8,
     ) -> Self {
         let hz = sim_hz.clamp(MIN_SIM_HZ, MAX_SIM_HZ);
         let (dt, half_dt, sixth_dt) = if hz == PHYSICS_HZ {
@@ -249,24 +292,9 @@ impl WorldState {
             )
         };
         let spec = SportSpec::preset(sport, surface);
-        let mut athletes = [AthleteState::default(); MAX_ATHLETES];
-        let x_offset = (spec.arena.half_length_x * Fixed64::from_f64(0.65)).max(Fixed64::from_int(3));
-        athletes[0] = AthleteState {
-            id: 0,
-            team: 0,
-            active: true,
-            pos: Vec3Fixed::new(-x_offset, Fixed64::ZERO, Fixed64::ZERO),
-            facing: Vec3Fixed::UNIT_X,
-            ..AthleteState::default()
-        };
-        athletes[1] = AthleteState {
-            id: 1,
-            team: 1,
-            active: true,
-            pos: Vec3Fixed::new(x_offset, Fixed64::ZERO, Fixed64::ZERO),
-            facing: Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO),
-            ..AthleteState::default()
-        };
+        let per_team = (athletes_per_team as usize).clamp(1, MAX_ATHLETES / 2);
+        let active_athlete_count = (per_team * 2) as u8;
+        let athletes = build_team_formation(&spec, per_team);
 
         let start_y = spec.ball.radius_m + Fixed64::ONE;
         let start_pos = Vec3Fixed::new(Fixed64::ZERO, start_y, Fixed64::ZERO);
@@ -292,6 +320,7 @@ impl WorldState {
             prev_ball_pos: start_pos,
             prev_ball_vel: Vec3Fixed::ZERO,
             prev_had_collision: false,
+            active_athlete_count,
             athletes,
         }
     }
@@ -405,8 +434,10 @@ pub fn world_state_hash(world: &WorldState) -> u64 {
     h.write_u8(world.ball.last_hitting_team);
     h.write_u8(world.ball.in_flight as u8);
 
-    // Athletes
-    for a in &world.athletes {
+    // Active athletes only (0..active_athlete_count) so 1v1/2v2 pays zero hashing overhead.
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    h.write_u8(active_n as u8);
+    for a in &world.athletes[..active_n] {
         h.write_u8(a.id);
         h.write_u8(a.team);
         h.write_u8(a.active as u8);
@@ -423,6 +454,152 @@ pub fn world_state_hash(world: &WorldState) -> u64 {
     }
 
     h.finish()
+}
+
+/// Populate deterministic, strictly in-bounds team formations for `per_team` (`1..=11`) athletes/side.
+fn build_team_formation(spec: &SportSpec, per_team: usize) -> [AthleteState; MAX_ATHLETES] {
+    let mut athletes = [AthleteState::default(); MAX_ATHLETES];
+    let face_right = Vec3Fixed::UNIT_X;
+    let face_left = Vec3Fixed::new(Fixed64::NEG_ONE, Fixed64::ZERO, Fixed64::ZERO);
+
+    let spawn = |athletes: &mut [AthleteState; MAX_ATHLETES],
+                 idx: usize,
+                 team: u8,
+                 x: Fixed64,
+                 z: Fixed64| {
+        athletes[idx] = AthleteState {
+            id: idx as u8,
+            team,
+            active: true,
+            pos: Vec3Fixed::new(x, Fixed64::ZERO, z),
+            facing: if team == 0 { face_right } else { face_left },
+            ..AthleteState::default()
+        };
+    };
+
+    if per_team == 1 {
+        let x_offset = (spec.arena.half_length_x * Fixed64::from_f64(0.65)).max(Fixed64::from_int(3));
+        spawn(&mut athletes, 0, 0, -x_offset, Fixed64::ZERO);
+        spawn(&mut athletes, 1, 1, x_offset, Fixed64::ZERO);
+        return athletes;
+    }
+
+    match (spec.sport_id, per_team) {
+        (SportId::TennisItf | SportId::PickleballUsapa2026, 2) => {
+            let base_x = spec.arena.half_length_x * Fixed64::from_f64(0.88);
+            let net_x = if spec.sport_id == SportId::PickleballUsapa2026 {
+                // Net partner stands cleanly behind the 2.13 m Non-Volley Zone line.
+                (spec.net.nvz_depth + Fixed64::from_f64(0.35)).min(base_x)
+            } else {
+                spec.arena.service_line_x * Fixed64::from_f64(0.65)
+            };
+            let z_off = spec.arena.half_width_z * Fixed64::from_f64(0.45);
+            // Team 0: baseline server + net partner
+            spawn(&mut athletes, 0, 0, -base_x, -z_off);
+            spawn(&mut athletes, 1, 0, -net_x, z_off);
+            // Team 1: mirrored receiver + net partner
+            spawn(&mut athletes, 2, 1, base_x, z_off);
+            spawn(&mut athletes, 3, 1, net_x, -z_off);
+        }
+        (SportId::BasketballNbaFiba, 5) => {
+            // Full-court 5v5 NBA/FIBA alignment (PG, SG, SF, PF, C) inside 14.325m x 7.62m half-bounds.
+            const NBA_5: [(f64, f64); 5] = [
+                (-1.5, 0.0),   // PG (top of key / ball handler)
+                (-3.8, -5.2),  // SG (left wing)
+                (-3.8, 5.2),   // SF (right wing)
+                (-7.2, -3.0),  // PF (high/low elbow)
+                (-9.8, 1.8),   // C  (paint anchor)
+            ];
+            for (i, &(x, z)) in NBA_5.iter().enumerate() {
+                spawn(&mut athletes, i, 0, Fixed64::from_f64(x), Fixed64::from_f64(z));
+                spawn(&mut athletes, 5 + i, 1, Fixed64::from_f64(-x), Fixed64::from_f64(-z));
+            }
+        }
+        (SportId::SoccerFifa, 11) => {
+            // Regulation 11v11 FIFA GK + 4-3-3 kickoff shape inside 52.5m x 34.0m half-bounds.
+            const FIFA_433: [(f64, f64); 11] = [
+                (-49.0, 0.0),   // GK
+                (-35.0, -22.0), // LB
+                (-36.5, -8.5),  // LCB
+                (-36.5, 8.5),   // RCB
+                (-35.0, 22.0),  // RB
+                (-24.0, 0.0),   // CDM
+                (-18.0, -13.0), // LCM
+                (-18.0, 13.0),  // RCM
+                (-6.0, -21.0),  // LW
+                (-2.5, 0.0),    // ST
+                (-6.0, 21.0),   // RW
+            ];
+            for (i, &(x, z)) in FIFA_433.iter().enumerate() {
+                spawn(&mut athletes, i, 0, Fixed64::from_f64(x), Fixed64::from_f64(z));
+                spawn(&mut athletes, 11 + i, 1, Fixed64::from_f64(-x), Fixed64::from_f64(-z));
+            }
+        }
+        (SportId::FootballNfl, 11) => {
+            // Regulation 11v11 NFL Pro-Set Shotgun Offense (Team 0, x < 0) vs 4-3 Defense (Team 1, x > 0)
+            // lined up cleanly across the x = 0 line of scrimmage inside 45.72m x 24.38m field bounds.
+            const NFL_OFFENSE: [(f64, f64); 11] = [
+                (-0.7, 0.0),    // C
+                (-0.9, -1.4),   // LG
+                (-0.9, 1.4),    // RG
+                (-1.1, -2.8),   // LT
+                (-1.1, 2.8),    // RT
+                (-1.1, 4.4),    // TE
+                (-4.8, 0.0),    // QB (shotgun)
+                (-5.8, -2.0),   // RB
+                (-1.0, -16.0),  // WR-L
+                (-1.8, -9.0),   // WR-Slot
+                (-1.0, 16.0),   // WR-R
+            ];
+            const NFL_DEFENSE: [(f64, f64); 11] = [
+                (0.8, -1.3),    // DT-L
+                (0.8, 1.3),     // DT-R
+                (0.9, -3.5),    // DE-L
+                (0.9, 3.5),     // DE-R
+                (4.2, 0.0),     // MLB
+                (4.0, -5.0),    // OLB-L
+                (4.0, 5.0),     // OLB-R
+                (4.5, -16.0),   // CB-L
+                (4.5, 16.0),    // CB-R
+                (9.5, 6.5),     // SS
+                (13.5, -2.5),   // FS
+            ];
+            for (i, &(x, z)) in NFL_OFFENSE.iter().enumerate() {
+                spawn(&mut athletes, i, 0, Fixed64::from_f64(x), Fixed64::from_f64(z));
+            }
+            for (i, &(x, z)) in NFL_DEFENSE.iter().enumerate() {
+                spawn(&mut athletes, 11 + i, 1, Fixed64::from_f64(x), Fixed64::from_f64(z));
+            }
+        }
+        _ => {
+            // Deterministic multi-rank formation for any custom roster size (e.g., 3v3, 7v7).
+            let ranks = if per_team <= 3 { 1 } else if per_team <= 6 { 2 } else { 3 };
+            let cols = per_team.div_ceil(ranks);
+            let x_min = spec.arena.half_length_x * Fixed64::from_f64(0.18);
+            let x_max = spec.arena.half_length_x * Fixed64::from_f64(0.82);
+            let z_span = spec.arena.half_width_z * Fixed64::from_f64(0.70);
+            for i in 0..per_team {
+                let rank = i / cols;
+                let col = i % cols;
+                let x_t = if ranks > 1 {
+                    Fixed64::from_ratio(rank as i64, (ranks - 1) as i64)
+                } else {
+                    Fixed64::HALF
+                };
+                let z_t = if cols > 1 {
+                    Fixed64::from_ratio(col as i64, (cols - 1) as i64) * Fixed64::TWO - Fixed64::ONE
+                } else {
+                    Fixed64::ZERO
+                };
+                let x = x_min + (x_max - x_min) * x_t;
+                let z = z_span * z_t;
+                spawn(&mut athletes, i, 0, -x, z);
+                spawn(&mut athletes, per_team + i, 1, x, -z);
+            }
+        }
+    }
+
+    athletes
 }
 
 /// Advance `world` by exactly one simulation tick (`world.dt = 1 / world.sim_hz`),
@@ -561,7 +738,8 @@ fn step_athletes(
     let normal_reach = Fixed64::from_f64(1.65);
     let dive_reach = Fixed64::from_f64(2.95);
 
-    for idx in 0..MAX_ATHLETES {
+    let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
+    for idx in 0..active_n {
         let a = &mut world.athletes[idx];
         if !a.active {
             continue;

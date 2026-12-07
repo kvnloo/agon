@@ -7,6 +7,9 @@
 extern "C" {
 #endif
 
+/* Roster capacity (supports 1v1, 2v2, 5v5 Basketball, 11v11 Soccer & NFL Football) */
+#define AGON_MAX_ATHLETES              22
+
 /* Sport IDs */
 #define AGON_SPORT_TENNIS_ITF          0
 #define AGON_SPORT_PICKLEBALL_2026     1
@@ -94,6 +97,15 @@ typedef struct AgonPickleballStateFfi {
 /* Physics WorldKernel C-ABI */
 AgonWorldHandle* agon_world_new(uint8_t sport_id, uint8_t surface_id, uint64_t seed);
 AgonWorldHandle* agon_world_new_with_hz(uint8_t sport_id, uint8_t surface_id, uint64_t seed, uint32_t sim_hz);
+AgonWorldHandle* agon_world_new_team(
+    uint8_t sport_id,
+    uint8_t surface_id,
+    uint64_t seed,
+    uint32_t sim_hz,
+    uint8_t athletes_per_team
+);
+uint8_t agon_world_active_athletes(const AgonWorldHandle* handle);
+void agon_world_athlete_pos(const AgonWorldHandle* handle, uint8_t athlete_idx, double* out_xyz);
 void agon_world_free(AgonWorldHandle* handle);
 void agon_world_reset(AgonWorldHandle* handle, uint8_t sport_id, uint8_t surface_id, uint64_t seed);
 AgonStepSummary agon_world_step(AgonWorldHandle* handle, uint32_t steps);
