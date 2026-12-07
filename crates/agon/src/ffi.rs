@@ -649,6 +649,13 @@ fn fault_from_u8(v: u8) -> FaultReason {
         10 => FaultReason::ServeFootOrLineFault,
         14 => FaultReason::NvzMomentumFault,
         15 => FaultReason::DoubleFault,
+        16 => FaultReason::IllegalScreen,
+        17 => FaultReason::IncompletePass,
+        18 => FaultReason::DirectWallBeforeBounce,
+        19 => FaultReason::WallMeshFault,
+        20 => FaultReason::VolleyFault,
+        21 => FaultReason::FourHits,
+        22 => FaultReason::DoubleContact,
         _ => FaultReason::None,
     }
 }

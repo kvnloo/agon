@@ -148,7 +148,7 @@ fn main() {
     let perf_worlds = if quick { 16_384 } else { 65_536 };
 
     println!(
-        "\n[2] All-5-Sport Accuracy vs Q32.32 Oracle ({acc_worlds} worlds x {steps} ticks) & {perf_worlds}w GPU Throughput"
+        "\n[2] All-8-Sport Accuracy vs Q32.32 Oracle ({acc_worlds} worlds x {steps} ticks) & {perf_worlds}w GPU Throughput"
     );
     println!("{:-<116}", "");
     println!(

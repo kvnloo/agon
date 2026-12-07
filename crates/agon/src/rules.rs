@@ -1,6 +1,7 @@
 //! Sport-blind `RuleKernel` protocol and complete, panic-free `RuleProfile` implementations
-//! for all 5 sports (Tennis ITF, Pickleball USAPA 2026 with explicit player identity,
-//! Soccer FIFA, American Football NFL, and Basketball NBA/FIBA).
+//! for all 8 sports (Tennis ITF, Pickleball USAPA 2026 with explicit player identity,
+//! Soccer FIFA, American Football NFL, Basketball NBA/FIBA, Padel FIP, Table Tennis ITTF,
+//! and Volleyball FIVB).
 
 use core::fmt::Debug;
 
@@ -67,6 +68,11 @@ pub enum FaultReason {
     DoubleFault = 15,
     IllegalScreen = 16,
     IncompletePass = 17,
+    DirectWallBeforeBounce = 18,
+    WallMeshFault = 19,
+    VolleyFault = 20,
+    FourHits = 21,
+    DoubleContact = 22,
 }
 
 /// Outcome returned by every pure `RuleProfile::transition`.
@@ -2056,6 +2062,1293 @@ impl RuleProfile for BasketballRuleProfile {
         h.write_u32(state.shot_clock_ms);
         h.write_u8(state.quarter);
         h.write_u32(state.quarter_clock_ms);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 6. PADEL (FIP) RULE PROFILE — GLASS WALLS, WIRE MESH & GOLDEN POINT
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct PadelConfig {
+    pub best_of_sets: u8,
+    pub tiebreak_target: u8,
+    /// FIP "Punto de Oro" (Golden Point): at 40-40 Deuce, next point wins the game immediately.
+    pub golden_point: bool,
+}
+
+impl Default for PadelConfig {
+    fn default() -> Self {
+        Self {
+            best_of_sets: 3,
+            tiebreak_target: 7,
+            golden_point: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PadelState {
+    pub phase: RulePhase,
+    pub points: [u8; 2],
+    pub games: [u8; 2],
+    pub sets: [u8; 2],
+    pub server_team: u8,
+    pub serve_faults: u8,
+    pub expected_serve_side: CourtSide,
+    pub serve_in_play: bool,
+    pub serve_let_count: u8,
+    pub in_tiebreak: bool,
+    pub last_hitting_team: Option<u8>,
+    pub bounced_on_receiver_court: bool,
+    pub bounces_on_current_side: u8,
+    pub hit_glass_since_hit: bool,
+    pub hit_mesh_since_hit: bool,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PadelEvent {
+    StartMatch,
+    /// FIP Rule 6 underhand serve evaluation: diagonal box + glass OK vs wire-mesh serve fault.
+    ServeAttempt {
+        in_service_box: bool,
+        hit_wire_mesh_after_bounce: bool,
+        touched_net_cord: bool,
+        waist_or_foot_fault: bool,
+    },
+    PlayerHit {
+        team: u8,
+    },
+    BallCrossedNet,
+    BallBounced {
+        on_team_side: u8,
+        in_bounds: bool,
+    },
+    /// FIP Rules 12 & 13: wall contact (`wall_is_glass == true` for tempered glass, `false` for wire mesh).
+    WallHit {
+        wall_is_glass: bool,
+        on_team_side: u8,
+    },
+    PointWon {
+        team: u8,
+    },
+    Fault {
+        offending_team: u8,
+        reason: FaultReason,
+    },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PadelRuleProfile {
+    pub config: PadelConfig,
+}
+
+impl PadelRuleProfile {
+    pub fn new(config: PadelConfig) -> Self {
+        Self { config }
+    }
+
+    fn reset_rally_tracking(next: &mut PadelState) {
+        next.serve_faults = 0;
+        next.serve_in_play = false;
+        next.serve_let_count = 0;
+        next.last_hitting_team = None;
+        next.bounced_on_receiver_court = false;
+        next.bounces_on_current_side = 0;
+        next.hit_glass_since_hit = false;
+        next.hit_mesh_since_hit = false;
+    }
+
+    fn award_point(
+        &self,
+        mut next: PadelState,
+        winner_team: u8,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<PadelState> {
+        let w = (winner_team & 1) as usize;
+        let l = 1 - w;
+        Self::reset_rally_tracking(&mut next);
+
+        if next.in_tiebreak {
+            next.points[w] = next.points[w].saturating_add(1);
+            let total_tb = next.points[0].saturating_add(next.points[1]);
+            if total_tb % 2 == 1 {
+                next.server_team = 1 - next.server_team;
+            }
+            let target = self.config.tiebreak_target.max(1);
+            if next.points[w] >= target && next.points[w].saturating_sub(next.points[l]) >= 2 {
+                next.games[w] = next.games[w].saturating_add(1);
+                next.points = [0, 0];
+                next.in_tiebreak = false;
+                next.expected_serve_side = CourtSide::RightEven;
+                return self.award_set_check(next, w, fault);
+            }
+        } else if self.config.golden_point && next.points[w] == 3 && next.points[l] == 3 {
+            // FIP Punto de Oro: single deciding point at 40-40 wins the game immediately!
+            next.games[w] = next.games[w].saturating_add(1);
+            next.points = [0, 0];
+            next.server_team = 1 - next.server_team;
+            next.expected_serve_side = CourtSide::RightEven;
+            return self.award_set_check(next, w, fault);
+        } else if next.points[w] == 3 && next.points[l] == 4 {
+            next.points[l] = 3;
+        } else {
+            next.points[w] = next.points[w].saturating_add(1);
+            if next.points[w] >= 4 && next.points[w].saturating_sub(next.points[l]) >= 2 {
+                next.games[w] = next.games[w].saturating_add(1);
+                next.points = [0, 0];
+                next.server_team = 1 - next.server_team;
+                next.expected_serve_side = CourtSide::RightEven;
+                return self.award_set_check(next, w, fault);
+            }
+        }
+
+        next.expected_serve_side = TennisRuleProfile::expected_serve_side_for_points(next.points);
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+
+    fn award_set_check(
+        &self,
+        mut next: PadelState,
+        w: usize,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<PadelState> {
+        let l = 1 - w;
+        let won_by_tb = next.games[w] == 7 && next.games[l] == 6;
+        let won_normal = next.games[w] >= 6 && next.games[w].saturating_sub(next.games[l]) >= 2;
+        if won_by_tb || won_normal {
+            next.sets[w] = next.sets[w].saturating_add(1);
+            next.games = [0, 0];
+            let sets_needed = (self.config.best_of_sets.max(1) / 2) + 1;
+            if next.sets[w] >= sets_needed {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(w as u8);
+            }
+        } else if next.games[0] == 6 && next.games[1] == 6 {
+            next.in_tiebreak = true;
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for PadelRuleProfile {
+    type State = PadelState;
+    type Event = PadelEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::PadelFip
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::PadelFip,
+            ruleset_id: "fip_padel_2026",
+            authority: "International Padel Federation (FIP)",
+            edition: "2026 Official Rules of Padel",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        PadelState {
+            phase: RulePhase::Idle,
+            points: [0, 0],
+            games: [0, 0],
+            sets: [0, 0],
+            server_team: 0,
+            serve_faults: 0,
+            expected_serve_side: CourtSide::RightEven,
+            serve_in_play: false,
+            serve_let_count: 0,
+            in_tiebreak: false,
+            last_hitting_team: None,
+            bounced_on_receiver_court: false,
+            bounces_on_current_side: 0,
+            hit_glass_since_hit: false,
+            hit_mesh_since_hit: false,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            PadelEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            PadelEvent::ServeAttempt {
+                in_service_box,
+                hit_wire_mesh_after_bounce,
+                touched_net_cord,
+                waist_or_foot_fault,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let fault_reason = if *waist_or_foot_fault || !*in_service_box {
+                    Some(FaultReason::ServeFootOrLineFault)
+                } else if *hit_wire_mesh_after_bounce {
+                    // FIP Rule 6: serve bouncing in box then hitting wire mesh is a FAULT!
+                    Some(FaultReason::WallMeshFault)
+                } else {
+                    None
+                };
+
+                if let Some(reason) = fault_reason {
+                    next.serve_in_play = false;
+                    next.serve_faults = next.serve_faults.saturating_add(1);
+                    if next.serve_faults >= 2 {
+                        let receiver = 1 - (next.server_team & 1);
+                        self.award_point(next, receiver, Some(FaultReason::DoubleFault))
+                    } else {
+                        RuleResult {
+                            phase: next.phase,
+                            winner: None,
+                            point_awarded_to: None,
+                            fault_triggered: Some(reason),
+                            state_changed: true,
+                            state: next,
+                        }
+                    }
+                } else if *touched_net_cord {
+                    next.serve_in_play = false;
+                    next.serve_let_count = next.serve_let_count.saturating_add(1);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    next.serve_in_play = true;
+                    next.serve_faults = 0;
+                    next.serve_let_count = 0;
+                    next.last_hitting_team = Some(next.server_team & 1);
+                    next.bounced_on_receiver_court = true;
+                    next.bounces_on_current_side = 1;
+                    next.hit_glass_since_hit = false;
+                    next.hit_mesh_since_hit = false;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            PadelEvent::PlayerHit { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *team & 1;
+                if next.last_hitting_team == Some(t) {
+                    return self.award_point(next, 1 - t, Some(FaultReason::ConsecutiveTeamHit));
+                }
+                next.serve_in_play = true;
+                next.last_hitting_team = Some(t);
+                next.bounced_on_receiver_court = false;
+                next.bounces_on_current_side = 0;
+                next.hit_glass_since_hit = false;
+                next.hit_mesh_since_hit = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            PadelEvent::BallCrossedNet => {
+                next.bounces_on_current_side = 0;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            PadelEvent::BallBounced {
+                on_team_side,
+                in_bounds,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let side = *on_team_side & 1;
+                let hitter = next.last_hitting_team.unwrap_or(next.server_team & 1);
+                if !*in_bounds {
+                    return self.award_point(next, 1 - hitter, Some(FaultReason::OutOfBounds));
+                }
+                if side == hitter && !next.bounced_on_receiver_court {
+                    return self.award_point(next, 1 - hitter, Some(FaultReason::OwnEndBounce));
+                }
+                next.bounces_on_current_side = next.bounces_on_current_side.saturating_add(1);
+                if next.bounces_on_current_side == 1 {
+                    next.bounced_on_receiver_court = true;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    // 2nd bounce on receiver's side -> point to hitting team!
+                    self.award_point(next, hitter, Some(FaultReason::DoubleBounce))
+                }
+            }
+            PadelEvent::WallHit {
+                wall_is_glass,
+                on_team_side,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let side = *on_team_side & 1;
+                let hitter = next.last_hitting_team.unwrap_or(next.server_team & 1);
+                if side == hitter && !next.bounced_on_receiver_court {
+                    if *wall_is_glass {
+                        // FIP Rule 12: hitting off OWN glass wall back over the net is LEGAL!
+                        next.hit_glass_since_hit = true;
+                        RuleResult {
+                            phase: next.phase,
+                            winner: None,
+                            point_awarded_to: None,
+                            fault_triggered: None,
+                            state_changed: true,
+                            state: next,
+                        }
+                    } else {
+                        // Own wire mesh is ALWAYS a fault!
+                        self.award_point(next, 1 - hitter, Some(FaultReason::WallMeshFault))
+                    }
+                } else if !next.bounced_on_receiver_court {
+                    // Direct hit into opponent's glass or mesh BEFORE bouncing -> OUT / FAULT!
+                    self.award_point(
+                        next,
+                        1 - hitter,
+                        Some(FaultReason::DirectWallBeforeBounce),
+                    )
+                } else {
+                    // Post-bounce contact on opponent's glass or wire mesh -> LEGAL LIVE PLAY!
+                    if *wall_is_glass {
+                        next.hit_glass_since_hit = true;
+                    } else {
+                        next.hit_mesh_since_hit = true;
+                    }
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            PadelEvent::PointWon { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_point(next, *team, None)
+            }
+            PadelEvent::Fault {
+                offending_team,
+                reason,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_point(next, 1 - (*offending_team & 1), Some(*reason))
+            }
+            PadelEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.points[0]);
+        h.write_u8(state.points[1]);
+        h.write_u8(state.games[0]);
+        h.write_u8(state.games[1]);
+        h.write_u8(state.sets[0]);
+        h.write_u8(state.sets[1]);
+        h.write_u8(state.server_team);
+        h.write_u8(state.serve_faults);
+        h.write_u8(state.expected_serve_side as u8);
+        h.write_u8(state.serve_in_play as u8);
+        h.write_u8(state.serve_let_count);
+        h.write_u8(state.in_tiebreak as u8);
+        h.write_u8(state.last_hitting_team.unwrap_or(u8::MAX));
+        h.write_u8(state.bounced_on_receiver_court as u8);
+        h.write_u8(state.bounces_on_current_side);
+        h.write_u8(state.hit_glass_since_hit as u8);
+        h.write_u8(state.hit_mesh_since_hit as u8);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 7. TABLE TENNIS (ITTF) RULE PROFILE — 11-PT, 2-SERVE/1-DEUCE, NO-VOLLEY
+// ============================================================================
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum TableTennisServePhase {
+    #[default]
+    WaitingServe = 0,
+    BouncedOwnHalf = 1,
+    InRally = 2,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct TableTennisConfig {
+    pub target_points: u8,
+    pub win_by: u8,
+    pub best_of_games: u8,
+    pub serves_per_turn: u8,
+}
+
+impl Default for TableTennisConfig {
+    fn default() -> Self {
+        Self {
+            target_points: 11,
+            win_by: 2,
+            best_of_games: 5,
+            serves_per_turn: 2,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TableTennisState {
+    pub phase: RulePhase,
+    pub scores: [u8; 2],
+    pub games_won: [u8; 2],
+    pub serving_team: u8,
+    pub game_starting_server: u8,
+    pub serve_phase: TableTennisServePhase,
+    pub last_hitting_team: Option<u8>,
+    pub bounced_on_receiver_half: bool,
+    pub let_count: u16,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TableTennisEvent {
+    StartMatch,
+    ServeStruck {
+        server_team: u8,
+    },
+    BallCrossedNet {
+        touched_net_cord: bool,
+    },
+    BallBounced {
+        on_team_side: u8,
+        in_bounds: bool,
+    },
+    PlayerHit {
+        team: u8,
+    },
+    PointWon {
+        team: u8,
+    },
+    Fault {
+        offending_team: u8,
+        reason: FaultReason,
+    },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TableTennisRuleProfile {
+    pub config: TableTennisConfig,
+}
+
+impl TableTennisRuleProfile {
+    pub fn new(config: TableTennisConfig) -> Self {
+        Self { config }
+    }
+
+    /// ITTF Law 2.13.3–2.13.4: server switches every `serves_per_turn` (2) points normally,
+    /// and every single point once both players reach `target_points - 1` (10-10 deuce).
+    #[inline]
+    pub fn expected_server(&self, game_starting_server: u8, scores: [u8; 2]) -> u8 {
+        let target = self.config.target_points.max(2);
+        let deuce_thresh = target - 1;
+        let total = (scores[0] as u16) + (scores[1] as u16);
+        let start = game_starting_server & 1;
+        if scores[0] >= deuce_thresh && scores[1] >= deuce_thresh {
+            let deuce_base = (deuce_thresh as u16) * 2;
+            let turns_before = deuce_base / (self.config.serves_per_turn.max(1) as u16);
+            let deuce_pts = total.saturating_sub(deuce_base);
+            start ^ (((turns_before + deuce_pts) & 1) as u8)
+        } else {
+            let turns = total / (self.config.serves_per_turn.max(1) as u16);
+            start ^ ((turns & 1) as u8)
+        }
+    }
+
+    fn reset_rally(next: &mut TableTennisState) {
+        next.serve_phase = TableTennisServePhase::WaitingServe;
+        next.last_hitting_team = None;
+        next.bounced_on_receiver_half = false;
+    }
+
+    fn award_point(
+        &self,
+        mut next: TableTennisState,
+        winner_team: u8,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<TableTennisState> {
+        let w = (winner_team & 1) as usize;
+        let l = 1 - w;
+        next.scores[w] = next.scores[w].saturating_add(1);
+        Self::reset_rally(&mut next);
+
+        let target = self.config.target_points.max(1);
+        let win_by = self.config.win_by.max(1);
+        if next.scores[w] >= target && next.scores[w].saturating_sub(next.scores[l]) >= win_by {
+            next.games_won[w] = next.games_won[w].saturating_add(1);
+            next.scores = [0, 0];
+            next.game_starting_server = 1 - (next.game_starting_server & 1);
+            next.serving_team = next.game_starting_server;
+            let games_needed = (self.config.best_of_games.max(1) / 2) + 1;
+            if next.games_won[w] >= games_needed {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(w as u8);
+            }
+        } else {
+            next.serving_team = self.expected_server(next.game_starting_server, next.scores);
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for TableTennisRuleProfile {
+    type State = TableTennisState;
+    type Event = TableTennisEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::TableTennisIttf
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::TableTennisIttf,
+            ruleset_id: "ittf_table_tennis_2026",
+            authority: "International Table Tennis Federation (ITTF)",
+            edition: "2026 Laws of Table Tennis",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        TableTennisState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            games_won: [0, 0],
+            serving_team: 0,
+            game_starting_server: 0,
+            serve_phase: TableTennisServePhase::WaitingServe,
+            last_hitting_team: None,
+            bounced_on_receiver_half: false,
+            let_count: 0,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            TableTennisEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            TableTennisEvent::ServeStruck { server_team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let srv = *server_team & 1;
+                if srv != (next.serving_team & 1) {
+                    return self.award_point(
+                        next,
+                        1 - srv,
+                        Some(FaultReason::WrongServerOrReceiver),
+                    );
+                }
+                next.serve_phase = TableTennisServePhase::WaitingServe;
+                next.last_hitting_team = Some(srv);
+                next.bounced_on_receiver_half = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            TableTennisEvent::BallCrossedNet { touched_net_cord } => {
+                if *touched_net_cord && next.serve_phase == TableTennisServePhase::BouncedOwnHalf {
+                    // ITTF Law 2.9.1.1: Service Let replays serve with score & server strictly unchanged!
+                    next.let_count = next.let_count.saturating_add(1);
+                    Self::reset_rally(&mut next);
+                    return RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    };
+                }
+                RuleResult {
+                    state: next,
+                    phase: state.phase,
+                    winner: state.winner,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: false,
+                }
+            }
+            TableTennisEvent::BallBounced {
+                on_team_side,
+                in_bounds,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let side = *on_team_side & 1;
+                let hitter = next.last_hitting_team.unwrap_or(next.serving_team & 1);
+                if !*in_bounds {
+                    return self.award_point(next, 1 - hitter, Some(FaultReason::OutOfBounds));
+                }
+                match next.serve_phase {
+                    TableTennisServePhase::WaitingServe => {
+                        // ITTF Law 2.6.3: Serve MUST first touch server's own court!
+                        if side == hitter {
+                            next.serve_phase = TableTennisServePhase::BouncedOwnHalf;
+                            RuleResult {
+                                phase: next.phase,
+                                winner: None,
+                                point_awarded_to: None,
+                                fault_triggered: None,
+                                state_changed: true,
+                                state: next,
+                            }
+                        } else {
+                            self.award_point(
+                                next,
+                                1 - hitter,
+                                Some(FaultReason::ServeFootOrLineFault),
+                            )
+                        }
+                    }
+                    TableTennisServePhase::BouncedOwnHalf => {
+                        // After own-half bounce, serve must bounce on receiver's half to enter rally!
+                        if side != hitter {
+                            next.serve_phase = TableTennisServePhase::InRally;
+                            next.bounced_on_receiver_half = true;
+                            RuleResult {
+                                phase: next.phase,
+                                winner: None,
+                                point_awarded_to: None,
+                                fault_triggered: None,
+                                state_changed: true,
+                                state: next,
+                            }
+                        } else {
+                            self.award_point(next, 1 - hitter, Some(FaultReason::DoubleBounce))
+                        }
+                    }
+                    TableTennisServePhase::InRally => {
+                        if side == hitter {
+                            self.award_point(next, 1 - hitter, Some(FaultReason::OwnEndBounce))
+                        } else if next.bounced_on_receiver_half {
+                            // 2nd bounce on receiver's side -> point to hitter!
+                            self.award_point(next, hitter, Some(FaultReason::DoubleBounce))
+                        } else {
+                            next.bounced_on_receiver_half = true;
+                            RuleResult {
+                                phase: next.phase,
+                                winner: None,
+                                point_awarded_to: None,
+                                fault_triggered: None,
+                                state_changed: true,
+                                state: next,
+                            }
+                        }
+                    }
+                }
+            }
+            TableTennisEvent::PlayerHit { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *team & 1;
+                if next.last_hitting_team == Some(t) {
+                    return self.award_point(next, 1 - t, Some(FaultReason::ConsecutiveTeamHit));
+                }
+                // ITTF Law 2.7: Volleying before the ball bounces on your half of the table is a FAULT!
+                if !next.bounced_on_receiver_half {
+                    return self.award_point(next, 1 - t, Some(FaultReason::VolleyFault));
+                }
+                next.serve_phase = TableTennisServePhase::InRally;
+                next.last_hitting_team = Some(t);
+                next.bounced_on_receiver_half = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            TableTennisEvent::PointWon { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_point(next, *team, None)
+            }
+            TableTennisEvent::Fault {
+                offending_team,
+                reason,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_point(next, 1 - (*offending_team & 1), Some(*reason))
+            }
+            TableTennisEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.scores[0]);
+        h.write_u8(state.scores[1]);
+        h.write_u8(state.games_won[0]);
+        h.write_u8(state.games_won[1]);
+        h.write_u8(state.serving_team);
+        h.write_u8(state.game_starting_server);
+        h.write_u8(state.serve_phase as u8);
+        h.write_u8(state.last_hitting_team.unwrap_or(u8::MAX));
+        h.write_u8(state.bounced_on_receiver_half as u8);
+        h.write_u16(state.let_count);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 8. VOLLEYBALL (FIVB) RULE PROFILE — 3-TOUCH, BLOCK EXEMPTION, 25/15 RALLY
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct VolleyballConfig {
+    pub best_of_sets: u8,
+    pub set_target_points: u8,
+    pub deciding_set_target_points: u8,
+    pub win_by: u8,
+    pub max_team_touches: u8,
+}
+
+impl Default for VolleyballConfig {
+    fn default() -> Self {
+        Self {
+            best_of_sets: 5,
+            set_target_points: 25,
+            deciding_set_target_points: 15,
+            win_by: 2,
+            max_team_touches: 3,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VolleyballState {
+    pub phase: RulePhase,
+    pub scores: [u8; 2],
+    pub sets_won: [u8; 2],
+    pub serving_team: u8,
+    /// FIVB clockwise 6-position rotation index (`0..6`) per team.
+    pub rotation: [u8; 2],
+    /// Side (`0` or `1`) currently possessing / playing the ball during the rally.
+    pub active_side: u8,
+    /// Legal non-block team contacts on the current possession (`0..=3`).
+    pub team_touches: u8,
+    pub last_toucher: PlayerId,
+    /// FIVB Rule 14.4.1 & 14.4.2: block touch does not count toward 3 hits AND blocker may hit next.
+    pub last_touch_was_block: bool,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum VolleyballEvent {
+    StartMatch,
+    Serve {
+        team: u8,
+    },
+    /// FIVB Rule 14.4.1: Block contact does NOT count as one of the team's 3 hits.
+    BlockTouch {
+        player: PlayerId,
+        team: u8,
+    },
+    /// Standard team contact (pass/dig, set, attack): max 3 touches & no consecutive double-contact.
+    TeamTouch {
+        player: PlayerId,
+        team: u8,
+    },
+    BallCrossedNet {
+        to_team: u8,
+    },
+    BallLanded {
+        on_team_side: u8,
+        in_bounds: bool,
+    },
+    Fault {
+        offending_team: u8,
+        reason: FaultReason,
+    },
+    PointWon {
+        team: u8,
+    },
+    ContestResult,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct VolleyballRuleProfile {
+    pub config: VolleyballConfig,
+}
+
+impl VolleyballRuleProfile {
+    pub fn new(config: VolleyballConfig) -> Self {
+        Self { config }
+    }
+
+    #[inline]
+    pub fn current_set_target(&self, sets_won: [u8; 2]) -> u8 {
+        let best_of = self.config.best_of_sets.max(1);
+        let sets_played = sets_won[0].saturating_add(sets_won[1]);
+        if best_of > 1 && sets_played.saturating_add(1) >= best_of {
+            self.config.deciding_set_target_points.max(1)
+        } else {
+            self.config.set_target_points.max(1)
+        }
+    }
+
+    fn reset_rally_touches(next: &mut VolleyballState) {
+        next.team_touches = 0;
+        next.last_toucher = PlayerId::NONE;
+        next.last_touch_was_block = false;
+        next.active_side = next.serving_team;
+    }
+
+    fn award_rally_point(
+        &self,
+        mut next: VolleyballState,
+        winner_team: u8,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<VolleyballState> {
+        let w = (winner_team & 1) as usize;
+        let l = 1 - w;
+        next.scores[w] = next.scores[w].saturating_add(1);
+
+        // FIVB Rule 7.6.2: Side-out rotates the new serving team clockwise by 1 position (mod 6).
+        if (next.serving_team & 1) != (w as u8) {
+            next.serving_team = w as u8;
+            next.rotation[w] = (next.rotation[w] + 1) % 6;
+        }
+        Self::reset_rally_touches(&mut next);
+
+        let target = self.current_set_target(next.sets_won);
+        let win_by = self.config.win_by.max(1);
+        if next.scores[w] >= target && next.scores[w].saturating_sub(next.scores[l]) >= win_by {
+            next.sets_won[w] = next.sets_won[w].saturating_add(1);
+            next.scores = [0, 0];
+            let sets_needed = (self.config.best_of_sets.max(1) / 2) + 1;
+            if next.sets_won[w] >= sets_needed {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(w as u8);
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for VolleyballRuleProfile {
+    type State = VolleyballState;
+    type Event = VolleyballEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::VolleyballFivb
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::VolleyballFivb,
+            ruleset_id: "fivb_volleyball_2026",
+            authority: "Federation Internationale de Volleyball (FIVB)",
+            edition: "2025-2028 Official Volleyball Rules",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        VolleyballState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            sets_won: [0, 0],
+            serving_team: 0,
+            rotation: [0, 0],
+            active_side: 0,
+            team_touches: 0,
+            last_toucher: PlayerId::NONE,
+            last_touch_was_block: false,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            VolleyballEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            VolleyballEvent::Serve { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *team & 1;
+                if t != (next.serving_team & 1) {
+                    return self.award_rally_point(
+                        next,
+                        1 - t,
+                        Some(FaultReason::WrongServerOrReceiver),
+                    );
+                }
+                next.active_side = 1 - t;
+                next.team_touches = 0;
+                next.last_toucher = PlayerId::NONE;
+                next.last_touch_was_block = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            VolleyballEvent::BlockTouch { player, team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                // FIVB Rule 14.4.1 & 14.4.2: block does NOT count toward 3 team touches!
+                let t = *team & 1;
+                next.active_side = t;
+                next.team_touches = 0;
+                next.last_toucher = *player;
+                next.last_touch_was_block = true;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            VolleyballEvent::TeamTouch { player, team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *team & 1;
+                if t != next.active_side {
+                    // Fresh possession on receiving side -> touch #1
+                    next.active_side = t;
+                    next.team_touches = 1;
+                    next.last_toucher = *player;
+                    next.last_touch_was_block = false;
+                    return RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    };
+                }
+
+                // FIVB Rule 9.3.4: Same player touching ball twice consecutively is a fault
+                // EXCEPT immediately after their own block touch (Rule 14.4.2)!
+                if *player != PlayerId::NONE
+                    && *player == next.last_toucher
+                    && !next.last_touch_was_block
+                {
+                    return self.award_rally_point(next, 1 - t, Some(FaultReason::DoubleContact));
+                }
+
+                let next_touches = next.team_touches.saturating_add(1);
+                if next_touches > self.config.max_team_touches.max(1) {
+                    // FIVB Rule 9.1: Four Hits fault!
+                    return self.award_rally_point(next, 1 - t, Some(FaultReason::FourHits));
+                }
+
+                next.team_touches = next_touches;
+                next.last_toucher = *player;
+                next.last_touch_was_block = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            VolleyballEvent::BallCrossedNet { to_team } => {
+                next.active_side = *to_team & 1;
+                next.team_touches = 0;
+                next.last_toucher = PlayerId::NONE;
+                next.last_touch_was_block = false;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            VolleyballEvent::BallLanded {
+                on_team_side,
+                in_bounds,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let side = *on_team_side & 1;
+                if *in_bounds {
+                    self.award_rally_point(next, 1 - side, None)
+                } else {
+                    // Ball landed out: last touching side loses the rally
+                    let out_winner = 1 - next.active_side;
+                    self.award_rally_point(next, out_winner, Some(FaultReason::OutOfBounds))
+                }
+            }
+            VolleyballEvent::Fault {
+                offending_team,
+                reason,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_rally_point(next, 1 - (*offending_team & 1), Some(*reason))
+            }
+            VolleyballEvent::PointWon { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_rally_point(next, *team, None)
+            }
+            VolleyballEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.scores[0]);
+        h.write_u8(state.scores[1]);
+        h.write_u8(state.sets_won[0]);
+        h.write_u8(state.sets_won[1]);
+        h.write_u8(state.serving_team);
+        h.write_u8(state.rotation[0]);
+        h.write_u8(state.rotation[1]);
+        h.write_u8(state.active_side);
+        h.write_u8(state.team_touches);
+        h.write_u8(state.last_toucher.0);
+        h.write_u8(state.last_touch_was_block as u8);
         h.write_u8(state.winner.unwrap_or(u8::MAX));
         h.finish()
     }

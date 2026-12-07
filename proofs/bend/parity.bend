@@ -78,6 +78,38 @@ def show_bball(label: String, b: M.BasketballState) -> String:
       label ++ ": poss=" ++ show_team(poss) ++ " sc=" ++ Nat.show(sc) ++
         " score=" ++ Nat.show(sa) ++ "-" ++ Nat.show(sb)
 
+def show_padel_rally(label: String, r: M.PadelRallyState) -> String:
+  match r:
+    case M.PRallyLive{h, b}:
+      label ++ ": Live hitter=" ++ show_team(h) ++ " bounced=" ++ show_bool(b)
+    case M.PRallyPoint{w}:
+      label ++ ": Point(" ++ show_team(w) ++ ")"
+
+def show_padel_game(label: String, g: M.PadelGame) -> String:
+  match g:
+    case M.PGameOver{w}:
+      label ++ ": Over(" ++ show_team(w) ++ ")"
+    case M.PGameLive{pa, pb}:
+      label ++ ": " ++ show_pts(pa) ++ "-" ++ show_pts(pb)
+
+def show_tt(label: String, t: M.TTState) -> String:
+  match t:
+    case M.TTState{phase, sa, sb, srv, sl}:
+      match phase:
+        case M.TTLive{}:
+          label ++ ": Live " ++ Nat.show(sa) ++ "-" ++ Nat.show(sb) ++ " srv=" ++ show_team(srv) ++ "/" ++ Nat.show(sl)
+        case M.TTOver{w}:
+          label ++ ": Over(" ++ show_team(w) ++ ")"
+
+def show_vb(label: String, v: M.VBState) -> String:
+  match v:
+    case M.VBState{phase, sa, sb, srv, act, touches}:
+      match phase:
+        case M.VBLive{}:
+          label ++ ": Live " ++ Nat.show(sa) ++ "-" ++ Nat.show(sb) ++ " srv=" ++ show_team(srv) ++ " act=" ++ show_team(act) ++ " t=" ++ Nat.show(touches)
+        case M.VBOver{w}:
+          label ++ ": Over(" ++ show_team(w) ++ ")"
+
 def main() -> IO(Unit):
   do IO<Unit>:
     # 1. Pickleball 2026 side-out + player rotation + bestOf=3 set/match completion
@@ -133,6 +165,18 @@ def main() -> IO(Unit):
     ph2 : Bool = M.clears_net(100n, 4n, 92n)
     ph3 : Bool = M.clears_net(92n, 4n, 92n)
 
+    # 7. Community Sports Pack #1 (Padel FIP, Table Tennis ITTF, Volleyball FIVB)
+    +pd1 : M.PadelRallyState = M.step_padel_rally(M.PRallyLive{M.A{}, False{}}, M.POppGlassHit{})
+    +pd2 : M.PadelRallyState = M.step_padel_rally(M.step_padel_rally(M.PRallyLive{M.A{}, False{}}, M.POppGroundBounce{}), M.POppGlassHit{})
+    +pdg : M.PadelGame = M.step_padel_golden_point(M.PGameLive{M.Forty{}, M.Forty{}}, M.B{})
+    +tt0 : M.TTState = M.TTState{M.TTLive{}, 10n, 10n, M.A{}, 1n}
+    +tt1 : M.TTState = M.step_table_tennis(tt0, M.TTPoint{M.A{}})
+    +tt2 : M.TTState = M.step_table_tennis(tt1, M.TTServiceLet{})
+    +vb0 : M.VBState = M.VBState{M.VBLive{}, 24n, 23n, M.A{}, M.B{}, 0n}
+    +vb1 : M.VBState = M.step_volleyball(vb0, M.VBBlockTouch{})
+    +vb2 : M.VBState = M.step_volleyball(M.step_volleyball(M.step_volleyball(vb1, M.VBTeamTouch{}), M.VBTeamTouch{}), M.VBTeamTouch{})
+    +vb3 : M.VBState = M.step_volleyball(vb2, M.VBTeamTouch{})
+
     IO.print(show_pickle("PB1", p1))
     IO.print(show_pickle("PB2", p2))
     IO.print(show_pickle("PB6", p6))
@@ -153,3 +197,11 @@ def main() -> IO(Unit):
     IO.print(show_bball("BB3", b3))
     IO.print(show_bball("BB5", b5))
     IO.print("PHY: bounce_ok=" ++ show_bool(ph1) ++ " net_clear=" ++ show_bool(ph2) ++ " net_clip=" ++ show_bool(ph3))
+    IO.print(show_padel_rally("PD1", pd1))
+    IO.print(show_padel_rally("PD2", pd2))
+    IO.print(show_padel_game("PDG", pdg))
+    IO.print(show_tt("TT1", tt1))
+    IO.print(show_tt("TT2", tt2))
+    IO.print(show_vb("VB1", vb1))
+    IO.print(show_vb("VB2", vb2))
+    IO.print(show_vb("VB3", vb3))

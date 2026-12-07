@@ -96,13 +96,13 @@ pub struct GpuSportParams {
 
     pub goal_post_radius: f32,
     pub goal_cor_post: f32,
-    pub _pad0: u32,
-    pub _pad1: u32,
+    pub enclosure_present: u32,
+    pub net_bottom_height: f32,
 
-    pub _pad2: u32,
-    pub _pad3: u32,
-    pub _pad4: u32,
-    pub _pad5: u32,
+    pub wall_cor_glass: f32,
+    pub wall_mu_glass: f32,
+    pub wall_cor_mesh: f32,
+    pub wall_mu_mesh: f32,
 }
 
 impl GpuSportParams {
@@ -190,13 +190,13 @@ impl GpuSportParams {
 
             goal_post_radius: spec.goal.post_radius.to_f64() as f32,
             goal_cor_post: spec.goal.cor_post.to_f64() as f32,
-            _pad0: 0,
-            _pad1: 0,
+            enclosure_present: u32::from(spec.enclosure.present),
+            net_bottom_height: spec.net.bottom_height.to_f64() as f32,
 
-            _pad2: 0,
-            _pad3: 0,
-            _pad4: 0,
-            _pad5: 0,
+            wall_cor_glass: spec.enclosure.cor_glass.to_f64() as f32,
+            wall_mu_glass: spec.enclosure.mu_glass.to_f64() as f32,
+            wall_cor_mesh: spec.enclosure.cor_mesh.to_f64() as f32,
+            wall_mu_mesh: spec.enclosure.mu_mesh.to_f64() as f32,
         }
     }
 

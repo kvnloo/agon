@@ -1,0 +1,37 @@
+[sport]
+slug = "table_tennis_ittf"
+name = "Table Tennis (ITTF)"
+ruleset = "ITTF Laws of Table Tennis (2025/2026)"
+regulation_athletes_per_team = 1
+citations = [
+  "ITTF Statutes — Law 2.1 (Table: 2.74m x 1.525m, 23cm bounce from 30cm drop), Law 2.2 (Net: 15.25cm height + 15.25cm overhang), Law 2.3 (40+ ABS Ball: 2.7g, 40.0mm)",
+  "ITTF Statutes — Laws 2.6, 2.7, 2.9, 2.11, 2.13 (Own-half serve bounce, No-volley, Service Let, 11-pt Win-by-2, 2-serve rotation & 1-serve deuce)",
+  "Cross, R. (2011) — Physics of Baseball & Softball / Bounce and Magnus Physics of Table Tennis Balls",
+  "Iizuka, Y., et al. (2012) & Nakashima, H., et al. (2018) — Aerodynamic forces & ultra-high-spin Magnus lift on 40mm table tennis balls",
+]
+
+[ball]
+mass_kg = 0.0027               # 2.7 g 40+ ABS plastic ball (A/m = 0.465 m^2/kg, 7.6x Tennis!)
+radius_m = 0.020               # 40.0 mm official diameter
+inertia_factor = 0.6667        # Thin-walled hollow sphere (2/3 m r^2)
+drag_cd = 0.48
+cl_max = 0.46
+magnus_cl_scale = 1.0
+spin_decay_rate = 0.25
+aero_model = "spherical_magnus"
+
+[surfaces.ittf_wood_table]
+cor = 0.91                     # Yields ~0.230 m rebound from 0.30 m drop (ITTF Law 2.1.3: ~23 cm)
+mu = 0.25
+athlete_max_speed_mps = 5.5
+athlete_accel_mps2 = 18.0
+athlete_decel_mps2 = 26.0
+
+[arena]
+half_length_x_m = 1.37         # 2.74 m official table length (surface normalized at y = 0)
+half_width_z_m = 0.7625        # 1.525 m official table width
+net_center_height_m = 0.1525   # 15.25 cm official net height
+net_post_height_m = 0.1525
+net_post_half_span_m = 0.915   # 0.7625 m + 0.1525 m official sideline overhang
+net_bottom_height_m = 0.0
+walled_enclosure = false

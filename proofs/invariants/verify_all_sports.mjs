@@ -893,6 +893,557 @@ const teamMultiBodyInvariants = [
 ];
 
 // ============================================================================
+// 8. Padel (FIP) Machine (Glass/Mesh Enclosure, Golden Point & Advantage)
+// ============================================================================
+
+function makePadelMachine({ breakDirectWallFault = false } = {}) {
+  const awardPoint = (s, scorer, wallFault) => {
+    const scoreGame = (gameWinner) => {
+      const ngA = gameWinner === 'A' ? s.gamesA + 1 : s.gamesA;
+      const ngB = gameWinner === 'B' ? s.gamesB + 1 : s.gamesB;
+      const over = ngA >= 2 || ngB >= 2;
+      return {
+        ...s,
+        phase: over ? 'Over' : 'Live',
+        winner: over ? gameWinner : null,
+        gamesA: ngA,
+        gamesB: ngB,
+        ptsA: 0,
+        ptsB: 0,
+        hitter: flipTeam(s.hitter),
+        bouncedOpp: false,
+        lastWallFault: wallFault,
+        lastWallLive: false,
+      };
+    };
+
+    const advancePts = (pa, pb) => {
+      if (pa === 0) return { pts: 15, won: false };
+      if (pa === 15) return { pts: 30, won: false };
+      if (pa === 30) return { pts: 40, won: false };
+      if (pa === 40) {
+        if (pb === 40) {
+          if (s.mode === 'GoldenPoint') {
+            return { pts: 0, won: true };
+          }
+          return { pts: 'Ad', won: false };
+        }
+        if (pb === 'Ad') return { pts: 'DeuceFromAd', won: false };
+        return { pts: 0, won: true };
+      }
+      return { pts: 0, won: true };
+    };
+
+    if (scorer === 'A') {
+      const res = advancePts(s.ptsA, s.ptsB);
+      if (res.won) return scoreGame('A');
+      if (res.pts === 'DeuceFromAd') {
+        return {
+          ...s,
+          ptsA: 40,
+          ptsB: 40,
+          hitter: flipTeam(s.hitter),
+          bouncedOpp: false,
+          lastWallFault: wallFault,
+          lastWallLive: false,
+        };
+      }
+      return {
+        ...s,
+        ptsA: res.pts,
+        hitter: flipTeam(s.hitter),
+        bouncedOpp: false,
+        lastWallFault: wallFault,
+        lastWallLive: false,
+      };
+    } else {
+      const res = advancePts(s.ptsB, s.ptsA);
+      if (res.won) return scoreGame('B');
+      if (res.pts === 'DeuceFromAd') {
+        return {
+          ...s,
+          ptsA: 40,
+          ptsB: 40,
+          hitter: flipTeam(s.hitter),
+          bouncedOpp: false,
+          lastWallFault: wallFault,
+          lastWallLive: false,
+        };
+      }
+      return {
+        ...s,
+        ptsB: res.pts,
+        hitter: flipTeam(s.hitter),
+        bouncedOpp: false,
+        lastWallFault: wallFault,
+        lastWallLive: false,
+      };
+    }
+  };
+
+  return {
+    name: 'PadelFIP',
+    initialStates: [
+      {
+        mode: 'GoldenPoint',
+        phase: 'Live',
+        winner: null,
+        gamesA: 0,
+        gamesB: 0,
+        ptsA: 0,
+        ptsB: 0,
+        hitter: 'A',
+        bouncedOpp: false,
+        lastWallFault: false,
+        lastWallLive: false,
+      },
+      {
+        mode: 'Advantage',
+        phase: 'Live',
+        winner: null,
+        gamesA: 0,
+        gamesB: 0,
+        ptsA: 0,
+        ptsB: 0,
+        hitter: 'A',
+        bouncedOpp: false,
+        lastWallFault: false,
+        lastWallLive: false,
+      },
+    ],
+    actions: [
+      { type: 'BounceOpp' },
+      { type: 'HitWallGlass' },
+      { type: 'HitWallMesh' },
+      { type: 'ReturnStrike' },
+      { type: 'ScorePoint', scorer: 'A' },
+      { type: 'ScorePoint', scorer: 'B' },
+    ],
+    encode: (s) =>
+      `${s.mode}|${s.phase}|${s.winner}|G${s.gamesA}-${s.gamesB}|P${s.ptsA}-${s.ptsB}|${s.hitter}|B${s.bouncedOpp ? 1 : 0}|W${s.lastWallFault ? 1 : 0}${s.lastWallLive ? 1 : 0}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'BounceOpp') {
+        return { ...s, bouncedOpp: true, lastWallFault: false, lastWallLive: false };
+      }
+      if (act.type === 'HitWallGlass' || act.type === 'HitWallMesh') {
+        if (!s.bouncedOpp) {
+          if (breakDirectWallFault) {
+            // Sabotage: direct wall hit before bounce erroneously stays live!
+            return { ...s, lastWallFault: false, lastWallLive: true };
+          }
+          return awardPoint(s, flipTeam(s.hitter), true);
+        }
+        return { ...s, lastWallFault: false, lastWallLive: true };
+      }
+      if (act.type === 'ReturnStrike') {
+        return {
+          ...s,
+          hitter: flipTeam(s.hitter),
+          bouncedOpp: false,
+          lastWallFault: false,
+          lastWallLive: false,
+        };
+      }
+      if (act.type === 'ScorePoint') {
+        return awardPoint(s, act.scorer, false);
+      }
+      return { ...s };
+    },
+  };
+}
+
+const padelInvariants = [
+  {
+    name: 'padel_direct_wall_always_faults',
+    description: 'FIP Rule 13: hitting opponent glass or wire mesh directly before ground bounce always faults to opponent',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (
+        prev.phase !== 'Live' ||
+        (act.type !== 'HitWallGlass' && act.type !== 'HitWallMesh') ||
+        prev.bouncedOpp
+      ) {
+        return true;
+      }
+      const scoreChanged =
+        next.ptsA !== prev.ptsA ||
+        next.ptsB !== prev.ptsB ||
+        next.gamesA !== prev.gamesA ||
+        next.gamesB !== prev.gamesB;
+      return next.lastWallFault && !next.lastWallLive && scoreChanged;
+    },
+  },
+  {
+    name: 'padel_post_bounce_wall_stays_live',
+    description: 'FIP Rule 12: glass or mesh rebound after ground bounce in opponent court stays live without scoring',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (
+        prev.phase !== 'Live' ||
+        (act.type !== 'HitWallGlass' && act.type !== 'HitWallMesh') ||
+        !prev.bouncedOpp
+      ) {
+        return true;
+      }
+      return (
+        !next.lastWallFault &&
+        next.lastWallLive &&
+        next.ptsA === prev.ptsA &&
+        next.ptsB === prev.ptsB &&
+        next.gamesA === prev.gamesA &&
+        next.gamesB === prev.gamesB
+      );
+    },
+  },
+  {
+    name: 'padel_golden_point_and_terminal_absorption',
+    description: 'FIP Golden Point (Punto de Oro) never enters Advantage and Over strictly absorbs all transitions',
+    kind: 'transition',
+    check: (prev, _act, next) => {
+      if (prev.mode === 'GoldenPoint' && (next.ptsA === 'Ad' || next.ptsB === 'Ad')) {
+        return false;
+      }
+      if (prev.phase === 'Over') {
+        return (
+          next.phase === 'Over' &&
+          next.winner === prev.winner &&
+          next.gamesA === prev.gamesA &&
+          next.gamesB === prev.gamesB &&
+          next.ptsA === prev.ptsA &&
+          next.ptsB === prev.ptsB
+        );
+      }
+      return true;
+    },
+  },
+];
+
+// ============================================================================
+// 9. Table Tennis (ITTF) Machine (11-pt Win-by-2, 2-Serve / 1-Deuce, Service Let)
+// ============================================================================
+
+function makeTableTennisMachine({ breakDeuceServerFlip = false } = {}) {
+  const computeServer = (startServer, a, b) => {
+    const total = a + b;
+    if (a >= 10 && b >= 10) {
+      const swaps = breakDeuceServerFlip ? Math.floor(total / 2) : total;
+      return swaps % 2 === 1 ? flipTeam(startServer) : startServer;
+    }
+    return Math.floor(total / 2) % 2 === 1 ? flipTeam(startServer) : startServer;
+  };
+
+  return {
+    name: 'TableTennisITTF',
+    initialStates: [
+      {
+        phase: 'Live',
+        winner: null,
+        gamesToWin: 2,
+        gamesA: 0,
+        gamesB: 0,
+        ptsA: 0,
+        ptsB: 0,
+        lastWinPts: 0,
+        lastLosePts: 0,
+        gameStartServer: 'A',
+        server: 'A',
+      },
+    ],
+    actions: [
+      { type: 'Point', scorer: 'A' },
+      { type: 'Point', scorer: 'B' },
+      { type: 'ServiceLet' },
+    ],
+    inBounds: (s) => s.ptsA <= 13 && s.ptsB <= 13,
+    encode: (s) =>
+      `${s.phase}|${s.winner}|G${s.gamesA}-${s.gamesB}|P${s.ptsA}-${s.ptsB}|L${s.lastWinPts}-${s.lastLosePts}|${s.gameStartServer}:${s.server}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'ServiceLet') return { ...s };
+      const nA = act.scorer === 'A' ? s.ptsA + 1 : s.ptsA;
+      const nB = act.scorer === 'B' ? s.ptsB + 1 : s.ptsB;
+      const myP = act.scorer === 'A' ? nA : nB;
+      const oppP = act.scorer === 'A' ? nB : nA;
+      if (myP >= 11 && myP - oppP >= 2) {
+        const ngA = act.scorer === 'A' ? s.gamesA + 1 : s.gamesA;
+        const ngB = act.scorer === 'B' ? s.gamesB + 1 : s.gamesB;
+        const over = (act.scorer === 'A' ? ngA : ngB) >= s.gamesToWin;
+        const nextStart = flipTeam(s.gameStartServer);
+        return {
+          ...s,
+          phase: over ? 'Over' : 'Live',
+          winner: over ? act.scorer : null,
+          gamesA: ngA,
+          gamesB: ngB,
+          ptsA: 0,
+          ptsB: 0,
+          lastWinPts: myP,
+          lastLosePts: oppP,
+          gameStartServer: nextStart,
+          server: nextStart,
+        };
+      }
+      return {
+        ...s,
+        ptsA: nA,
+        ptsB: nB,
+        server: computeServer(s.gameStartServer, nA, nB),
+      };
+    },
+  };
+}
+
+const tableTennisInvariants = [
+  {
+    name: 'table_tennis_game_win_requires_11_and_margin_2',
+    description: 'ITTF Law 2.11: completed game always satisfies winner >= 11 && winner - loser >= 2; Over requires majority of games',
+    kind: 'state',
+    check: (s) => {
+      if (s.lastWinPts > 0 && (s.lastWinPts < 11 || s.lastWinPts - s.lastLosePts < 2)) {
+        return false;
+      }
+      if (s.phase === 'Over') {
+        const winG = s.winner === 'A' ? s.gamesA : s.gamesB;
+        const loseG = s.winner === 'A' ? s.gamesB : s.gamesA;
+        return winG === s.gamesToWin && loseG < s.gamesToWin;
+      }
+      return true;
+    },
+  },
+  {
+    name: 'table_tennis_server_rotation_two_normal_one_deuce',
+    description: 'ITTF Law 2.13.3: server rotates every 2 points below 10-10 and every 1 point at/after 10-10 deuce; ServiceLet preserves score & server',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (prev.phase !== 'Live') return true;
+      if (act.type === 'ServiceLet') {
+        return (
+          next.ptsA === prev.ptsA &&
+          next.ptsB === prev.ptsB &&
+          next.server === prev.server &&
+          next.gamesA === prev.gamesA &&
+          next.gamesB === prev.gamesB
+        );
+      }
+      if (next.gamesA !== prev.gamesA || next.gamesB !== prev.gamesB) {
+        return next.gameStartServer === flipTeam(prev.gameStartServer) && next.server === next.gameStartServer;
+      }
+      const total = next.ptsA + next.ptsB;
+      const expected =
+        next.ptsA >= 10 && next.ptsB >= 10
+          ? total % 2 === 1
+            ? flipTeam(next.gameStartServer)
+            : next.gameStartServer
+          : Math.floor(total / 2) % 2 === 1
+            ? flipTeam(next.gameStartServer)
+            : next.gameStartServer;
+      return next.server === expected;
+    },
+  },
+  {
+    name: 'table_tennis_terminal_absorption',
+    description: 'Once Table Tennis match reaches Over, further points and lets are absorbing no-ops',
+    kind: 'transition',
+    check: (prev, _act, next) =>
+      prev.phase !== 'Over' ||
+      (next.phase === 'Over' &&
+        next.winner === prev.winner &&
+        next.gamesA === prev.gamesA &&
+        next.gamesB === prev.gamesB &&
+        next.ptsA === prev.ptsA &&
+        next.ptsB === prev.ptsB),
+  },
+];
+
+// ============================================================================
+// 10. Volleyball (FIVB) Machine (3-Touch Limit, Block Exemption, 25/15 Sets, Rotation)
+// ============================================================================
+
+function makeVolleyballMachine({ allowFourthTouch = false } = {}) {
+  const setTarget = (setsA, setsB) => (setsA === 2 && setsB === 2 ? 15 : 25);
+  const setBase = (setsA, setsB) => (setsA === 2 && setsB === 2 ? 12 : 22);
+
+  const awardRally = (s, winnerTeam, faultReason) => {
+    const nA = winnerTeam === 'A' ? s.ptsA + 1 : s.ptsA;
+    const nB = winnerTeam === 'B' ? s.ptsB + 1 : s.ptsB;
+    const sideOutToA = s.servingTeam === 'B' && winnerTeam === 'A';
+    const nextRotA = sideOutToA ? (s.rotA + 1) % 6 : s.rotA;
+    const target = setTarget(s.setsA, s.setsB);
+    const myP = winnerTeam === 'A' ? nA : nB;
+    const oppP = winnerTeam === 'A' ? nB : nA;
+    if (myP >= target && myP - oppP >= 2) {
+      const nSetsA = winnerTeam === 'A' ? s.setsA + 1 : s.setsA;
+      const nSetsB = winnerTeam === 'B' ? s.setsB + 1 : s.setsB;
+      const over = nSetsA >= 3 || nSetsB >= 3;
+      const nextStart = over ? 0 : setBase(nSetsA, nSetsB);
+      return {
+        ...s,
+        phase: over ? 'Over' : 'Live',
+        winner: over ? winnerTeam : null,
+        setsA: nSetsA,
+        setsB: nSetsB,
+        ptsA: nextStart,
+        ptsB: nextStart,
+        lastWinPts: myP,
+        lastLosePts: oppP,
+        lastSetWasDeciding: s.setsA === 2 && s.setsB === 2,
+        servingTeam: winnerTeam,
+        rotA: nextRotA,
+        activeSide: flipTeam(winnerTeam),
+        touches: 0,
+        lastWasBlock: false,
+        lastFault: faultReason,
+      };
+    }
+    return {
+      ...s,
+      ptsA: nA,
+      ptsB: nB,
+      servingTeam: winnerTeam,
+      rotA: nextRotA,
+      activeSide: flipTeam(winnerTeam),
+      touches: 0,
+      lastWasBlock: false,
+      lastFault: faultReason,
+    };
+  };
+
+  return {
+    name: 'VolleyballFIVB',
+    initialStates: [
+      {
+        phase: 'Live',
+        winner: null,
+        setsA: 0,
+        setsB: 0,
+        ptsA: 22,
+        ptsB: 22,
+        lastWinPts: 0,
+        lastLosePts: 0,
+        lastSetWasDeciding: false,
+        servingTeam: 'A',
+        rotA: 0,
+        activeSide: 'B',
+        touches: 0,
+        lastWasBlock: false,
+        lastFault: 'None',
+      },
+    ],
+    actions: [
+      { type: 'TeamTouch' },
+      { type: 'BlockTouch' },
+      { type: 'CrossNet' },
+      { type: 'BallDownIn' },
+    ],
+    inBounds: (s) => {
+      const cap = setTarget(s.setsA, s.setsB) + 2;
+      return s.ptsA <= cap && s.ptsB <= cap && s.touches <= 5;
+    },
+    encode: (s) =>
+      `${s.phase}|${s.winner}|S${s.setsA}-${s.setsB}|P${s.ptsA}-${s.ptsB}|L${s.lastWinPts}-${s.lastLosePts}:${s.lastSetWasDeciding ? 1 : 0}|${s.servingTeam}:R${s.rotA}|${s.activeSide}:T${s.touches}:B${s.lastWasBlock ? 1 : 0}|${s.lastFault}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'BlockTouch') {
+        // FIVB Rule 14.4.1 & 14.4.2: block does NOT count toward team touches!
+        return {
+          ...s,
+          touches: 0,
+          lastWasBlock: true,
+          lastFault: 'None',
+        };
+      }
+      if (act.type === 'TeamTouch') {
+        const nextTouches = s.touches + 1;
+        if (nextTouches > 3) {
+          if (allowFourthTouch) {
+            // Sabotage: permits illegal 4th hit!
+            return { ...s, touches: nextTouches, lastWasBlock: false, lastFault: 'None' };
+          }
+          return awardRally(s, flipTeam(s.activeSide), 'FourHits');
+        }
+        return {
+          ...s,
+          touches: nextTouches,
+          lastWasBlock: false,
+          lastFault: 'None',
+        };
+      }
+      if (act.type === 'CrossNet') {
+        return {
+          ...s,
+          activeSide: flipTeam(s.activeSide),
+          touches: 0,
+          lastWasBlock: false,
+          lastFault: 'None',
+        };
+      }
+      if (act.type === 'BallDownIn') {
+        // Ball lands in-bounds on activeSide's court -> opponent wins rally
+        return awardRally(s, flipTeam(s.activeSide), 'None');
+      }
+      return { ...s };
+    },
+  };
+}
+
+const volleyballInvariants = [
+  {
+    name: 'volleyball_touches_never_exceed_three',
+    description: 'FIVB Rule 9.1: team touch count strictly stays in [0, 3]; a 4th touch triggers FourHits fault',
+    kind: 'state',
+    check: (s) => s.touches >= 0 && s.touches <= 3,
+  },
+  {
+    name: 'volleyball_block_exempt_from_three_touches',
+    description: 'FIVB Rule 14.4.1: BlockTouch leaves team touch count at 0 and allows 3 subsequent team touches',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (prev.phase !== 'Live' || act.type !== 'BlockTouch') return true;
+      return (
+        next.touches === 0 &&
+        next.lastWasBlock === true &&
+        next.ptsA === prev.ptsA &&
+        next.ptsB === prev.ptsB
+      );
+    },
+  },
+  {
+    name: 'volleyball_set_targets_25_and_deciding_15_plus_rotation',
+    description: 'FIVB Rules 6.2 & 7.6.2: regular sets require >=25 by 2, deciding 5th set requires >=15 by 2, and side-out rotates clockwise mod 6',
+    kind: 'state',
+    check: (s) => {
+      if (s.rotA < 0 || s.rotA > 5) return false;
+      if (s.lastWinPts > 0) {
+        const expectedTarget = s.lastSetWasDeciding ? 15 : 25;
+        if (s.lastWinPts < expectedTarget || s.lastWinPts - s.lastLosePts < 2) {
+          return false;
+        }
+      }
+      if (s.phase === 'Over') {
+        const winSets = s.winner === 'A' ? s.setsA : s.setsB;
+        const loseSets = s.winner === 'A' ? s.setsB : s.setsA;
+        return winSets === 3 && loseSets < 3;
+      }
+      return true;
+    },
+  },
+  {
+    name: 'volleyball_terminal_absorption',
+    description: 'Once Volleyball match reaches Over (3 sets won), all further events are absorbing no-ops',
+    kind: 'transition',
+    check: (prev, _act, next) =>
+      prev.phase !== 'Over' ||
+      (next.phase === 'Over' &&
+        next.winner === prev.winner &&
+        next.setsA === prev.setsA &&
+        next.setsB === prev.setsB &&
+        next.ptsA === prev.ptsA &&
+        next.ptsB === prev.ptsB),
+  },
+];
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 
@@ -905,6 +1456,9 @@ function main() {
     { machine: makeBasketballMachine(), invariants: basketballInvariants },
     { machine: makePhysicsMachine(), invariants: physicsInvariants },
     { machine: makeTeamMultiBodyMachine(), invariants: teamMultiBodyInvariants },
+    { machine: makePadelMachine(), invariants: padelInvariants },
+    { machine: makeTableTennisMachine(), invariants: tableTennisInvariants },
+    { machine: makeVolleyballMachine(), invariants: volleyballInvariants },
   ];
 
   const machineSummaries = [];
@@ -922,7 +1476,7 @@ function main() {
     );
   }
 
-  // 5 Intentional Sabotage Negative Controls (one per sport)
+  // 10 Intentional Sabotage Negative Controls (all 8 sports + multi-body team laws)
   const sabotageSpecs = [
     {
       sport: 'Pickleball2026',
@@ -972,6 +1526,27 @@ function main() {
       description: 'Basketball defensive rebound erroneously fails to flip possession to defending team',
       machine: makeTeamMultiBodyMachine({ breakDefReboundFlip: true }),
       invariant: teamMultiBodyInvariants[2],
+    },
+    {
+      sport: 'PadelFIP',
+      name: 'padel-direct-wall-no-fault',
+      description: 'Padel FIP direct wall hit before ground bounce erroneously stays live without faulting',
+      machine: makePadelMachine({ breakDirectWallFault: true }),
+      invariant: padelInvariants[0],
+    },
+    {
+      sport: 'TableTennisITTF',
+      name: 'table-tennis-deuce-no-flip',
+      description: 'Table Tennis ITTF 10-10 deuce erroneously keeps 2-serve rotation instead of flipping every point',
+      machine: makeTableTennisMachine({ breakDeuceServerFlip: true }),
+      invariant: tableTennisInvariants[1],
+    },
+    {
+      sport: 'VolleyballFIVB',
+      name: 'volleyball-allow-fourth-touch',
+      description: 'Volleyball FIVB erroneously permits a 4th consecutive team touch without calling FourHits',
+      machine: makeVolleyballMachine({ allowFourthTouch: true }),
+      invariant: volleyballInvariants[0],
     },
   ];
 

@@ -12,11 +12,17 @@ export const SPORT_PICKLEBALL_2026 = 1;
 export const SPORT_SOCCER_FIFA = 2;
 export const SPORT_FOOTBALL_NFL = 3;
 export const SPORT_BASKETBALL_NBA_FIBA = 4;
+export const SPORT_PADEL_FIP = 5;
+export const SPORT_TABLE_TENNIS_ITTF = 6;
+export const SPORT_VOLLEYBALL_FIVB = 7;
 
 export const SURFACE_DEFAULT = 255;
 export const SURFACE_TENNIS_HARD = 0;
 export const SURFACE_TENNIS_CLAY = 1;
 export const SURFACE_TENNIS_GRASS = 2;
+export const SURFACE_PADEL_TURF = 9;
+export const SURFACE_TABLE_TENNIS_WOOD = 10;
+export const SURFACE_VOLLEYBALL_HARDWOOD = 11;
 
 export const ROLLBACK_EVENT_BUFFERED_FUTURE = 0;
 export const ROLLBACK_EVENT_DUPLICATE = 1;

@@ -3,7 +3,7 @@ import ./model.bend as M
 
 # ============================================================================
 # Agon — Formal Laws (Bend 2.0.40)
-# 22 machine-checked laws across Shared Kernel + 5 Sports + Physics Bounds
+# 45 machine-checked laws across Shared Kernel + 8 Sports + Physics + Team Laws
 # ============================================================================
 
 # --- Shared Sport-Blind Lifecycle Laws (6) ---
@@ -279,3 +279,84 @@ law team_collision_separation_non_overlapping:
   for +dist: Nat
   for +min_dist: Nat
   {Nat.is_ge(M.separate_gap(dist, min_dist), min_dist) == True{} : Bool}
+
+# --- Community Sports Pack #1 Laws: Padel (FIP), Table Tennis (ITTF), Volleyball (FIVB) (A-06) (11) ---
+
+law padel_direct_wall_before_bounce_faults_hitter:
+  for +h: M.Team
+  {M.step_padel_rally(M.PRallyLive{h, False{}}, M.POppGlassHit{}) == M.PRallyPoint{M.flip_team(h)} : M.PadelRallyState}
+
+law padel_wall_after_ground_bounce_keeps_rally_live:
+  for +h: M.Team
+  {M.step_padel_rally(M.PRallyLive{h, True{}}, M.POppGlassHit{}) == M.PRallyLive{h, True{}} : M.PadelRallyState}
+
+law padel_golden_point_deuce_wins_immediately:
+  for +t: M.Team
+  {M.step_padel_golden_point(M.PGameLive{M.Forty{}, M.Forty{}}, t) == M.PGameOver{t} : M.PadelGame}
+
+law padel_game_over_absorbing:
+  for w: M.Team
+  for scorer: M.Team
+  {M.step_padel_golden_point(M.PGameOver{w}, scorer) == M.PGameOver{w} : M.PadelGame}
+
+law table_tennis_deuce_alternates_every_point:
+  for +a: Nat
+  for +b: Nat
+  for +srv: M.Team
+  for +sl: Nat
+  {(
+    M.step_table_tennis(M.TTState{M.TTLive{}, 10n+a, 10n+b, srv, sl}, M.TTPoint{M.A{}}),
+    M.step_table_tennis(M.TTState{M.TTLive{}, 10n+a, 10n+b, srv, sl}, M.TTPoint{M.B{}})
+  ) == (
+    M.TTState{M.TTLive{}, 11n+a, 10n+b, M.flip_team(srv), 1n},
+    M.TTState{M.TTLive{}, 10n+a, 11n+b, M.flip_team(srv), 1n}
+  ) : M.TTState & M.TTState}
+
+law table_tennis_service_let_preserves_state:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +sl: Nat
+  {M.step_table_tennis(M.TTState{M.TTLive{}, sa, sb, srv, sl}, M.TTServiceLet{}) == M.TTState{M.TTLive{}, sa, sb, srv, sl} : M.TTState}
+
+law table_tennis_match_over_absorbing:
+  for w: M.Team
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +sl: Nat
+  for ev: M.TTEvent
+  {M.step_table_tennis(M.TTState{M.TTOver{w}, sa, sb, srv, sl}, ev) == M.TTState{M.TTOver{w}, sa, sb, srv, sl} : M.TTState}
+
+law volleyball_fourth_touch_faults_and_awards_opponent:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +active: M.Team
+  {M.step_volleyball(M.VBState{M.VBLive{}, sa, sb, srv, active, 3n}, M.VBTeamTouch{}) == M.vb_award_point(M.flip_team(active), sa, sb) : M.VBState}
+
+law volleyball_block_preserves_zero_team_touches:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +active: M.Team
+  for touches: Nat
+  {M.step_volleyball(M.VBState{M.VBLive{}, sa, sb, srv, active, touches}, M.VBBlockTouch{}) == M.VBState{M.VBLive{}, sa, sb, srv, active, 0n} : M.VBState}
+
+law volleyball_net_crossing_flips_side_and_resets_touches:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +active: M.Team
+  for touches: Nat
+  {M.step_volleyball(M.VBState{M.VBLive{}, sa, sb, srv, active, touches}, M.VBCrossNet{}) == M.VBState{M.VBLive{}, sa, sb, srv, M.flip_team(active), 0n} : M.VBState}
+
+law volleyball_match_over_absorbing:
+  for w: M.Team
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for +active: M.Team
+  for touches: Nat
+  for ev: M.VBEvent
+  {M.step_volleyball(M.VBState{M.VBOver{w}, sa, sb, srv, active, touches}, ev) == M.VBState{M.VBOver{w}, sa, sb, srv, active, touches} : M.VBState}

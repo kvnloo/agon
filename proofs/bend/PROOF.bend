@@ -240,3 +240,50 @@ def L.basketball_def_rebound_flips_and_resets_24(poss, sc, sa, sb):
 
 def L.team_collision_separation_non_overlapping(dist, min_dist):
   nat_max_ge_right(dist, min_dist)
+
+# --- Community Sports Pack #1 Proofs (A-06) ---
+
+def L.padel_direct_wall_before_bounce_faults_hitter(h):
+  {==}
+
+def L.padel_wall_after_ground_bounce_keeps_rally_live(h):
+  {==}
+
+def L.padel_golden_point_deuce_wins_immediately(t):
+  match t:
+    case M.A{}:
+      {==}
+    case M.B{}:
+      {==}
+
+def L.padel_game_over_absorbing(w, scorer):
+  {==}
+
+def L.table_tennis_deuce_alternates_every_point(a, b, srv, sl):
+  match a b:
+    case 0n 0n:
+      {==}
+    case 0n 1n+_:
+      {==}
+    case 1n+_ 0n:
+      {==}
+    case 1n+_ 1n+_:
+      {==}
+
+def L.table_tennis_service_let_preserves_state(sa, sb, srv, sl):
+  {==}
+
+def L.table_tennis_match_over_absorbing(w, sa, sb, srv, sl, ev):
+  {==}
+
+def L.volleyball_fourth_touch_faults_and_awards_opponent(sa, sb, srv, active):
+  {==}
+
+def L.volleyball_block_preserves_zero_team_touches(sa, sb, srv, active, touches):
+  {==}
+
+def L.volleyball_net_crossing_flips_side_and_resets_touches(sa, sb, srv, active, touches):
+  {==}
+
+def L.volleyball_match_over_absorbing(w, sa, sb, srv, active, touches, ev):
+  {==}

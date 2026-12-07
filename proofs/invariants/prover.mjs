@@ -316,8 +316,8 @@ export function proveInvariants(machine, invariants, options = {}) {
 }
 
 /**
- * Emit a clean Lean 4 certificate formalizing all 5 sports, physics bounds,
- * inductive reachability theorems across all 5 sports, and
+ * Emit a clean Lean 4 certificate formalizing all 8 sports, physics bounds,
+ * inductive reachability theorems across all 8 sports, and
  * machine-verified exhaustive BFS coverage receipts.
  */
 export function emitLean4Certificate({ generatedAt, machineSummaries, sabotageSummaries }) {
@@ -668,6 +668,57 @@ theorem physics_ccd_plane_crossing_bounded (p0 p1 plane : Int)
   constructor
   · exact Int.sub_nonneg_of_le hPre
   · exact Int.sub_le_sub_left hPost p0
+
+-- ============================================================================
+-- 7. Padel (FIP Glass Enclosure & Golden Point / Punto de Oro)
+-- ============================================================================
+
+inductive PadelWallOutcome where
+  | LiveWall : PadelWallOutcome
+  | DirectWallFault (winner : Team) : PadelWallOutcome
+  deriving DecidableEq, Repr
+
+def evalPadelWallHit (hitter : Team) (bouncedOpp : Bool) : PadelWallOutcome :=
+  if bouncedOpp then .LiveWall else .DirectWallFault (flipTeam hitter)
+
+theorem padel_direct_wall_always_faults (hitter : Team) :
+    evalPadelWallHit hitter false = .DirectWallFault (flipTeam hitter) := by
+  rfl
+
+theorem padel_post_bounce_wall_stays_live (hitter : Team) :
+    evalPadelWallHit hitter true = .LiveWall := by
+  rfl
+
+-- ============================================================================
+-- 8. Table Tennis (ITTF 11-pt Win-by-2, 2-Serve & 1-Serve Deuce Alternation)
+-- ============================================================================
+
+def tableTennisServer (start : Team) (a b : Nat) : Team :=
+  let total := a + b
+  if a ≥ 10 ∧ b ≥ 10 then
+    if total % 2 == 1 then flipTeam start else start
+  else
+    if (total / 2) % 2 == 1 then flipTeam start else start
+
+theorem table_tennis_deuce_alternates_from_10_10 (start : Team) :
+    tableTennisServer start 10 10 = start ∧
+    tableTennisServer start 11 10 = flipTeam start := by
+  cases start <;> simp [tableTennisServer, flipTeam]
+
+-- ============================================================================
+-- 9. Volleyball (FIVB 3-Touch Limit, Block Exemption & 25/15 Deciding Set)
+-- ============================================================================
+
+def volleyballSetTarget (setsA setsB : Nat) : Nat :=
+  if setsA == 2 && setsB == 2 then 15 else 25
+
+theorem volleyball_deciding_set_target_is_15 :
+    volleyballSetTarget 2 2 = 15 := by
+  rfl
+
+theorem volleyball_regular_set_target_is_25 :
+    volleyballSetTarget 0 0 = 25 ∧ volleyballSetTarget 2 1 = 25 := by
+  simp [volleyballSetTarget]
 
 end AgonLaws
 `;

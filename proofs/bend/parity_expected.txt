@@ -18,3 +18,11 @@ BB2: poss=B sc=14 score=3-0
 BB3: poss=A sc=24 score=3-0
 BB5: poss=A sc=24 score=5-1
 PHY: bounce_ok=true net_clear=true net_clip=false
+PD1: Point(B)
+PD2: Live hitter=A bounced=true
+PDG: Over(B)
+TT1: Live 11-10 srv=B/1
+TT2: Live 11-10 srv=B/1
+VB1: Live 24-23 srv=A act=B t=0
+VB2: Live 24-23 srv=A act=B t=3
+VB3: Live 25-23 srv=A act=A t=0

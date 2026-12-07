@@ -76,6 +76,8 @@ pub enum CollisionKind {
     Rim = 6,
     GoalPost = 7,
     Crossbar = 8,
+    WallGlass = 9,
+    WallMesh = 10,
 }
 
 /// Per-tick athlete control inputs (`#[repr(C)]`, zero allocation).
@@ -242,6 +244,8 @@ pub struct WorldObservation {
     pub hit_net_mesh: bool,
     pub hit_net_cord: bool,
     pub hit_net_post: bool,
+    pub hit_wall_glass: bool,
+    pub hit_wall_mesh: bool,
     pub hit_backboard: bool,
     pub hit_rim: bool,
     pub hit_goal_post: bool,
@@ -305,6 +309,8 @@ impl WorldObservation {
             hit_net_mesh: false,
             hit_net_cord: false,
             hit_net_post: false,
+            hit_wall_glass: false,
+            hit_wall_mesh: false,
             hit_backboard: false,
             hit_rim: false,
             hit_goal_post: false,
@@ -345,11 +351,14 @@ impl WorldState {
         Self::with_sim_hz(sport, surface, seed, PHYSICS_HZ)
     }
 
-    /// Default regulation athletes per team for a sport (`1` singles, `5` NBA/FIBA, `11` FIFA/NFL).
+    /// Default regulation athletes per team for a sport
+    /// (`1` singles, `2` Padel doubles, `5` NBA/FIBA, `6` FIVB Volleyball, `11` FIFA/NFL).
     pub const fn regulation_athletes_per_team(sport: SportId) -> u8 {
         match sport {
-            SportId::TennisItf | SportId::PickleballUsapa2026 => 1,
+            SportId::TennisItf | SportId::PickleballUsapa2026 | SportId::TableTennisIttf => 1,
+            SportId::PadelFip => 2,
             SportId::BasketballNbaFiba => 5,
+            SportId::VolleyballFivb => 6,
             SportId::SoccerFifa | SportId::FootballNfl => 11,
         }
     }
@@ -899,7 +908,11 @@ fn build_team_formation(spec: &SportSpec, per_team: usize) -> [AthleteState; MAX
     };
 
     if per_team == 1 {
-        let x_offset = (spec.arena.half_length_x * Fixed64::from_f64(0.65)).max(Fixed64::from_int(3));
+        let x_offset = if spec.arena.half_length_x < Fixed64::from_int(4) {
+            spec.arena.half_length_x * Fixed64::from_f64(0.85)
+        } else {
+            (spec.arena.half_length_x * Fixed64::from_f64(0.65)).max(Fixed64::from_int(3))
+        };
         spawn(&mut athletes, 0, 0, -x_offset, Fixed64::ZERO);
         spawn(&mut athletes, 1, 1, x_offset, Fixed64::ZERO);
         return athletes;
@@ -921,6 +934,29 @@ fn build_team_formation(spec: &SportSpec, per_team: usize) -> [AthleteState; MAX
             // Team 1: mirrored receiver + net partner
             spawn(&mut athletes, 2, 1, base_x, z_off);
             spawn(&mut athletes, 3, 1, net_x, -z_off);
+        }
+        (SportId::PadelFip, 2) => {
+            // Regulation FIP 2v2 Padel alignment (behind 6.95 m service line + net volleyer) inside 10m x 5m.
+            spawn(&mut athletes, 0, 0, Fixed64::from_f64(-7.8), Fixed64::from_f64(-2.2));
+            spawn(&mut athletes, 1, 0, Fixed64::from_f64(-3.2), Fixed64::from_f64(2.2));
+            spawn(&mut athletes, 2, 1, Fixed64::from_f64(7.8), Fixed64::from_f64(2.2));
+            spawn(&mut athletes, 3, 1, Fixed64::from_f64(3.2), Fixed64::from_f64(-2.2));
+        }
+        (SportId::VolleyballFivb, 6) => {
+            // Regulation FIVB 6v6 indoor rotation (3 front-row attackers/blockers + 3 back-row defenders)
+            // cleanly inside 9.0 m x 4.5 m half-bounds and partitioned by the 3.0 m attack line.
+            const VB_6: [(f64, f64); 6] = [
+                (-6.2, 3.0),  // Pos 1: Right-back / server
+                (-1.8, 3.0),  // Pos 2: Right-front (opposite)
+                (-1.8, 0.0),  // Pos 3: Middle blocker
+                (-1.8, -3.0), // Pos 4: Left-front (outside hitter)
+                (-6.2, -3.0), // Pos 5: Left-back
+                (-6.8, 0.0),  // Pos 6: Middle-back (libero)
+            ];
+            for (i, &(x, z)) in VB_6.iter().enumerate() {
+                spawn(&mut athletes, i, 0, Fixed64::from_f64(x), Fixed64::from_f64(z));
+                spawn(&mut athletes, 6 + i, 1, Fixed64::from_f64(-x), Fixed64::from_f64(-z));
+            }
         }
         (SportId::BasketballNbaFiba, 5) => {
             // Full-court 5v5 NBA/FIBA alignment (PG, SG, SF, PF, C) inside 14.325m x 7.62m half-bounds.
@@ -1173,6 +1209,8 @@ fn merge_observations(acc: &mut WorldObservation, step: WorldObservation) {
     acc.hit_net_mesh |= step.hit_net_mesh;
     acc.hit_net_cord |= step.hit_net_cord;
     acc.hit_net_post |= step.hit_net_post;
+    acc.hit_wall_glass |= step.hit_wall_glass;
+    acc.hit_wall_mesh |= step.hit_wall_mesh;
     acc.hit_backboard |= step.hit_backboard;
     acc.hit_rim |= step.hit_rim;
     acc.hit_goal_post |= step.hit_goal_post;
@@ -2071,8 +2109,9 @@ fn eval_ball_deriv(
             accel = accel + omega.cross(vel).scale(magnus_coeff);
         }
 
-        // 3. Deterministic Seeded Knuckleball Vortex Flutter (Soccer when |omega| < 12 rad/s)
-        if spec.sport_id == SportId::SoccerFifa
+        // 3. Deterministic Seeded Knuckleball / Float-Serve Vortex Flutter
+        //    (Soccer FIFA & Volleyball FIVB when |omega| < 12 rad/s in supercritical speed band)
+        if (spec.sport_id == SportId::SoccerFifa || spec.sport_id == SportId::VolleyballFivb)
             && w_norm < Fixed64::from_int(12)
             && v_norm > Fixed64::from_int(8)
         {
@@ -2222,6 +2261,8 @@ fn resolve_swept_ccd(
             CollisionKind::NetMesh => obs.hit_net_mesh = true,
             CollisionKind::NetCord => obs.hit_net_cord = true,
             CollisionKind::NetPost => obs.hit_net_post = true,
+            CollisionKind::WallGlass => obs.hit_wall_glass = true,
+            CollisionKind::WallMesh => obs.hit_wall_mesh = true,
             CollisionKind::Backboard => obs.hit_backboard = true,
             CollisionKind::Rim => obs.hit_rim = true,
             CollisionKind::GoalPost | CollisionKind::Crossbar => obs.hit_goal_post = true,
@@ -2272,6 +2313,10 @@ fn find_earliest_impact(
     if spec.net.present {
         consider(swept_net_posts(spec, p0, p1, vel), &mut best);
         consider(swept_net_plane(spec, p0, p1, vel), &mut best);
+    }
+
+    if spec.enclosure.present {
+        consider(swept_enclosure_walls(spec, p0, p1, vel), &mut best);
     }
 
     if spec.hoop.present {
@@ -2341,11 +2386,11 @@ fn swept_net_plane(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixe
     }
 
     let h_net = net.height_at_z(hit_pos.z);
-    if hit_pos.y - r > h_net {
+    if hit_pos.y - r > h_net || hit_pos.y + r < net.bottom_height {
         return None;
     }
 
-    let cord_band = Fixed64::from_f64(0.055);
+    let cord_band = (net.center_height * Fixed64::from_f64(0.08)).min(Fixed64::from_f64(0.055));
     if hit_pos.y >= h_net - cord_band {
         // Top net cord deflects upward & dampens forward energy
         let normal = Vec3Fixed::new(nx * Fixed64::from_f64(0.82), Fixed64::from_f64(0.57), Fixed64::ZERO).normalized();
@@ -2405,6 +2450,100 @@ fn swept_net_posts(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixe
             }
         }
     }
+    best
+}
+
+fn swept_enclosure_walls(
+    spec: &SportSpec,
+    p0: Vec3Fixed,
+    p1: Vec3Fixed,
+    vel: Vec3Fixed,
+) -> Option<ImpactHit> {
+    let enc = spec.enclosure;
+    let r = spec.ball.radius_m;
+    let mut best: Option<ImpactHit> = None;
+
+    // 1. Back walls at x = +/-back_x (FIP Padel: 3m tempered glass + 1m top wire mesh)
+    for sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let wx = sign * enc.back_x;
+        let d0 = sign * (wx - p0.x);
+        let d1 = sign * (wx - p1.x);
+        let toi = if d0 >= r && d1 < r && (d0 - d1) > Fixed64::ZERO {
+            ((d0 - r) / (d0 - d1)).clamp(Fixed64::ZERO, Fixed64::ONE)
+        } else if d0 <= r + Fixed64::EPSILON && d0 > -r && (vel.x * sign) > Fixed64::ZERO {
+            Fixed64::ZERO
+        } else {
+            continue;
+        };
+
+        let hit_pos = p0.lerp(p1, toi);
+        if hit_pos.z.abs() <= enc.side_z + r && hit_pos.y <= enc.back_wall_height + r {
+            let is_glass = hit_pos.y <= enc.back_glass_height;
+            let cand = ImpactHit {
+                toi,
+                kind: if is_glass {
+                    CollisionKind::WallGlass
+                } else {
+                    CollisionKind::WallMesh
+                },
+                normal: Vec3Fixed::new(-sign, Fixed64::ZERO, Fixed64::ZERO),
+                cor: if is_glass { enc.cor_glass } else { enc.cor_mesh },
+                mu: if is_glass { enc.mu_glass } else { enc.mu_mesh },
+                pos: Vec3Fixed::new(sign * (enc.back_x - r), hit_pos.y, hit_pos.z),
+            };
+            if best.is_none_or(|b| cand.toi < b.toi) {
+                best = Some(cand);
+            }
+        }
+    }
+
+    // 2. Side walls at z = +/-side_z (FIP Padel: stepped 3m/2m glass near back walls, 3m wire mesh mid-court)
+    for sign in [Fixed64::NEG_ONE, Fixed64::ONE] {
+        let wz = sign * enc.side_z;
+        let d0 = sign * (wz - p0.z);
+        let d1 = sign * (wz - p1.z);
+        let toi = if d0 >= r && d1 < r && (d0 - d1) > Fixed64::ZERO {
+            ((d0 - r) / (d0 - d1)).clamp(Fixed64::ZERO, Fixed64::ONE)
+        } else if d0 <= r + Fixed64::EPSILON && d0 > -r && (vel.z * sign) > Fixed64::ZERO {
+            Fixed64::ZERO
+        } else {
+            continue;
+        };
+
+        let hit_pos = p0.lerp(p1, toi);
+        let ax = hit_pos.x.abs();
+        let total_h = if ax >= enc.side_glass_step_x {
+            enc.back_wall_height
+        } else {
+            enc.side_mesh_height
+        };
+        if ax <= enc.back_x + r && hit_pos.y <= total_h + r {
+            let glass_h = if ax >= enc.side_glass_step_x {
+                enc.side_glass_high_h
+            } else if ax >= enc.side_glass_start_x {
+                enc.side_glass_low_h
+            } else {
+                Fixed64::ZERO
+            };
+            let is_glass = hit_pos.y <= glass_h;
+            let cand = ImpactHit {
+                toi,
+                kind: if is_glass {
+                    CollisionKind::WallGlass
+                } else {
+                    CollisionKind::WallMesh
+                },
+                normal: Vec3Fixed::new(Fixed64::ZERO, Fixed64::ZERO, -sign),
+                cor: if is_glass { enc.cor_glass } else { enc.cor_mesh },
+                mu: if is_glass { enc.mu_glass } else { enc.mu_mesh },
+                pos: Vec3Fixed::new(hit_pos.x, hit_pos.y, sign * (enc.side_z - r)),
+            };
+            if best.is_none_or(|b| cand.toi < b.toi) {
+                best = Some(cand);
+            }
+        }
+    }
+
     best
 }
 

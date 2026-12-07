@@ -188,6 +188,30 @@ function main() {
       replacement: 'case DefRebound{}:\n          BasketballState{poss, 24n, sa, sb}',
       expectedFailedLaw: 'L.basketball_def_rebound_flips_and_resets_24',
     }),
+    runSabotageControl({
+      bendBin,
+      name: 'padel-direct-wall-before-bounce-ignored',
+      description: 'Padel direct opponent glass hit before ground bounce erroneously keeps rally live instead of faulting hitter',
+      target: '    case POppGlassHit{}:\n      match bounced_opp:\n        case False{}:\n          PRallyPoint{flip_team(hitter)}',
+      replacement: '    case POppGlassHit{}:\n      match bounced_opp:\n        case False{}:\n          PRallyLive{hitter, False{}}',
+      expectedFailedLaw: 'L.padel_direct_wall_before_bounce_faults_hitter',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'table-tennis-deuce-fails-server-flip',
+      description: 'Table Tennis at 10-10 deuce erroneously keeps the same server instead of alternating every point',
+      target: 'def tt_next_server(in_deuce: Bool, srv: Team, serves_left: Nat) -> Team:\n  match in_deuce:\n    case True{}:\n      flip_team(srv)',
+      replacement: 'def tt_next_server(in_deuce: Bool, srv: Team, serves_left: Nat) -> Team:\n  match in_deuce:\n    case True{}:\n      srv',
+      expectedFailedLaw: 'L.table_tennis_deuce_alternates_every_point',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'volleyball-allow-fourth-touch',
+      description: 'Volleyball 4th consecutive team touch erroneously continues rally at 4 touches instead of awarding FourHits fault',
+      target: '    case 3n+_:\n      vb_award_point(flip_team(active), sa, sb)',
+      replacement: '    case 3n+_:\n      VBState{VBLive{}, sa, sb, srv, active, 4n}',
+      expectedFailedLaw: 'L.volleyball_fourth_touch_faults_and_awards_opponent',
+    }),
   ];
 
   const receipt = {

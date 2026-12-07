@@ -1,5 +1,5 @@
 //! Strongly typed sport presets, physical SI constants, surface parameters, and arena colliders
-//! for all 5 flagship sports executing on the unified `WorldKernel`.
+//! for all 8 sports executing on the unified `WorldKernel`.
 //!
 //! References:
 //! - **Tennis (`TennisItf`)**: ITF Rules of Tennis (Court: 23.77m x 8.23m singles / 10.97m doubles;
@@ -13,6 +13,12 @@
 //!   b=0.085m, m=0.415kg; Rae 2003 / Watts & Moore).
 //! - **Basketball (`BasketballNbaFiba`)**: NBA/FIBA Official Rules (Court: 28.65m x 15.24m; Rim: y=3.048m,
 //!   R=0.2286m, tube r=0.010m; Backboard: 1.83m x 1.07m; Ball: 624g, r=121.3mm; Brancazio 1981).
+//! - **Padel (`PadelFip`)**: FIP Official Rules of Padel (Court: 20m x 10m enclosed by 3m tempered glass
+//!   & 3m/4m welded wire mesh; Net: 0.88m center / 0.92m posts; Ball: 57.5g, r=32.7mm, 135-145cm rebound).
+//! - **Table Tennis (`TableTennisIttf`)**: ITTF Laws of Table Tennis (Table: 2.74m x 1.525m, 23cm rebound
+//!   from 30cm drop; Net: 15.25cm height + 15.25cm overhang; 40+ ABS Ball: 2.7g, r=20mm; Cross 2011).
+//! - **Volleyball (`VolleyballFivb`)**: FIVB Official Volleyball Rules (Court: 18m x 9m, 3m attack line;
+//!   Net: 2.43m top / 1.43m bottom band; Ball: 270g, r=105mm; Reynolds float-serve crisis, Wei et al. 1988).
 
 use crate::fixed::Fixed64;
 
@@ -31,15 +37,21 @@ pub enum SportId {
     SoccerFifa = 2,
     FootballNfl = 3,
     BasketballNbaFiba = 4,
+    PadelFip = 5,
+    TableTennisIttf = 6,
+    VolleyballFivb = 7,
 }
 
 impl SportId {
-    pub const ALL: [SportId; 5] = [
+    pub const ALL: [SportId; 8] = [
         SportId::TennisItf,
         SportId::PickleballUsapa2026,
         SportId::SoccerFifa,
         SportId::FootballNfl,
         SportId::BasketballNbaFiba,
+        SportId::PadelFip,
+        SportId::TableTennisIttf,
+        SportId::VolleyballFivb,
     ];
 
     pub const fn from_u8(v: u8) -> Option<Self> {
@@ -49,6 +61,9 @@ impl SportId {
             2 => Some(Self::SoccerFifa),
             3 => Some(Self::FootballNfl),
             4 => Some(Self::BasketballNbaFiba),
+            5 => Some(Self::PadelFip),
+            6 => Some(Self::TableTennisIttf),
+            7 => Some(Self::VolleyballFivb),
             _ => None,
         }
     }
@@ -60,6 +75,9 @@ impl SportId {
             Self::SoccerFifa => "soccer_fifa",
             Self::FootballNfl => "football_nfl",
             Self::BasketballNbaFiba => "basketball_nba_fiba",
+            Self::PadelFip => "padel_fip",
+            Self::TableTennisIttf => "table_tennis_ittf",
+            Self::VolleyballFivb => "volleyball_fivb",
         }
     }
 }
@@ -78,6 +96,9 @@ pub enum SurfaceKind {
     SoccerWetTurf = 6,
     FootballTurf = 7,
     BasketballHardwood = 8,
+    PadelTurf = 9,
+    TableTennisWood = 10,
+    VolleyballHardwood = 11,
 }
 
 impl SurfaceKind {
@@ -92,6 +113,9 @@ impl SurfaceKind {
             6 => Some(Self::SoccerWetTurf),
             7 => Some(Self::FootballTurf),
             8 => Some(Self::BasketballHardwood),
+            9 => Some(Self::PadelTurf),
+            10 => Some(Self::TableTennisWood),
+            11 => Some(Self::VolleyballHardwood),
             _ => None,
         }
     }
@@ -225,18 +249,49 @@ pub struct ArenaBounds {
     pub containment_y: Fixed64,
 }
 
-/// Parabolic-sag net + net-post collider specification (Tennis & Pickleball).
+/// Parabolic-sag net + net-post collider specification (Tennis, Pickleball, Padel, Table Tennis, Volleyball).
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct NetColliderSpec {
     pub present: bool,
     pub center_height: Fixed64,
     pub post_height: Fixed64,
+    /// Bottom edge of suspended net mesh (`0` for floor-anchored nets, `1.43m` for FIVB Volleyball).
+    pub bottom_height: Fixed64,
     pub post_half_span: Fixed64,
     pub post_radius: Fixed64,
     pub cor_mesh: Fixed64,
     pub cor_cord: Fixed64,
     pub cor_post: Fixed64,
     pub nvz_depth: Fixed64,
+}
+
+/// Walled court enclosure collider specification (FIP Padel tempered glass walls + welded wire mesh).
+///
+/// Sport-blind enclosure parameterized by back/side wall extents, stepped glass heights, and
+/// independent glass vs metallic mesh restitution & friction coefficients.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct EnclosureSpec {
+    pub present: bool,
+    /// Back walls at `x = +/-back_x` (`10.0m` for FIP Padel).
+    pub back_x: Fixed64,
+    /// Side walls at `z = +/-side_z` (`5.0m` for FIP Padel).
+    pub side_z: Fixed64,
+    /// Total height of back wall & back side-wall corner (`4.0m`: `3m` glass + `1m` mesh).
+    pub back_wall_height: Fixed64,
+    /// Height of tempered glass on back walls (`3.0m`).
+    pub back_glass_height: Fixed64,
+    /// Side glass begins at `|x| >= side_glass_start_x` (`6.0m`, i.e., 4m from back wall).
+    pub side_glass_start_x: Fixed64,
+    /// Side glass steps up from `side_glass_low_h` to `side_glass_high_h` at `|x| >= side_glass_step_x` (`8.0m`).
+    pub side_glass_step_x: Fixed64,
+    pub side_glass_high_h: Fixed64,
+    pub side_glass_low_h: Fixed64,
+    /// Total height of side mesh panels along mid-court (`3.0m`).
+    pub side_mesh_height: Fixed64,
+    pub cor_glass: Fixed64,
+    pub mu_glass: Fixed64,
+    pub cor_mesh: Fixed64,
+    pub mu_mesh: Fixed64,
 }
 
 /// Basketball hoop rim torus + tempered glass backboard collider specification.
@@ -321,6 +376,7 @@ pub struct SportSpec {
     pub ball: BallSpec,
     pub arena: ArenaBounds,
     pub net: NetColliderSpec,
+    pub enclosure: EnclosureSpec,
     pub hoop: HoopSpec,
     pub goal: GoalSpec,
     pub team_physics: TeamPhysicsSpec,
@@ -401,6 +457,30 @@ impl SurfaceSpec {
                 athlete_accel: Fixed64::from_f64(16.5),
                 athlete_decel: Fixed64::from_f64(25.0),
             },
+            SurfaceKind::PadelTurf => Self {
+                kind,
+                cor: Fixed64::from_f64(0.77),
+                mu: Fixed64::from_f64(0.56),
+                athlete_max_speed: Fixed64::from_f64(7.2),
+                athlete_accel: Fixed64::from_f64(16.0),
+                athlete_decel: Fixed64::from_f64(22.0),
+            },
+            SurfaceKind::TableTennisWood => Self {
+                kind,
+                cor: Fixed64::from_f64(0.91),
+                mu: Fixed64::from_f64(0.25),
+                athlete_max_speed: Fixed64::from_f64(5.5),
+                athlete_accel: Fixed64::from_f64(18.0),
+                athlete_decel: Fixed64::from_f64(26.0),
+            },
+            SurfaceKind::VolleyballHardwood => Self {
+                kind,
+                cor: Fixed64::from_f64(0.76),
+                mu: Fixed64::from_f64(0.48),
+                athlete_max_speed: Fixed64::from_f64(7.6),
+                athlete_accel: Fixed64::from_f64(16.5),
+                athlete_decel: Fixed64::from_f64(23.0),
+            },
         }
     }
 }
@@ -434,6 +514,7 @@ impl SportSpec {
                         present: true,
                         center_height: Fixed64::from_f64(0.914),
                         post_height: Fixed64::from_f64(1.070),
+                        bottom_height: Fixed64::ZERO,
                         post_half_span: Fixed64::from_f64(6.399),
                         post_radius: Fixed64::from_f64(0.045),
                         cor_mesh: Fixed64::from_f64(0.16),
@@ -441,6 +522,7 @@ impl SportSpec {
                         cor_post: Fixed64::from_f64(0.65),
                         nvz_depth: Fixed64::ZERO,
                     },
+                    enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec::none(),
                     goal: GoalSpec::none(),
                     team_physics: TeamPhysicsSpec::none(),
@@ -471,6 +553,7 @@ impl SportSpec {
                         present: true,
                         center_height: Fixed64::from_f64(0.864),
                         post_height: Fixed64::from_f64(0.914),
+                        bottom_height: Fixed64::ZERO,
                         post_half_span: Fixed64::from_f64(3.353),
                         post_radius: Fixed64::from_f64(0.040),
                         cor_mesh: Fixed64::from_f64(0.14),
@@ -478,6 +561,7 @@ impl SportSpec {
                         cor_post: Fixed64::from_f64(0.62),
                         nvz_depth: Fixed64::from_f64(2.13),
                     },
+                    enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec::none(),
                     goal: GoalSpec::none(),
                     team_physics: TeamPhysicsSpec::none(),
@@ -505,6 +589,7 @@ impl SportSpec {
                         containment_y: Fixed64::from_f64(60.0),
                     },
                     net: NetColliderSpec::none(),
+                    enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec::none(),
                     goal: GoalSpec {
                         present: true,
@@ -561,6 +646,7 @@ impl SportSpec {
                         containment_y: Fixed64::from_f64(60.0),
                     },
                     net: NetColliderSpec::none(),
+                    enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec::none(),
                     goal: GoalSpec {
                         present: true,
@@ -615,6 +701,7 @@ impl SportSpec {
                         containment_y: Fixed64::from_f64(25.0),
                     },
                     net: NetColliderSpec::none(),
+                    enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec {
                         present: true,
                         hoop_x: Fixed64::from_f64(12.75),
@@ -653,6 +740,138 @@ impl SportSpec {
                     },
                 }
             }
+            SportId::PadelFip => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::PadelTurf);
+                let r = 0.0327_f64;
+                let area = core::f64::consts::PI * r * r;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.0575, r, r, r, area, area, 0.6666667, 0.55, 0.55, 0.42, 0.95, 0.18,
+                        AeroModel::StandardSphere,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(10.0),
+                        half_width_z: Fixed64::from_f64(5.0),
+                        singles_half_width_z: Fixed64::from_f64(5.0),
+                        service_line_x: Fixed64::from_f64(6.95),
+                        endzone_line_x: Fixed64::from_f64(10.0),
+                        containment_x: Fixed64::from_f64(18.0),
+                        containment_z: Fixed64::from_f64(12.0),
+                        containment_y: Fixed64::from_f64(20.0),
+                    },
+                    net: NetColliderSpec {
+                        present: true,
+                        center_height: Fixed64::from_f64(0.88),
+                        post_height: Fixed64::from_f64(0.92),
+                        bottom_height: Fixed64::ZERO,
+                        post_half_span: Fixed64::from_f64(5.0),
+                        post_radius: Fixed64::from_f64(0.045),
+                        cor_mesh: Fixed64::from_f64(0.16),
+                        cor_cord: Fixed64::from_f64(0.45),
+                        cor_post: Fixed64::from_f64(0.65),
+                        nvz_depth: Fixed64::ZERO,
+                    },
+                    enclosure: EnclosureSpec {
+                        present: true,
+                        back_x: Fixed64::from_f64(10.0),
+                        side_z: Fixed64::from_f64(5.0),
+                        back_wall_height: Fixed64::from_f64(4.0),
+                        back_glass_height: Fixed64::from_f64(3.0),
+                        side_glass_start_x: Fixed64::from_f64(6.0),
+                        side_glass_step_x: Fixed64::from_f64(8.0),
+                        side_glass_high_h: Fixed64::from_f64(3.0),
+                        side_glass_low_h: Fixed64::from_f64(2.0),
+                        side_mesh_height: Fixed64::from_f64(3.0),
+                        cor_glass: Fixed64::from_f64(0.84),
+                        mu_glass: Fixed64::from_f64(0.22),
+                        cor_mesh: Fixed64::from_f64(0.52),
+                        mu_mesh: Fixed64::from_f64(0.65),
+                    },
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
+            SportId::TableTennisIttf => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::TableTennisWood);
+                let r = 0.020_f64;
+                let area = core::f64::consts::PI * r * r;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.0027, r, r, r, area, area, 0.6666667, 0.48, 0.48, 0.46, 1.0, 0.25,
+                        AeroModel::StandardSphere,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(1.37),
+                        half_width_z: Fixed64::from_f64(0.7625),
+                        singles_half_width_z: Fixed64::from_f64(0.7625),
+                        service_line_x: Fixed64::ZERO,
+                        endzone_line_x: Fixed64::from_f64(1.37),
+                        containment_x: Fixed64::from_f64(8.0),
+                        containment_z: Fixed64::from_f64(6.0),
+                        containment_y: Fixed64::from_f64(6.0),
+                    },
+                    net: NetColliderSpec {
+                        present: true,
+                        center_height: Fixed64::from_f64(0.1525),
+                        post_height: Fixed64::from_f64(0.1525),
+                        bottom_height: Fixed64::ZERO,
+                        post_half_span: Fixed64::from_f64(0.915),
+                        post_radius: Fixed64::from_f64(0.012),
+                        cor_mesh: Fixed64::from_f64(0.12),
+                        cor_cord: Fixed64::from_f64(0.38),
+                        cor_post: Fixed64::from_f64(0.60),
+                        nvz_depth: Fixed64::ZERO,
+                    },
+                    enclosure: EnclosureSpec::none(),
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
+            SportId::VolleyballFivb => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::VolleyballHardwood);
+                let r = 0.105_f64;
+                let area = core::f64::consts::PI * r * r;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.270, r, r, r, area, area, 0.6666667, 0.49, 0.20, 0.36, 0.90, 0.14,
+                        AeroModel::SoccerDragCrisis,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(9.0),
+                        half_width_z: Fixed64::from_f64(4.5),
+                        singles_half_width_z: Fixed64::from_f64(4.5),
+                        service_line_x: Fixed64::from_f64(3.0),
+                        endzone_line_x: Fixed64::from_f64(9.0),
+                        containment_x: Fixed64::from_f64(22.0),
+                        containment_z: Fixed64::from_f64(14.0),
+                        containment_y: Fixed64::from_f64(25.0),
+                    },
+                    net: NetColliderSpec {
+                        present: true,
+                        center_height: Fixed64::from_f64(2.43),
+                        post_height: Fixed64::from_f64(2.43),
+                        bottom_height: Fixed64::from_f64(1.43),
+                        post_half_span: Fixed64::from_f64(4.5),
+                        post_radius: Fixed64::from_f64(0.035),
+                        cor_mesh: Fixed64::from_f64(0.20),
+                        cor_cord: Fixed64::from_f64(0.50),
+                        cor_post: Fixed64::from_f64(0.65),
+                        nvz_depth: Fixed64::ZERO,
+                    },
+                    enclosure: EnclosureSpec::none(),
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
         }
     }
 }
@@ -663,6 +882,7 @@ impl NetColliderSpec {
             present: false,
             center_height: Fixed64::ZERO,
             post_height: Fixed64::ZERO,
+            bottom_height: Fixed64::ZERO,
             post_half_span: Fixed64::ZERO,
             post_radius: Fixed64::ZERO,
             cor_mesh: Fixed64::ZERO,
@@ -681,6 +901,27 @@ impl NetColliderSpec {
         let ratio = (z.abs() / self.post_half_span).min(Fixed64::ONE);
         let ratio_sq = ratio * ratio;
         self.center_height + (self.post_height - self.center_height) * ratio_sq
+    }
+}
+
+impl EnclosureSpec {
+    pub const fn none() -> Self {
+        Self {
+            present: false,
+            back_x: Fixed64::ZERO,
+            side_z: Fixed64::ZERO,
+            back_wall_height: Fixed64::ZERO,
+            back_glass_height: Fixed64::ZERO,
+            side_glass_start_x: Fixed64::ZERO,
+            side_glass_step_x: Fixed64::ZERO,
+            side_glass_high_h: Fixed64::ZERO,
+            side_glass_low_h: Fixed64::ZERO,
+            side_mesh_height: Fixed64::ZERO,
+            cor_glass: Fixed64::ZERO,
+            mu_glass: Fixed64::ZERO,
+            cor_mesh: Fixed64::ZERO,
+            mu_mesh: Fixed64::ZERO,
+        }
     }
 }
 

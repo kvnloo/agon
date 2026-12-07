@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-12-07T09:42:10.192Z",
+  "verifiedAt": "2026-12-07T11:19:14.631Z",
   "summary": {
-    "sportsAndPhysicsSuites": 7,
-    "totalInvariantsProven": 26,
-    "totalReachableStates": 151194,
-    "totalTransitionsChecked": 2097066,
-    "sabotageControlsRefuted": 7
+    "sportsAndPhysicsSuites": 10,
+    "totalInvariantsProven": 36,
+    "totalReachableStates": 218012,
+    "totalTransitionsChecked": 2355096,
+    "sabotageControlsRefuted": 10
   },
   "leanCertificate": "proofs/invariants/lean/AgonLaws.lean",
   "machines": [
@@ -14,7 +14,7 @@
       "reachableStates": 30237,
       "transitionsChecked": 60154,
       "maxDepth": 82,
-      "elapsedMs": 46.31,
+      "elapsedMs": 30.75,
       "allProven": true,
       "results": [
         {
@@ -26,7 +26,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 46.31,
+          "elapsedMs": 30.75,
           "counterexample": null
         },
         {
@@ -38,7 +38,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 46.31,
+          "elapsedMs": 30.75,
           "counterexample": null
         },
         {
@@ -50,7 +50,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 46.31,
+          "elapsedMs": 30.75,
           "counterexample": null
         },
         {
@@ -62,7 +62,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 46.31,
+          "elapsedMs": 30.75,
           "counterexample": null
         },
         {
@@ -74,7 +74,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 46.31,
+          "elapsedMs": 30.75,
           "counterexample": null
         }
       ]
@@ -84,7 +84,7 @@
       "reachableStates": 33311,
       "transitionsChecked": 66532,
       "maxDepth": 144,
-      "elapsedMs": 39.79,
+      "elapsedMs": 26.61,
       "allProven": true,
       "results": [
         {
@@ -96,7 +96,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 39.79,
+          "elapsedMs": 26.61,
           "counterexample": null
         },
         {
@@ -108,7 +108,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 39.79,
+          "elapsedMs": 26.61,
           "counterexample": null
         },
         {
@@ -120,7 +120,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 39.79,
+          "elapsedMs": 26.61,
           "counterexample": null
         },
         {
@@ -132,7 +132,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 39.79,
+          "elapsedMs": 26.61,
           "counterexample": null
         }
       ]
@@ -142,7 +142,7 @@
       "reachableStates": 396,
       "transitionsChecked": 1068,
       "maxDepth": 20,
-      "elapsedMs": 0.49,
+      "elapsedMs": 0.34,
       "allProven": true,
       "results": [
         {
@@ -154,7 +154,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.49,
+          "elapsedMs": 0.34,
           "counterexample": null
         },
         {
@@ -166,7 +166,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.49,
+          "elapsedMs": 0.34,
           "counterexample": null
         },
         {
@@ -178,7 +178,7 @@
           "reachableStates": 396,
           "transitionsChecked": 1068,
           "maxDepth": 20,
-          "elapsedMs": 0.49,
+          "elapsedMs": 0.34,
           "counterexample": null
         }
       ]
@@ -188,7 +188,7 @@
       "reachableStates": 13230,
       "transitionsChecked": 85680,
       "maxDepth": 22,
-      "elapsedMs": 21.98,
+      "elapsedMs": 15.48,
       "allProven": true,
       "results": [
         {
@@ -200,7 +200,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 21.98,
+          "elapsedMs": 15.48,
           "counterexample": null
         },
         {
@@ -212,7 +212,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 21.98,
+          "elapsedMs": 15.48,
           "counterexample": null
         },
         {
@@ -224,7 +224,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 21.98,
+          "elapsedMs": 15.48,
           "counterexample": null
         },
         {
@@ -236,7 +236,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 21.98,
+          "elapsedMs": 15.48,
           "counterexample": null
         }
       ]
@@ -246,7 +246,7 @@
       "reachableStates": 8112,
       "transitionsChecked": 44928,
       "maxDepth": 21,
-      "elapsedMs": 14.22,
+      "elapsedMs": 8.73,
       "allProven": true,
       "results": [
         {
@@ -258,7 +258,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 14.22,
+          "elapsedMs": 8.73,
           "counterexample": null
         },
         {
@@ -270,7 +270,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 14.22,
+          "elapsedMs": 8.73,
           "counterexample": null
         },
         {
@@ -282,7 +282,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 14.22,
+          "elapsedMs": 8.73,
           "counterexample": null
         }
       ]
@@ -292,7 +292,7 @@
       "reachableStates": 65428,
       "transitionsChecked": 1831984,
       "maxDepth": 25,
-      "elapsedMs": 462.13,
+      "elapsedMs": 349.34,
       "allProven": true,
       "results": [
         {
@@ -304,7 +304,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 462.13,
+          "elapsedMs": 349.34,
           "counterexample": null
         },
         {
@@ -316,7 +316,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 462.13,
+          "elapsedMs": 349.34,
           "counterexample": null
         },
         {
@@ -328,7 +328,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 462.13,
+          "elapsedMs": 349.34,
           "counterexample": null
         }
       ]
@@ -338,7 +338,7 @@
       "reachableStates": 480,
       "transitionsChecked": 6720,
       "maxDepth": 9,
-      "elapsedMs": 1.96,
+      "elapsedMs": 1.75,
       "allProven": true,
       "results": [
         {
@@ -350,7 +350,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.96,
+          "elapsedMs": 1.75,
           "counterexample": null
         },
         {
@@ -362,7 +362,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.96,
+          "elapsedMs": 1.75,
           "counterexample": null
         },
         {
@@ -374,7 +374,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.96,
+          "elapsedMs": 1.75,
           "counterexample": null
         },
         {
@@ -386,7 +386,157 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.96,
+          "elapsedMs": 1.75,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "PadelFIP",
+      "reachableStates": 1048,
+      "transitionsChecked": 6288,
+      "maxDepth": 18,
+      "elapsedMs": 2.19,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "padel_direct_wall_always_faults",
+          "description": "FIP Rule 13: hitting opponent glass or wire mesh directly before ground bounce always faults to opponent",
+          "kind": "transition",
+          "machineName": "PadelFIP",
+          "reachableStates": 1048,
+          "transitionsChecked": 6288,
+          "maxDepth": 18,
+          "elapsedMs": 2.19,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "padel_post_bounce_wall_stays_live",
+          "description": "FIP Rule 12: glass or mesh rebound after ground bounce in opponent court stays live without scoring",
+          "kind": "transition",
+          "machineName": "PadelFIP",
+          "reachableStates": 1048,
+          "transitionsChecked": 6288,
+          "maxDepth": 18,
+          "elapsedMs": 2.19,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "padel_golden_point_and_terminal_absorption",
+          "description": "FIP Golden Point (Punto de Oro) never enters Advantage and Over strictly absorbs all transitions",
+          "kind": "transition",
+          "machineName": "PadelFIP",
+          "reachableStates": 1048,
+          "transitionsChecked": 6288,
+          "maxDepth": 18,
+          "elapsedMs": 2.19,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "TableTennisITTF",
+      "reachableStates": 5252,
+      "transitionsChecked": 15676,
+      "maxDepth": 63,
+      "elapsedMs": 4.48,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "table_tennis_game_win_requires_11_and_margin_2",
+          "description": "ITTF Law 2.11: completed game always satisfies winner >= 11 && winner - loser >= 2; Over requires majority of games",
+          "kind": "state",
+          "machineName": "TableTennisITTF",
+          "reachableStates": 5252,
+          "transitionsChecked": 15676,
+          "maxDepth": 63,
+          "elapsedMs": 4.48,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "table_tennis_server_rotation_two_normal_one_deuce",
+          "description": "ITTF Law 2.13.3: server rotates every 2 points below 10-10 and every 1 point at/after 10-10 deuce; ServiceLet preserves score & server",
+          "kind": "transition",
+          "machineName": "TableTennisITTF",
+          "reachableStates": 5252,
+          "transitionsChecked": 15676,
+          "maxDepth": 63,
+          "elapsedMs": 4.48,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "table_tennis_terminal_absorption",
+          "description": "Once Table Tennis match reaches Over, further points and lets are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "TableTennisITTF",
+          "reachableStates": 5252,
+          "transitionsChecked": 15676,
+          "maxDepth": 63,
+          "elapsedMs": 4.48,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "VolleyballFIVB",
+      "reachableStates": 60518,
+      "transitionsChecked": 236066,
+      "maxDepth": 52,
+      "elapsedMs": 75.46,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "volleyball_touches_never_exceed_three",
+          "description": "FIVB Rule 9.1: team touch count strictly stays in [0, 3]; a 4th touch triggers FourHits fault",
+          "kind": "state",
+          "machineName": "VolleyballFIVB",
+          "reachableStates": 60518,
+          "transitionsChecked": 236066,
+          "maxDepth": 52,
+          "elapsedMs": 75.46,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "volleyball_block_exempt_from_three_touches",
+          "description": "FIVB Rule 14.4.1: BlockTouch leaves team touch count at 0 and allows 3 subsequent team touches",
+          "kind": "transition",
+          "machineName": "VolleyballFIVB",
+          "reachableStates": 60518,
+          "transitionsChecked": 236066,
+          "maxDepth": 52,
+          "elapsedMs": 75.46,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "volleyball_set_targets_25_and_deciding_15_plus_rotation",
+          "description": "FIVB Rules 6.2 & 7.6.2: regular sets require >=25 by 2, deciding 5th set requires >=15 by 2, and side-out rotates clockwise mod 6",
+          "kind": "state",
+          "machineName": "VolleyballFIVB",
+          "reachableStates": 60518,
+          "transitionsChecked": 236066,
+          "maxDepth": 52,
+          "elapsedMs": 75.46,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "volleyball_terminal_absorption",
+          "description": "Once Volleyball match reaches Over (3 sets won), all further events are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "VolleyballFIVB",
+          "reachableStates": 60518,
+          "transitionsChecked": 236066,
+          "maxDepth": 52,
+          "elapsedMs": 75.46,
           "counterexample": null
         }
       ]
@@ -399,7 +549,7 @@
       "description": "Pickleball set win drops win-by-2 margin check (margin-violation sabotage)",
       "invariantName": "pickleball_over_requires_target_and_margin",
       "refuted": true,
-      "elapsedMs": 20.82,
+      "elapsedMs": 17.03,
       "reachableBeforeRefutation": 24069,
       "counterexample": {
         "stepCount": 32,
@@ -1860,7 +2010,7 @@
       "description": "Tennis (ITF) opponent winning from Ad loses set/game instead of returning to Deuce",
       "invariantName": "tennis_deuce_ad_symmetry",
       "refuted": true,
-      "elapsedMs": 37.9,
+      "elapsedMs": 26.39,
       "reachableBeforeRefutation": 33311,
       "counterexample": {
         "stepCount": 8,
@@ -2247,7 +2397,7 @@
       "description": "Soccer FullTime fails to absorb GoalA event",
       "invariantName": "soccer_fulltime_absorption",
       "refuted": true,
-      "elapsedMs": 0.3,
+      "elapsedMs": 0.31,
       "reachableBeforeRefutation": 396,
       "counterexample": {
         "stepCount": 11,
@@ -2496,7 +2646,7 @@
       "description": "American Football 4th-down short of line-to-gain fails to flip possession",
       "invariantName": "football_fourth_down_turnover_flips_possession",
       "refuted": true,
-      "elapsedMs": 9.76,
+      "elapsedMs": 10.3,
       "reachableBeforeRefutation": 8805,
       "counterexample": {
         "stepCount": 4,
@@ -2609,7 +2759,7 @@
       "description": "Basketball shot-clock expiration resets 24s without flipping possession",
       "invariantName": "basketball_shot_clock_expiry_flips_and_resets",
       "refuted": true,
-      "elapsedMs": 5.76,
+      "elapsedMs": 4.35,
       "reachableBeforeRefutation": 5208,
       "counterexample": {
         "stepCount": 2,
@@ -2674,7 +2824,7 @@
       "description": "FIFA Law 11 offside detector erroneously flags attacker standing in own half",
       "invariantName": "soccer_offside_requires_all_three_fifa_law11_clauses",
       "refuted": true,
-      "elapsedMs": 1.78,
+      "elapsedMs": 1.57,
       "reachableBeforeRefutation": 480,
       "counterexample": {
         "stepCount": 1,
@@ -2750,7 +2900,7 @@
       "description": "Basketball defensive rebound erroneously fails to flip possession to defending team",
       "invariantName": "basketball_rebound_and_screen_possession_laws",
       "refuted": true,
-      "elapsedMs": 1.42,
+      "elapsedMs": 1.11,
       "reachableBeforeRefutation": 480,
       "counterexample": {
         "stepCount": 1,
@@ -2813,6 +2963,1022 @@
           "lastAheadDef2": false,
           "lastScreenLegal": true,
           "lastScreenerSpeedDm": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "PadelFIP",
+      "name": "padel-direct-wall-no-fault",
+      "description": "Padel FIP direct wall hit before ground bounce erroneously stays live without faulting",
+      "invariantName": "padel_direct_wall_always_faults",
+      "refuted": true,
+      "elapsedMs": 1.47,
+      "reachableBeforeRefutation": 1104,
+      "counterexample": {
+        "stepCount": 1,
+        "initialState": {
+          "mode": "GoldenPoint",
+          "phase": "Live",
+          "winner": null,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 0,
+          "ptsB": 0,
+          "hitter": "A",
+          "bouncedOpp": false,
+          "lastWallFault": false,
+          "lastWallLive": false
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "HitWallGlass"
+            },
+            "fromState": {
+              "mode": "GoldenPoint",
+              "phase": "Live",
+              "winner": null,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 0,
+              "ptsB": 0,
+              "hitter": "A",
+              "bouncedOpp": false,
+              "lastWallFault": false,
+              "lastWallLive": false
+            },
+            "toState": {
+              "mode": "GoldenPoint",
+              "phase": "Live",
+              "winner": null,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 0,
+              "ptsB": 0,
+              "hitter": "A",
+              "bouncedOpp": false,
+              "lastWallFault": false,
+              "lastWallLive": true
+            }
+          }
+        ],
+        "failingState": {
+          "mode": "GoldenPoint",
+          "phase": "Live",
+          "winner": null,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 0,
+          "ptsB": 0,
+          "hitter": "A",
+          "bouncedOpp": false,
+          "lastWallFault": false,
+          "lastWallLive": true
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "TableTennisITTF",
+      "name": "table-tennis-deuce-no-flip",
+      "description": "Table Tennis ITTF 10-10 deuce erroneously keeps 2-serve rotation instead of flipping every point",
+      "invariantName": "table_tennis_server_rotation_two_normal_one_deuce",
+      "refuted": true,
+      "elapsedMs": 3.43,
+      "reachableBeforeRefutation": 5252,
+      "counterexample": {
+        "stepCount": 21,
+        "initialState": {
+          "phase": "Live",
+          "winner": null,
+          "gamesToWin": 2,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 0,
+          "ptsB": 0,
+          "lastWinPts": 0,
+          "lastLosePts": 0,
+          "gameStartServer": "A",
+          "server": "A"
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 0,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 1,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 1,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 2,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 2,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 3,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 3,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 4,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 5,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 4,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 5,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 6,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 5,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 6,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 7,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 6,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 7,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 8,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 7,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 8,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 9,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 8,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 9,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 10,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 9,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 11,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 0,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 1,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 12,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 1,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 2,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 13,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 2,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 3,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 14,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 3,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 4,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 15,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 4,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 5,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 16,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 5,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 6,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 17,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 6,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 7,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 18,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 7,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 8,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 19,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 8,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 9,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            }
+          },
+          {
+            "step": 20,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 9,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "B"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 10,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          },
+          {
+            "step": 21,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 10,
+              "ptsB": 10,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 11,
+              "ptsB": 10,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "gameStartServer": "A",
+              "server": "A"
+            }
+          }
+        ],
+        "failingState": {
+          "phase": "Live",
+          "winner": null,
+          "gamesToWin": 2,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 11,
+          "ptsB": 10,
+          "lastWinPts": 0,
+          "lastLosePts": 0,
+          "gameStartServer": "A",
+          "server": "A"
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "VolleyballFIVB",
+      "name": "volleyball-allow-fourth-touch",
+      "description": "Volleyball FIVB erroneously permits a 4th consecutive team touch without calling FourHits",
+      "invariantName": "volleyball_touches_never_exceed_three",
+      "refuted": true,
+      "elapsedMs": 88.8,
+      "reachableBeforeRefutation": 76746,
+      "counterexample": {
+        "stepCount": 4,
+        "initialState": {
+          "phase": "Live",
+          "winner": null,
+          "setsA": 0,
+          "setsB": 0,
+          "ptsA": 22,
+          "ptsB": 22,
+          "lastWinPts": 0,
+          "lastLosePts": 0,
+          "lastSetWasDeciding": false,
+          "servingTeam": "A",
+          "rotA": 0,
+          "activeSide": "B",
+          "touches": 0,
+          "lastWasBlock": false,
+          "lastFault": "None"
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "TeamTouch"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 0,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 1,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "TeamTouch"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 1,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 2,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "TeamTouch"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 2,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 3,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "type": "TeamTouch"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 3,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "setsA": 0,
+              "setsB": 0,
+              "ptsA": 22,
+              "ptsB": 22,
+              "lastWinPts": 0,
+              "lastLosePts": 0,
+              "lastSetWasDeciding": false,
+              "servingTeam": "A",
+              "rotA": 0,
+              "activeSide": "B",
+              "touches": 4,
+              "lastWasBlock": false,
+              "lastFault": "None"
+            }
+          }
+        ],
+        "failingState": {
+          "phase": "Live",
+          "winner": null,
+          "setsA": 0,
+          "setsB": 0,
+          "ptsA": 22,
+          "ptsB": 22,
+          "lastWinPts": 0,
+          "lastLosePts": 0,
+          "lastSetWasDeciding": false,
+          "servingTeam": "A",
+          "rotA": 0,
+          "activeSide": "B",
+          "touches": 4,
+          "lastWasBlock": false,
+          "lastFault": "None"
         },
         "reason": "Predicate returned false"
       }

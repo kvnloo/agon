@@ -16,6 +16,9 @@ extern "C" {
 #define AGON_SPORT_SOCCER_FIFA         2
 #define AGON_SPORT_FOOTBALL_NFL        3
 #define AGON_SPORT_BASKETBALL_NBA_FIBA 4
+#define AGON_SPORT_PADEL_FIP           5
+#define AGON_SPORT_TABLE_TENNIS_ITTF   6
+#define AGON_SPORT_VOLLEYBALL_FIVB     7
 
 /* Surface IDs (pass 255 for sport default) */
 #define AGON_SURFACE_DEFAULT           255
@@ -28,6 +31,22 @@ extern "C" {
 #define AGON_SURFACE_SOCCER_WET_TURF   6
 #define AGON_SURFACE_FOOTBALL_TURF     7
 #define AGON_SURFACE_BASKETBALL_WOOD   8
+#define AGON_SURFACE_PADEL_TURF        9
+#define AGON_SURFACE_TABLE_TENNIS_WOOD 10
+#define AGON_SURFACE_VOLLEYBALL_WOOD   11
+
+/* Collision Kinds */
+#define AGON_COLLISION_NONE            0
+#define AGON_COLLISION_GROUND          1
+#define AGON_COLLISION_NET_MESH        2
+#define AGON_COLLISION_NET_CORD        3
+#define AGON_COLLISION_NET_POST        4
+#define AGON_COLLISION_BACKBOARD       5
+#define AGON_COLLISION_RIM             6
+#define AGON_COLLISION_GOAL_POST       7
+#define AGON_COLLISION_CROSSBAR        8
+#define AGON_COLLISION_WALL_GLASS      9
+#define AGON_COLLISION_WALL_MESH       10
 
 /* Rule Phases */
 #define AGON_PHASE_IDLE                0

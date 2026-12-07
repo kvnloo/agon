@@ -32,6 +32,8 @@ constant uint COL_BACKBOARD = 5u;
 constant uint COL_RIM = 6u;
 constant uint COL_GOAL_POST = 7u;
 constant uint COL_CROSSBAR = 8u;
+constant uint COL_WALL_GLASS = 9u;
+constant uint COL_WALL_MESH = 10u;
 
 struct GpuSportParams {
     uint sport_id;
@@ -106,13 +108,13 @@ struct GpuSportParams {
 
     float goal_post_radius;
     float goal_cor_post;
-    uint _pad0;
-    uint _pad1;
+    uint enclosure_present;
+    float net_bottom_height;
 
-    uint _pad2;
-    uint _pad3;
-    uint _pad4;
-    uint _pad5;
+    float wall_cor_glass;
+    float wall_mu_glass;
+    float wall_cor_mesh;
+    float wall_mu_mesh;
 };
 
 struct GpuWorldState {
@@ -213,7 +215,7 @@ inline BallDeriv eval_ball_deriv(
             accel += cross(omega, vel) * magnus_coeff;
         }
 
-        if (p.sport_id == 2u && w_norm < 12.0f && v_norm > 8.0f) {
+        if ((p.sport_id == 2u || p.sport_id == 7u) && w_norm < 12.0f && v_norm > 8.0f) {
             float3 v_hat = vel / v_norm;
             float phase_seed = float(rng_seed_lo ^ 0x7f4a7c15u) * 2.3283064365386963e-10f;
             float t_sec = float(tick) * p.dt;
@@ -378,12 +380,13 @@ inline ImpactHit swept_net_plane(constant GpuSportParams& p, float3 p0, float3 p
     if (fabs(hit_pos.z) > p.net_post_half_span) return out;
     float ratio = min(fabs(hit_pos.z) / max(p.net_post_half_span, EPS), 1.0f);
     float h_net = p.net_center_height + (p.net_post_height - p.net_center_height) * ratio * ratio;
-    if (hit_pos.y - r > h_net) return out;
+    if (hit_pos.y - r > h_net || hit_pos.y + r < p.net_bottom_height) return out;
 
     out.hit = true;
     out.toi = toi;
     out.pos = float3(nx * r, hit_pos.y, hit_pos.z);
-    if (hit_pos.y >= h_net - 0.055f) {
+    float cord_band = min(p.net_center_height * 0.08f, 0.055f);
+    if (hit_pos.y >= h_net - cord_band) {
         out.kind = COL_NET_CORD;
         out.normal = safe_norm(float3(nx * 0.82f, 0.57f, 0.0f));
         out.cor = p.net_cor_cord;
@@ -590,11 +593,86 @@ inline ImpactHit swept_goal(constant GpuSportParams& p, float3 p0, float3 p1, fl
     return best;
 }
 
+inline ImpactHit swept_enclosure_walls(constant GpuSportParams& p, float3 p0, float3 p1, float3 vel) {
+    ImpactHit best;
+    best.hit = false;
+    float r = p.radius_m;
+    float back_x = p.half_length_x;
+    float side_z = p.half_width_z;
+    float back_glass_h = 3.0f;
+    float back_wall_h = 4.0f;
+    float side_glass_start_x = max(back_x - 4.0f, 0.0f);
+    float side_glass_step_x = max(back_x - 2.0f, 0.0f);
+
+    for (int s = -1; s <= 1; s += 2) {
+        float sf = float(s);
+        float wx = sf * back_x;
+        float d0 = sf * (wx - p0.x);
+        float d1 = sf * (wx - p1.x);
+        float toi = -1.0f;
+        if (d0 >= r && d1 < r && (d0 - d1) > 0.0f) {
+            toi = clamp((d0 - r) / (d0 - d1), 0.0f, 1.0f);
+        } else if (d0 <= r + EPS && d0 > -r && (vel.x * sf) > 0.0f) {
+            toi = 0.0f;
+        }
+        if (toi >= 0.0f) {
+            float3 hp = mix(p0, p1, toi);
+            if (fabs(hp.z) <= side_z + r && hp.y <= back_wall_h + r) {
+                bool is_glass = hp.y <= back_glass_h;
+                ImpactHit cand;
+                cand.hit = true;
+                cand.toi = toi;
+                cand.kind = is_glass ? COL_WALL_GLASS : COL_WALL_MESH;
+                cand.normal = float3(-sf, 0.0f, 0.0f);
+                cand.cor = is_glass ? p.wall_cor_glass : p.wall_cor_mesh;
+                cand.mu = is_glass ? p.wall_mu_glass : p.wall_mu_mesh;
+                cand.pos = float3(sf * (back_x - r), hp.y, hp.z);
+                consider_hit(best, cand);
+            }
+        }
+    }
+
+    for (int s = -1; s <= 1; s += 2) {
+        float sf = float(s);
+        float wz = sf * side_z;
+        float d0 = sf * (wz - p0.z);
+        float d1 = sf * (wz - p1.z);
+        float toi = -1.0f;
+        if (d0 >= r && d1 < r && (d0 - d1) > 0.0f) {
+            toi = clamp((d0 - r) / (d0 - d1), 0.0f, 1.0f);
+        } else if (d0 <= r + EPS && d0 > -r && (vel.z * sf) > 0.0f) {
+            toi = 0.0f;
+        }
+        if (toi >= 0.0f) {
+            float3 hp = mix(p0, p1, toi);
+            float ax = fabs(hp.x);
+            float total_h = (ax >= side_glass_step_x) ? back_wall_h : back_glass_h;
+            if (ax <= back_x + r && hp.y <= total_h + r) {
+                float glass_h = (ax >= side_glass_step_x) ? 3.0f : ((ax >= side_glass_start_x) ? 2.0f : 0.0f);
+                bool is_glass = hp.y <= glass_h;
+                ImpactHit cand;
+                cand.hit = true;
+                cand.toi = toi;
+                cand.kind = is_glass ? COL_WALL_GLASS : COL_WALL_MESH;
+                cand.normal = float3(0.0f, 0.0f, -sf);
+                cand.cor = is_glass ? p.wall_cor_glass : p.wall_cor_mesh;
+                cand.mu = is_glass ? p.wall_mu_glass : p.wall_mu_mesh;
+                cand.pos = float3(hp.x, hp.y, sf * (side_z - r));
+                consider_hit(best, cand);
+            }
+        }
+    }
+    return best;
+}
+
 inline ImpactHit find_earliest_impact(constant GpuSportParams& p, float3 p0, float3 p1, float3 vel) {
     ImpactHit best = swept_ground(p, p0, p1, vel);
     if (p.net_present != 0u) {
         consider_hit(best, swept_net_posts(p, p0, p1, vel));
         consider_hit(best, swept_net_plane(p, p0, p1, vel));
+    }
+    if (p.enclosure_present != 0u) {
+        consider_hit(best, swept_enclosure_walls(p, p0, p1, vel));
     }
     if (p.hoop_present != 0u) {
         consider_hit(best, swept_backboards(p, p0, p1, vel));

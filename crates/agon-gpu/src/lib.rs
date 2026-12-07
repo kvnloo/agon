@@ -545,6 +545,21 @@ pub fn canonical_launch_for_sport(sport: SportId) -> (Vec3Fixed, Vec3Fixed, Vec3
             Vec3Fixed::from_f64(6.4, 7.2, -0.1),
             Vec3Fixed::from_f64(0.0, 0.0, 24.0),
         ),
+        SportId::PadelFip => (
+            Vec3Fixed::from_f64(-7.5, 1.4, -1.2),
+            Vec3Fixed::from_f64(22.0, 2.8, 1.5),
+            Vec3Fixed::from_f64(0.0, 0.0, -160.0),
+        ),
+        SportId::TableTennisIttf => (
+            Vec3Fixed::from_f64(-1.25, 0.28, 0.1),
+            Vec3Fixed::from_f64(14.0, 1.8, -0.5),
+            Vec3Fixed::from_f64(0.0, 0.0, -520.0),
+        ),
+        SportId::VolleyballFivb => (
+            Vec3Fixed::from_f64(-8.2, 2.6, 0.4),
+            Vec3Fixed::from_f64(15.5, 5.2, -0.3),
+            Vec3Fixed::from_f64(0.0, 1.5, 0.0),
+        ),
     }
 }
 

@@ -7,6 +7,9 @@
 //! - Soccer (FIFA — Reynolds drag crisis, Magnus curve, deterministic knuckleball)
 //! - American Football (NFL — prolate spheroid gyroscopic spiral stability, 4-down rules)
 //! - Basketball (NBA/FIBA — rim torus backspin gear-effect, 24s shot clock)
+//! - Padel (FIP — tempered glass walls + welded wire mesh enclosure, Golden Point)
+//! - Table Tennis (ITTF — 40+ ABS ultra-high-spin Magnus, 11-pt / 2-serve / 1-deuce)
+//! - Volleyball (FIVB — float-serve Reynolds drag crisis, suspended net, 3-touch & block exemption)
 //!
 //! Zero external runtime dependencies. Deterministic Q32.32 fixed-point (`Fixed64`) arithmetic
 //! with FNV-1a 64-bit state hashing for bit-identical GGPO rollback networking and RL simulation.
@@ -39,13 +42,16 @@ pub use rollback::{
 };
 pub use rules::{
     BasketballConfig, BasketballEvent, BasketballRuleProfile, BasketballState, CourtSide,
-    FaultReason, FootballConfig, FootballEvent, FootballRuleProfile, FootballState,
-    Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State,
-    PickleballScoringMode, PlayerId, RuleKernel, RulePhase, RuleProfile, RuleProvenance,
-    RuleResult, SoccerConfig, SoccerEvent, SoccerRuleProfile, SoccerState, TennisConfig,
-    TennisEvent, TennisRuleProfile, TennisServeOutcome, TennisState,
+    FaultReason, FootballConfig, FootballEvent, FootballRuleProfile, FootballState, PadelConfig,
+    PadelEvent, PadelRuleProfile, PadelState, Pickleball2026Config, Pickleball2026Event,
+    Pickleball2026RuleProfile, Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel,
+    RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig, SoccerEvent,
+    SoccerRuleProfile, SoccerState, TableTennisConfig, TableTennisEvent, TableTennisRuleProfile,
+    TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent, TennisRuleProfile,
+    TennisServeOutcome, TennisState, VolleyballConfig, VolleyballEvent, VolleyballRuleProfile,
+    VolleyballState,
 };
 pub use sports::{
-    AeroModel, ArenaBounds, BallSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId, SportSpec,
-    SurfaceKind, SurfaceSpec, TeamPhysicsSpec,
+    AeroModel, ArenaBounds, BallSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId,
+    SportSpec, SurfaceKind, SurfaceSpec, TeamPhysicsSpec,
 };

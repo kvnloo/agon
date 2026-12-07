@@ -29,6 +29,8 @@ static constexpr uint32_t COL_BACKBOARD = 5u;
 static constexpr uint32_t COL_RIM = 6u;
 static constexpr uint32_t COL_GOAL_POST = 7u;
 static constexpr uint32_t COL_CROSSBAR = 8u;
+static constexpr uint32_t COL_WALL_GLASS = 9u;
+static constexpr uint32_t COL_WALL_MESH = 10u;
 
 struct alignas(16) GpuSportParams {
     uint32_t sport_id;
@@ -103,13 +105,13 @@ struct alignas(16) GpuSportParams {
 
     float goal_post_radius;
     float goal_cor_post;
-    uint32_t _pad0;
-    uint32_t _pad1;
+    uint32_t enclosure_present;
+    float net_bottom_height;
 
-    uint32_t _pad2;
-    uint32_t _pad3;
-    uint32_t _pad4;
-    uint32_t _pad5;
+    float wall_cor_glass;
+    float wall_mu_glass;
+    float wall_cor_mesh;
+    float wall_mu_mesh;
 };
 
 struct alignas(16) GpuWorldState {
@@ -208,7 +210,7 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
             accel = add3(accel, mul3(cross3(omega, vel), p.magnus_k_r * (v_norm / denom)));
         }
 
-        if (p.sport_id == 2u && w_norm < 12.0f && v_norm > 8.0f) {
+        if ((p.sport_id == 2u || p.sport_id == 7u) && w_norm < 12.0f && v_norm > 8.0f) {
             v3 v_hat = mul3(vel, 1.0f / v_norm);
             float phase_seed = static_cast<float>(seed_lo ^ 0x7f4a7c15u) * 2.3283064365386963e-10f;
             float t_sec = static_cast<float>(tick) * p.dt;
@@ -349,12 +351,67 @@ __device__ __forceinline__ ImpactHit find_earliest_impact(const GpuSportParams& 
             if (fabsf(hp.z) <= p.net_post_half_span) {
                 float ratio = fminf(fabsf(hp.z) / fmaxf(p.net_post_half_span, EPS), 1.0f);
                 float h_net = p.net_center_height + (p.net_post_height - p.net_center_height) * ratio * ratio;
-                if (hp.y - r <= h_net) {
-                    if (hp.y >= h_net - 0.055f) {
+                if (hp.y - r <= h_net && hp.y + r >= p.net_bottom_height) {
+                    float cord_band = fminf(p.net_center_height * 0.08f, 0.055f);
+                    if (hp.y >= h_net - cord_band) {
                         consider_hit(best, {true, toi, COL_NET_CORD, safe_norm(mk3(nx * 0.82f, 0.57f, 0.0f)), p.net_cor_cord, 0.35f, mk3(nx * r, hp.y, hp.z)});
                     } else {
                         consider_hit(best, {true, toi, COL_NET_MESH, mk3(nx, 0.0f, 0.0f), p.net_cor_mesh, 0.45f, mk3(nx * r, hp.y, hp.z)});
                     }
+                }
+            }
+        }
+    }
+
+    if (p.enclosure_present != 0u) {
+        float back_x = p.half_length_x;
+        float side_z = p.half_width_z;
+        float back_glass_h = 3.0f;
+        float back_wall_h = 4.0f;
+        float side_glass_start_x = fmaxf(back_x - 4.0f, 0.0f);
+        float side_glass_step_x = fmaxf(back_x - 2.0f, 0.0f);
+        for (int s = -1; s <= 1; s += 2) {
+            float sf = float(s);
+            float wx = sf * back_x;
+            float d0 = sf * (wx - p0.x), d1 = sf * (wx - p1.x);
+            float toi = -1.0f;
+            if (d0 >= r && d1 < r && (d0 - d1) > 0.0f) toi = clampf((d0 - r) / (d0 - d1), 0.0f, 1.0f);
+            else if (d0 <= r + EPS && d0 > -r && (vel.x * sf) > 0.0f) toi = 0.0f;
+            if (toi >= 0.0f) {
+                v3 hp = lerp3(p0, p1, toi);
+                if (fabsf(hp.z) <= side_z + r && hp.y <= back_wall_h + r) {
+                    bool is_glass = hp.y <= back_glass_h;
+                    consider_hit(best, {
+                        true, toi, is_glass ? COL_WALL_GLASS : COL_WALL_MESH,
+                        mk3(-sf, 0.0f, 0.0f),
+                        is_glass ? p.wall_cor_glass : p.wall_cor_mesh,
+                        is_glass ? p.wall_mu_glass : p.wall_mu_mesh,
+                        mk3(sf * (back_x - r), hp.y, hp.z)
+                    });
+                }
+            }
+        }
+        for (int s = -1; s <= 1; s += 2) {
+            float sf = float(s);
+            float wz = sf * side_z;
+            float d0 = sf * (wz - p0.z), d1 = sf * (wz - p1.z);
+            float toi = -1.0f;
+            if (d0 >= r && d1 < r && (d0 - d1) > 0.0f) toi = clampf((d0 - r) / (d0 - d1), 0.0f, 1.0f);
+            else if (d0 <= r + EPS && d0 > -r && (vel.z * sf) > 0.0f) toi = 0.0f;
+            if (toi >= 0.0f) {
+                v3 hp = lerp3(p0, p1, toi);
+                float ax = fabsf(hp.x);
+                float total_h = (ax >= side_glass_step_x) ? back_wall_h : back_glass_h;
+                if (ax <= back_x + r && hp.y <= total_h + r) {
+                    float glass_h = (ax >= side_glass_step_x) ? 3.0f : ((ax >= side_glass_start_x) ? 2.0f : 0.0f);
+                    bool is_glass = hp.y <= glass_h;
+                    consider_hit(best, {
+                        true, toi, is_glass ? COL_WALL_GLASS : COL_WALL_MESH,
+                        mk3(0.0f, 0.0f, -sf),
+                        is_glass ? p.wall_cor_glass : p.wall_cor_mesh,
+                        is_glass ? p.wall_mu_glass : p.wall_mu_mesh,
+                        mk3(hp.x, hp.y, sf * (side_z - r))
+                    });
                 }
             }
         }

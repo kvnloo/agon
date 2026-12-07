@@ -3,9 +3,13 @@
 import time
 from agon import (
     AgonLib,
+    COLLISION_WALL_GLASS,
     SPORT_BASKETBALL_NBA_FIBA,
+    SPORT_PADEL_FIP,
     SPORT_SOCCER_FIFA,
+    SPORT_TABLE_TENNIS_ITTF,
     SPORT_TENNIS_ITF,
+    SPORT_VOLLEYBALL_FIVB,
     SURFACE_TENNIS_CLAY,
 )
 
@@ -61,6 +65,27 @@ def main() -> None:
         assert soccer.set_athlete_pose(9, 36.5, 0.0)
         mask_on = soccer.soccer_offside_mask(0, 7)
         assert (mask_on & (1 << 9)) == 0, f"Level striker must be ONSIDE, got {mask_on:#x}"
+
+    # 2c. Community Sports Pack #1 (Padel glass wall, Table Tennis 40mm Magnus, Volleyball 6v6)
+    with lib.world(SPORT_PADEL_FIP, seed=13, athletes_per_team=2) as padel:
+        assert padel.active_athletes == 4
+        padel.launch((8.5, 1.5, 0.0), (20.0, 0.5, 0.0), (0.0, 0.0, 0.0))
+        hit_glass = False
+        for _ in range(40):
+            s = padel.step(1)
+            if s.collision_kind == COLLISION_WALL_GLASS:
+                hit_glass = True
+                break
+        assert hit_glass, "Padel drive into back glass wall must emit COLLISION_WALL_GLASS"
+    with lib.world(SPORT_TABLE_TENNIS_ITTF, seed=14) as tt:
+        tt.launch((-1.2, 0.25, 0.0), (16.0, 1.6, 0.0), (0.0, 0.0, -600.0))
+        s = tt.step(60)
+        assert s.state_hash != 0
+    with lib.world(SPORT_VOLLEYBALL_FIVB, seed=15, athletes_per_team=6) as vb:
+        assert vb.active_athletes == 12
+        vb.launch((-8.0, 2.6, 0.0), (15.0, 5.0, 0.0), (0.0, 1.5, 0.0))
+        s = vb.step(120)
+        assert s.state_hash != 0
 
     # 3. 2,048-world multi-core parallel SoA batch from Python (491,520 world-steps!)
     with lib.batch(SPORT_TENNIS_ITF, count=2048, seed=7) as batch:

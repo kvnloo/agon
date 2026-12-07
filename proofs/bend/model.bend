@@ -663,3 +663,203 @@ def soccer_is_offside(in_opp_half: Bool, ahead_of_ball: Bool, ahead_of_second_la
 
 def separate_gap(+dist: Nat, +min_dist: Nat) -> Nat:
   nat_max(dist, min_dist)
+
+# --- 9. Community Sports Pack #1: Padel (FIP), Table Tennis (ITTF), Volleyball (FIVB) (A-06) ---
+
+# 9a. Padel (FIP — Glass Walls, Wire Mesh & Golden Point)
+
+type PadelRallyState is Data:
+  PRallyLive{hitter: Team, bounced_opp: Bool}
+  PRallyPoint{winner: Team}
+
+type PadelRallyEvent is Data:
+  POppGroundBounce{}
+  POppGlassHit{}
+  POppMeshHit{}
+  POwnGlassBoast{}
+  POwnMeshHit{}
+
+def padel_rally_live(ev: PadelRallyEvent, +hitter: Team, bounced_opp: Bool) -> PadelRallyState:
+  match ev:
+    case POppGroundBounce{}:
+      match bounced_opp:
+        case False{}:
+          PRallyLive{hitter, True{}}
+        case True{}:
+          PRallyPoint{hitter}
+    case POppGlassHit{}:
+      match bounced_opp:
+        case False{}:
+          PRallyPoint{flip_team(hitter)}
+        case True{}:
+          PRallyLive{hitter, True{}}
+    case POppMeshHit{}:
+      match bounced_opp:
+        case False{}:
+          PRallyPoint{flip_team(hitter)}
+        case True{}:
+          PRallyLive{hitter, True{}}
+    case POwnGlassBoast{}:
+      PRallyLive{hitter, bounced_opp}
+    case POwnMeshHit{}:
+      PRallyPoint{flip_team(hitter)}
+
+def step_padel_rally(st: PadelRallyState, ev: PadelRallyEvent) -> PadelRallyState:
+  match st:
+    case PRallyPoint{w}:
+      PRallyPoint{w}
+    case PRallyLive{hitter, bounced_opp}:
+      padel_rally_live(ev, hitter, bounced_opp)
+
+type PadelGame is Data:
+  PGameLive{pts_a: TennisPts, pts_b: TennisPts}
+  PGameOver{winner: Team}
+
+def padel_gp_live_b(pb: TennisPts, pa: TennisPts) -> PadelGame:
+  match pb:
+    case Love{}:
+      PGameLive{pa, Fifteen{}}
+    case Fifteen{}:
+      PGameLive{pa, Thirty{}}
+    case Thirty{}:
+      PGameLive{pa, Forty{}}
+    case Forty{}:
+      PGameOver{B{}}
+    case Ad{}:
+      PGameOver{B{}}
+
+def padel_gp_live(scorer: Team, pa: TennisPts, pb: TennisPts) -> PadelGame:
+  match scorer:
+    case A{}:
+      match pa:
+        case Love{}:
+          PGameLive{Fifteen{}, pb}
+        case Fifteen{}:
+          PGameLive{Thirty{}, pb}
+        case Thirty{}:
+          PGameLive{Forty{}, pb}
+        case Forty{}:
+          PGameOver{A{}}
+        case Ad{}:
+          PGameOver{A{}}
+    case B{}:
+      padel_gp_live_b(pb, pa)
+
+def step_padel_golden_point(g: PadelGame, scorer: Team) -> PadelGame:
+  match g:
+    case PGameOver{w}:
+      PGameOver{w}
+    case PGameLive{pa, pb}:
+      padel_gp_live(scorer, pa, pb)
+
+# 9b. Table Tennis (ITTF — 11-pt, 2-Serve / 1-Serve Deuce, Service Let)
+
+type TTPhase is Data:
+  TTLive{}
+  TTOver{winner: Team}
+
+type TTState is Data:
+  TTState{phase: TTPhase, score_a: Nat, score_b: Nat, server: Team, serves_left: Nat}
+
+type TTEvent is Data:
+  TTPoint{winner: Team}
+  TTServiceLet{}
+
+def tt_deuce_active(+sa: Nat, +sb: Nat) -> Bool:
+  Bool.and(Nat.is_ge(sa, 10n), Nat.is_ge(sb, 10n))
+
+def tt_next_server(in_deuce: Bool, srv: Team, serves_left: Nat) -> Team:
+  match in_deuce:
+    case True{}:
+      flip_team(srv)
+    case False{}:
+      match serves_left:
+        case 0n:
+          flip_team(srv)
+        case 1n:
+          flip_team(srv)
+        case 2n+_:
+          srv
+
+def tt_next_serves_left(in_deuce: Bool, serves_left: Nat) -> Nat:
+  match in_deuce:
+    case True{}:
+      1n
+    case False{}:
+      match serves_left:
+        case 0n:
+          2n
+        case 1n:
+          2n
+        case 2n+_:
+          1n
+
+def tt_apply_point(winner: Team, +sa: Nat, +sb: Nat, +srv: Team, +serves_left: Nat) -> TTState:
+  match winner:
+    case A{}:
+      TTState{TTLive{}, 1n+sa, sb, tt_next_server(tt_deuce_active(1n+sa, sb), srv, serves_left), tt_next_serves_left(tt_deuce_active(1n+sa, sb), serves_left)}
+    case B{}:
+      TTState{TTLive{}, sa, 1n+sb, tt_next_server(tt_deuce_active(sa, 1n+sb), srv, serves_left), tt_next_serves_left(tt_deuce_active(sa, 1n+sb), serves_left)}
+
+def step_table_tennis(st: TTState, ev: TTEvent) -> TTState:
+  match st:
+    case TTState{phase, +sa, +sb, +srv, +serves_left}:
+      match phase:
+        case TTOver{w}:
+          TTState{TTOver{w}, sa, sb, srv, serves_left}
+        case TTLive{}:
+          match ev:
+            case TTServiceLet{}:
+              TTState{TTLive{}, sa, sb, srv, serves_left}
+            case TTPoint{w}:
+              tt_apply_point(w, sa, sb, srv, serves_left)
+
+# 9c. Volleyball (FIVB — 3-Touch Limit, Block Exemption, Net Crossing)
+
+type VBPhase is Data:
+  VBLive{}
+  VBOver{winner: Team}
+
+type VBState is Data:
+  VBState{phase: VBPhase, score_a: Nat, score_b: Nat, serving: Team, active_side: Team, touches: Nat}
+
+type VBEvent is Data:
+  VBTeamTouch{}
+  VBBlockTouch{}
+  VBCrossNet{}
+  VBRallyWon{winner: Team}
+
+def vb_award_point(w: Team, sa: Nat, sb: Nat) -> VBState:
+  match w:
+    case A{}:
+      VBState{VBLive{}, 1n+sa, sb, A{}, A{}, 0n}
+    case B{}:
+      VBState{VBLive{}, sa, 1n+sb, B{}, B{}, 0n}
+
+def vb_step_touch(touches: Nat, +sa: Nat, +sb: Nat, +srv: Team, +active: Team) -> VBState:
+  match touches:
+    case 0n:
+      VBState{VBLive{}, sa, sb, srv, active, 1n}
+    case 1n:
+      VBState{VBLive{}, sa, sb, srv, active, 2n}
+    case 2n:
+      VBState{VBLive{}, sa, sb, srv, active, 3n}
+    case 3n+_:
+      vb_award_point(flip_team(active), sa, sb)
+
+def step_volleyball(st: VBState, ev: VBEvent) -> VBState:
+  match st:
+    case VBState{phase, +sa, +sb, +srv, +active, touches}:
+      match phase:
+        case VBOver{w}:
+          VBState{VBOver{w}, sa, sb, srv, active, touches}
+        case VBLive{}:
+          match ev:
+            case VBTeamTouch{}:
+              vb_step_touch(touches, sa, sb, srv, active)
+            case VBBlockTouch{}:
+              VBState{VBLive{}, sa, sb, srv, active, 0n}
+            case VBCrossNet{}:
+              VBState{VBLive{}, sa, sb, srv, flip_team(active), 0n}
+            case VBRallyWon{w}:
+              vb_award_point(w, sa, sb)

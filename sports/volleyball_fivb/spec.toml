@@ -1,0 +1,40 @@
+[sport]
+slug = "volleyball_fivb"
+name = "Volleyball (FIVB)"
+ruleset = "FIVB Official Volleyball Rules (2025-2028)"
+regulation_athletes_per_team = 6
+citations = [
+  "FIVB Official Volleyball Rules — Rule 1 (18m x 9m court, 3m attack line), Rule 2 (2.43m men's net, 1.00m deep band, antennae), Rule 3 (260-280g, 65-67cm circumference)",
+  "FIVB Official Volleyball Rules — Rules 6, 9.1, 9.3.4 & 14.4.1 (25-pt sets / 15-pt 5th set, 3-touch limit, Double-contact fault, Block exempt from 3-touch count)",
+  "Wei, Q. D., Lin, R. S., Liu, Z. J., & Chen, Z. Y. (1988) — Vortex-induced dynamic loads on a non-spinning volleyball, Fluid Dyn. Res.",
+  "Asai, T., Ito, S., Seo, K., & Hitotsubashi, A. (2010) & Cairns, T. (2011) — Aerodynamics & Reynolds drag crisis of float-serve volleyballs",
+  "Goff, J. E. (2013) — A review of recent research into aerodynamics of sport projectiles, Sports Engineering",
+]
+
+[ball]
+mass_kg = 0.270                # 270 g official FIVB indoor ball
+radius_m = 0.105               # 210 mm diameter (66.0 cm circumference)
+inertia_factor = 0.6667        # Hollow pressurized sphere (2/3 m r^2)
+drag_cd_subcritical = 0.49
+drag_cd_supercritical = 0.20   # Reynolds drag crisis across Re in [1.3e5, 2.3e5] (~9-16 m/s float serves)
+cl_max = 0.36
+magnus_cl_scale = 0.90
+spin_decay_rate = 0.14
+aero_model = "drag_crisis_float"
+
+[surfaces.indoor_hardwood]
+cor = 0.76
+mu = 0.48
+athlete_max_speed_mps = 7.6
+athlete_accel_mps2 = 16.5
+athlete_decel_mps2 = 23.0
+
+[arena]
+half_length_x_m = 9.0          # 18.0 m official court length
+half_width_z_m = 4.5           # 9.0 m official court width
+attack_line_x_m = 3.0          # 3.0 m front-zone attack line
+net_center_height_m = 2.43     # 2.43 m FIVB men's net (women's: 2.24 m)
+net_post_height_m = 2.43
+net_bottom_height_m = 1.43     # 1.00 m vertical net band (open below 1.43 m)
+net_post_half_span_m = 4.5     # Sideline antennae at z = +/-4.5 m
+walled_enclosure = false

@@ -29,10 +29,10 @@ echo "=== 6. Zero-GC JavaScript/ESM & AgonIR multi-backend tests ==="
 node --test packages/agon-ts/test/*.test.mjs
 node tools/agon-ir/agon_ir.mjs --verify
 
-echo "=== 7. Exhaustive reachability prover (26 invariants + 7 sabotages) ==="
+echo "=== 7. Exhaustive reachability prover (36 invariants + 10 sabotages) ==="
 node proofs/invariants/verify_all_sports.mjs
 
-echo "=== 8. Bend 2.0.40 machine-checked proofs (34 laws + 6 sabotages) ==="
+echo "=== 8. Bend 2.0.40 machine-checked proofs (45 laws + 9 sabotages) ==="
 if [ ! -x ".tools/bend/bend/bin/bend" ]; then
   echo "Bend 2.0.40 not installed yet; installing via scripts/install-bend.sh..."
   bash scripts/install-bend.sh

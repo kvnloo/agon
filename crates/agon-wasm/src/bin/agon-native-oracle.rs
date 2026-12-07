@@ -25,6 +25,9 @@ fn bench_launch(sport: SportId) -> ([f64; 3], [f64; 3], [f64; 3]) {
         SportId::SoccerFifa => ([-22.0, 0.25, -4.0], [28.0, 7.5, 3.2], [0.0, 32.0, 0.0]),
         SportId::FootballNfl => ([-30.0, 1.8, 0.0], [24.0, 14.0, 1.5], [45.0, 0.0, 0.0]),
         SportId::BasketballNbaFiba => ([4.5, 2.2, 0.2], [6.4, 7.2, -0.1], [0.0, 0.0, 24.0]),
+        SportId::PadelFip => ([-7.5, 1.4, -1.2], [22.0, 2.8, 1.5], [0.0, 0.0, -160.0]),
+        SportId::TableTennisIttf => ([-1.25, 0.28, 0.1], [14.0, 1.8, -0.5], [0.0, 0.0, -520.0]),
+        SportId::VolleyballFivb => ([-8.2, 2.6, 0.4], [15.5, 5.2, -0.3], [0.0, 1.5, 0.0]),
     }
 }
 
@@ -104,6 +107,24 @@ fn run_five_sport_trajectories() -> String {
             sport: SportId::BasketballNbaFiba,
             surface: None,
             seed: 0x5001,
+        },
+        Scenario {
+            name: "padel_fip",
+            sport: SportId::PadelFip,
+            surface: None,
+            seed: 0x6001,
+        },
+        Scenario {
+            name: "table_tennis_ittf",
+            sport: SportId::TableTennisIttf,
+            surface: None,
+            seed: 0x7001,
+        },
+        Scenario {
+            name: "volleyball_fivb",
+            sport: SportId::VolleyballFivb,
+            surface: None,
+            seed: 0x8001,
         },
     ];
 

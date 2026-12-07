@@ -2,7 +2,7 @@
 
 Every sport in **Agon** is a self-contained physics + rules + proofs specification built on top of the shared sport-blind 240 Hz Q32.32 `WorldState` kernel (`crates/agon/src/physics.rs`) and `RuleKernel<P>` (`crates/agon/src/rules.rs`).
 
-## Shipped Sports (5)
+## Shipped Sports (8)
 
 | Sport | Directory | Official Spec | Key Physics Regime | Formal Proof Coverage |
 |---|---|---|---|---|
@@ -11,15 +11,15 @@ Every sport in **Agon** is a self-contained physics + rules + proofs specificati
 | **Soccer** | [soccer_fifa](soccer_fifa/spec.toml) | FIFA Laws of the Game | Reynolds drag crisis, Magnus curve, knuckleball vortex | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 | **American Football** | [football_nfl](football_nfl/spec.toml) | NFL Rulebook | Prolate spheroid gyroscopic spiral vs tumble, oblong bounce | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 | **Basketball** | [basketball_nba_fiba](basketball_nba_fiba/spec.toml) | NBA / FIBA Official Rules | Rim torus backspin gear-effect, glass backboard CCD, 24s clock | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Padel** | [padel_fip](padel_fip/spec.toml) | FIP Official Rules of Padel (2026) | 20×10 m tempered glass + welded wire mesh CCD enclosure, Golden Point | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Table Tennis** | [table_tennis_ittf](table_tennis_ittf/spec.toml) | ITTF 2026 Laws of Table Tennis + T1 | 40+ ABS ultra-high spin-to-mass Magnus, own-half serve, 11-pt deuce | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Volleyball** | [volleyball_fivb](volleyball_fivb/spec.toml) | FIVB 2025–2028 Official Volleyball Rules | Float-serve drag crisis, suspended [1.43, 2.43 m] net, 3-touch & block exemption | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 
 ## Wanted Community Sports
 
 Open a PR using `_template/` to add:
-- **Padel** (FIP — glass wall restitution + fenced-mesh rebound)
-- **Table Tennis** (ITTF — ultra-high spin-to-mass Magnus ratio, 40 mm ABS ball)
 - **Badminton** (BWF — extreme exponential shuttlecock aerodynamic drag & flip stabilization)
 - **Squash** (WSF — 4-wall + tin colliders, thermal ball restitution)
-- **Volleyball** (FIVB — float-serve drag crisis + 3-touch rule kernel)
 - **Baseball** (MLB — 108-seam Magnus + seam-shifted wake + strike zone)
 - **Golf** (R&A / USGA — dimple boundary-layer drag reduction + high backspin lift)
 - **Cricket** (MCC — conventional & reverse swing + seam/spin pitch restitution)

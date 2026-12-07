@@ -4,7 +4,7 @@
   "releaseTag": "v2.0.40",
   "binaryPath": ".tools/bend/bend/bin/bend",
   "binarySha256": "c362cdac355d84f51278db97cb29a3b2e0be084d59b76a5cff013199b3513539",
-  "lawCount": 34,
+  "lawCount": 45,
   "laws": [
     "terminal_contest_absorbed",
     "over_has_one_winner",
@@ -39,21 +39,32 @@
     "football_incomplete_fourth_down_flips_possession",
     "basketball_off_rebound_clock_at_least_14",
     "basketball_def_rebound_flips_and_resets_24",
-    "team_collision_separation_non_overlapping"
+    "team_collision_separation_non_overlapping",
+    "padel_direct_wall_before_bounce_faults_hitter",
+    "padel_wall_after_ground_bounce_keeps_rally_live",
+    "padel_golden_point_deuce_wins_immediately",
+    "padel_game_over_absorbing",
+    "table_tennis_deuce_alternates_every_point",
+    "table_tennis_service_let_preserves_state",
+    "table_tennis_match_over_absorbing",
+    "volleyball_fourth_touch_faults_and_awards_opponent",
+    "volleyball_block_preserves_zero_team_touches",
+    "volleyball_net_crossing_flips_side_and_resets_touches",
+    "volleyball_match_over_absorbing"
   ],
   "proofCheck": {
     "command": ".tools/bend/bend/bin/bend proofs/bend/PROOF.bend --check-only",
     "status": "ALL PROOFS CHECK",
     "exitCode": 0,
-    "elapsedMs": 90.77,
+    "elapsedMs": 70.46,
     "output": "ALL PROOFS CHECK\nUse --verdict for mathematical validity."
   },
   "parityCheck": {
     "command": ".tools/bend/bend/bin/bend proofs/bend/parity.bend",
     "matchedExpected": true,
-    "lineCount": 20,
+    "lineCount": 28,
     "exitCode": 0,
-    "elapsedMs": 115.2
+    "elapsedMs": 82.18
   },
   "sabotageControls": [
     {
@@ -62,7 +73,7 @@
       "expectedFailedLaw": "L.pickleball_side_out_receiving_keeps_score",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 87.81,
+      "elapsedMs": 60.33,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (1n+score_a, score_b)\n- observed : (score_a, score_b)\nContext:\n- sets_to_win : Nat\n- sets_a      : Nat\n- sets_b      : Nat\n- score_a     : Nat\n- score_b     : Nat\n- server_id   : M.PlayerId\n- target      : Nat"
     },
     {
@@ -71,7 +82,7 @@
       "expectedFailedLaw": "L.football_fourth_down_turnover_flips_possession",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 82.32,
+      "elapsedMs": 60.68,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.FootballDrive{poss, M.D1{}, 10n, sa, sb}\n- observed : M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb}\nContext:\n- poss  : M.Team\n- to_go : Nat\n- yards : Nat\n- sa    : Nat\n- sb    : Nat\n- h     : {Cmp.is_ge(Nat.cmp(yards, to_go)) == False{} : Bool}\nLocation: L.football_fourth_down_turnover_flips_possession"
     },
     {
@@ -80,7 +91,7 @@
       "expectedFailedLaw": "L.tennis_serve_let_preserves_fault_count",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 87.73,
+      "elapsedMs": 61.99,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.TServeState{server, 1n+faults, False{}, None{}}\n- observed : M.TServeState{server, faults, False{}, None{}}\nContext:\n- server : M.Team\n- faults : Nat\n- live   : Bool\n- pw     : Maybe<&2, M.Team>\nLocation: L.tennis_serve_let_preserves_fault_count\n188 | def L.tennis_serve_let_preserves_fault_count(server, faults, live, pw):\n189>|   {==}"
     },
     {
@@ -89,7 +100,7 @@
       "expectedFailedLaw": "L.pickleball_nvz_momentum_carry_in_faults_volleyer",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 97.43,
+      "elapsedMs": 61.62,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.NvzPlayContinues{M.MomentumClear{}}\n- observed : M.NvzFaultAwarded{M.B{}}\nLocation: L.pickleball_nvz_momentum_carry_in_faults_volleyer\n196 |     case M.A{}:\n197>|       {==}\n    |       ^^^^\n198 |     case M.B{}:\nNote: the left side of the equality is the expected, the right side is the observed."
     },
     {
@@ -98,7 +109,7 @@
       "expectedFailedLaw": "L.soccer_offside_own_half_never_offside",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 85.3,
+      "elapsedMs": 61.54,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : True{}\n- observed : False{}\nContext:\n- ahead_ball : Bool\n- ahead_def  : Bool\nLocation: L.soccer_offside_own_half_never_offside\n222 | def L.soccer_offside_own_half_never_offside(ahead_ball, ahead_def):\n223>|   {==}\n    |   ^^^^\n224 | "
     },
     {
@@ -107,8 +118,35 @@
       "expectedFailedLaw": "L.basketball_def_rebound_flips_and_resets_24",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 91.5,
+      "elapsedMs": 61.3,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.BasketballState{poss, 24n, sa, sb}\n- observed : M.BasketballState{M.flip_team(poss), 24n, sa, sb}\nContext:\n- poss : M.Team\n- sc   : Nat\n- sa   : Nat\n- sb   : Nat\nLocation: L.basketball_def_rebound_flips_and_resets_24\n238 | def L.basketball_def_rebound_flips_and_resets_24(poss, sc, sa, sb):\n239>|   {==}"
+    },
+    {
+      "name": "padel-direct-wall-before-bounce-ignored",
+      "description": "Padel direct opponent glass hit before ground bounce erroneously keeps rally live instead of faulting hitter",
+      "expectedFailedLaw": "L.padel_direct_wall_before_bounce_faults_hitter",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 64.18,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.PRallyLive{h, False{}}\n- observed : M.PRallyPoint{M.flip_team(h)}\nContext:\n- h : M.Team\nLocation: L.padel_direct_wall_before_bounce_faults_hitter\n246 | def L.padel_direct_wall_before_bounce_faults_hitter(h):\n247>|   {==}\n    |   ^^^^\n248 | \nNote: the left side of the equality is the expected, the right side is the observed."
+    },
+    {
+      "name": "table-tennis-deuce-fails-server-flip",
+      "description": "Table Tennis at 10-10 deuce erroneously keeps the same server instead of alternating every point",
+      "expectedFailedLaw": "L.table_tennis_deuce_alternates_every_point",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 62.5,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (M.TTState{M.TTLive{}, 11n, 10n, srv, 1n}, M.TTState{M.TTLive{}, 10n, 11n, srv, 1n})\n- observed : (M.TTState{M.TTLive{}, 11n, 10n, M.flip_team(srv), 1n}, M.TTState{M.TTLive{}, 10n, 11n, M.flip_team(srv), 1n})\nContext:\n- srv : M.Team\n- sl  : Nat\nLocation: L.table_tennis_deuce_alternates_every_point\n264 |     case 0n 0n:\n265>|       {==}\n    |       ^^^^\n266 |     case 0n 1n+_:"
+    },
+    {
+      "name": "volleyball-allow-fourth-touch",
+      "description": "Volleyball 4th consecutive team touch erroneously continues rally at 4 touches instead of awarding FourHits fault",
+      "expectedFailedLaw": "L.volleyball_fourth_touch_faults_and_awards_opponent",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 64.93,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.VBState{M.VBLive{}, sa, sb, srv, active, 4n}\n- observed : M.vb_award_point(M.flip_team(active), sa, sb)\nContext:\n- sa     : Nat\n- sb     : Nat\n- srv    : M.Team\n- active : M.Team\nLocation: L.volleyball_fourth_touch_faults_and_awards_opponent\n279 | def L.volleyball_fourth_touch_faults_and_awards_opponent(sa, sb, srv, active):\n280>|   {==}"
     }
   ]
 }

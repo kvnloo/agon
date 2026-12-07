@@ -40,6 +40,9 @@ const BENCH_LAUNCH = {
   2: { pos: [-22.0, 0.25, -4.0], vel: [28.0, 7.5, 3.2], omega: [0.0, 32.0, 0.0] },
   3: { pos: [-30.0, 1.8, 0.0], vel: [24.0, 14.0, 1.5], omega: [45.0, 0.0, 0.0] },
   4: { pos: [4.5, 2.2, 0.2], vel: [6.4, 7.2, -0.1], omega: [0.0, 0.0, 24.0] },
+  5: { pos: [-7.5, 1.4, -1.2], vel: [22.0, 2.8, 1.5], omega: [0.0, 0.0, -160.0] },
+  6: { pos: [-1.25, 0.28, 0.1], vel: [14.0, 1.8, -0.5], omega: [0.0, 0.0, -520.0] },
+  7: { pos: [-8.2, 2.6, 0.4], vel: [15.5, 5.2, -0.3], omega: [0.0, 1.5, 0.0] },
 };
 
 const MASK64 = 0xffff_ffff_ffff_ffffn;
@@ -251,7 +254,7 @@ test('2. Bit-exact 64-bit FNV-1a & raw Q32.32 parity across all 5 sports (10,000
     }
   }
   console.log(
-    `  [5-Sport 10k Parity] ALL ${ORACLE.five_sports.length} scenarios (Tennis Hard/Clay/Grass, Pickleball, Soccer, Football, Basketball): 0 ULP, 100% BIT-EXACT`,
+    `  [8-Sport 10k Parity] ALL ${ORACLE.five_sports.length} scenarios (Tennis Hard/Clay/Grass, Pickleball, Soccer, Football, Basketball, Padel, Table Tennis, Volleyball): 0 ULP, 100% BIT-EXACT`,
   );
 });
 

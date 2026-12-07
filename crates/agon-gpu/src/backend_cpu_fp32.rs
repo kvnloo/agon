@@ -28,6 +28,8 @@ const COL_BACKBOARD: u32 = 5;
 const COL_RIM: u32 = 6;
 const COL_GOAL_POST: u32 = 7;
 const COL_CROSSBAR: u32 = 8;
+const COL_WALL_GLASS: u32 = 9;
+const COL_WALL_MESH: u32 = 10;
 
 #[derive(Copy, Clone, Default)]
 struct V3 {
@@ -147,7 +149,7 @@ fn eval_ball_deriv(
             accel = accel.add(omega.cross(vel).mul(p.magnus_k_r * (v_norm / denom)));
         }
 
-        if p.sport_id == 2 && w_norm < 12.0 && v_norm > 8.0 {
+        if (p.sport_id == 2 || p.sport_id == 7) && w_norm < 12.0 && v_norm > 8.0 {
             let v_hat = vel.mul(1.0 / v_norm);
             let phase_seed = ((seed_lo ^ 0x7f4a_7c15) as f32) * 2.328_306_4e-10;
             let t_sec = (tick as f32) * p.dt;
@@ -384,8 +386,9 @@ fn find_earliest_impact(p: &GpuSportParams, p0: V3, p1: V3, vel: V3) -> Option<I
                 let ratio = (hp.z.abs() / p.net_post_half_span.max(EPS)).min(1.0);
                 let h_net = p.net_center_height
                     + (p.net_post_height - p.net_center_height) * ratio * ratio;
-                if hp.y - r <= h_net {
-                    let cand = if hp.y >= h_net - 0.055 {
+                if hp.y - r <= h_net && hp.y + r >= p.net_bottom_height {
+                    let cord_band = (p.net_center_height * 0.08).min(0.055);
+                    let cand = if hp.y >= h_net - cord_band {
                         ImpactHit {
                             toi,
                             kind: COL_NET_CORD,
@@ -405,6 +408,83 @@ fn find_earliest_impact(p: &GpuSportParams, p0: V3, p1: V3, vel: V3) -> Option<I
                         }
                     };
                     consider(&mut best, Some(cand));
+                }
+            }
+        }
+    }
+
+    // Walled enclosure (FIP Padel tempered glass + welded wire mesh)
+    if p.enclosure_present != 0 {
+        let back_x = p.half_length_x;
+        let side_z = p.half_width_z;
+        let back_glass_h = 3.0_f32;
+        let back_wall_h = 4.0_f32;
+        let side_glass_start_x = (back_x - 4.0).max(0.0);
+        let side_glass_step_x = (back_x - 2.0).max(0.0);
+        for sf in [-1.0_f32, 1.0] {
+            let wx = sf * back_x;
+            let d0 = sf * (wx - p0.x);
+            let d1 = sf * (wx - p1.x);
+            let maybe_toi = if d0 >= r && d1 < r && (d0 - d1) > 0.0 {
+                Some(((d0 - r) / (d0 - d1)).clamp(0.0, 1.0))
+            } else if d0 <= r + EPS && d0 > -r && (vel.x * sf) > 0.0 {
+                Some(0.0)
+            } else {
+                None
+            };
+            if let Some(toi) = maybe_toi {
+                let hp = p0.lerp(p1, toi);
+                if hp.z.abs() <= side_z + r && hp.y <= back_wall_h + r {
+                    let is_glass = hp.y <= back_glass_h;
+                    consider(
+                        &mut best,
+                        Some(ImpactHit {
+                            toi,
+                            kind: if is_glass { COL_WALL_GLASS } else { COL_WALL_MESH },
+                            normal: V3::new(-sf, 0.0, 0.0),
+                            cor: if is_glass { p.wall_cor_glass } else { p.wall_cor_mesh },
+                            mu: if is_glass { p.wall_mu_glass } else { p.wall_mu_mesh },
+                            pos: V3::new(sf * (back_x - r), hp.y, hp.z),
+                        }),
+                    );
+                }
+            }
+        }
+        for sf in [-1.0_f32, 1.0] {
+            let wz = sf * side_z;
+            let d0 = sf * (wz - p0.z);
+            let d1 = sf * (wz - p1.z);
+            let maybe_toi = if d0 >= r && d1 < r && (d0 - d1) > 0.0 {
+                Some(((d0 - r) / (d0 - d1)).clamp(0.0, 1.0))
+            } else if d0 <= r + EPS && d0 > -r && (vel.z * sf) > 0.0 {
+                Some(0.0)
+            } else {
+                None
+            };
+            if let Some(toi) = maybe_toi {
+                let hp = p0.lerp(p1, toi);
+                let ax = hp.x.abs();
+                let total_h = if ax >= side_glass_step_x { back_wall_h } else { back_glass_h };
+                if ax <= back_x + r && hp.y <= total_h + r {
+                    let glass_h = if ax >= side_glass_step_x {
+                        3.0
+                    } else if ax >= side_glass_start_x {
+                        2.0
+                    } else {
+                        0.0
+                    };
+                    let is_glass = hp.y <= glass_h;
+                    consider(
+                        &mut best,
+                        Some(ImpactHit {
+                            toi,
+                            kind: if is_glass { COL_WALL_GLASS } else { COL_WALL_MESH },
+                            normal: V3::new(0.0, 0.0, -sf),
+                            cor: if is_glass { p.wall_cor_glass } else { p.wall_cor_mesh },
+                            mu: if is_glass { p.wall_mu_glass } else { p.wall_mu_mesh },
+                            pos: V3::new(hp.x, hp.y, sf * (side_z - r)),
+                        }),
+                    );
                 }
             }
         }

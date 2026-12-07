@@ -3,7 +3,7 @@
   Pattern: exhaustive BFS reachability prover + Bend 2.0.40 algebraic laws
   Proves: reachability, margin/target termination, explicit PlayerId, and physics bounds
 
-  Exhaustive BFS Proof Summary (26 invariants, 151194 states, 2097066 transitions):
+  Exhaustive BFS Proof Summary (36 invariants, 218012 states, 2355096 transitions):
 --   * Pickleball2026: 5 invariants PROVEN | 30237 reachable states | 60154 transitions
 --   * TennisITF: 4 invariants PROVEN | 33311 reachable states | 66532 transitions
 --   * Soccer: 3 invariants PROVEN | 396 reachable states | 1068 transitions
@@ -11,8 +11,11 @@
 --   * Basketball: 3 invariants PROVEN | 8112 reachable states | 44928 transitions
 --   * PhysicsBounds: 3 invariants PROVEN | 65428 reachable states | 1831984 transitions
 --   * TeamMultiBody: 4 invariants PROVEN | 480 reachable states | 6720 transitions
+--   * PadelFIP: 3 invariants PROVEN | 1048 reachable states | 6288 transitions
+--   * TableTennisITTF: 3 invariants PROVEN | 5252 reachable states | 15676 transitions
+--   * VolleyballFIVB: 4 invariants PROVEN | 60518 reachable states | 236066 transitions
 
-  Sabotage Negative Controls (7/7 refuted with minimal traces):
+  Sabotage Negative Controls (10/10 refuted with minimal traces):
 --   * [Pickleball2026] pickleball-drop-win-by-two-margin -> REFUTED in 32 step(s): pickleball_over_requires_target_and_margin
 --   * [TennisITF] tennis-ad-fails-return-to-deuce -> REFUTED in 8 step(s): tennis_deuce_ad_symmetry
 --   * [Soccer] soccer-fulltime-allows-goal -> REFUTED in 11 step(s): soccer_fulltime_absorption
@@ -20,6 +23,9 @@
 --   * [Basketball] basketball-shot-clock-no-flip -> REFUTED in 2 step(s): basketball_shot_clock_expiry_flips_and_resets
 --   * [TeamMultiBody] soccer-offside-flags-own-half -> REFUTED in 1 step(s): soccer_offside_requires_all_three_fifa_law11_clauses
 --   * [TeamMultiBody] basketball-def-rebound-no-possession-flip -> REFUTED in 1 step(s): basketball_rebound_and_screen_possession_laws
+--   * [PadelFIP] padel-direct-wall-no-fault -> REFUTED in 1 step(s): padel_direct_wall_always_faults
+--   * [TableTennisITTF] table-tennis-deuce-no-flip -> REFUTED in 21 step(s): table_tennis_server_rotation_two_normal_one_deuce
+--   * [VolleyballFIVB] volleyball-allow-fourth-touch -> REFUTED in 4 step(s): volleyball_touches_never_exceed_three
 -/
 
 namespace AgonLaws
@@ -339,5 +345,56 @@ theorem physics_ccd_plane_crossing_bounded (p0 p1 plane : Int)
   constructor
   · exact Int.sub_nonneg_of_le hPre
   · exact Int.sub_le_sub_left hPost p0
+
+-- ============================================================================
+-- 7. Padel (FIP Glass Enclosure & Golden Point / Punto de Oro)
+-- ============================================================================
+
+inductive PadelWallOutcome where
+  | LiveWall : PadelWallOutcome
+  | DirectWallFault (winner : Team) : PadelWallOutcome
+  deriving DecidableEq, Repr
+
+def evalPadelWallHit (hitter : Team) (bouncedOpp : Bool) : PadelWallOutcome :=
+  if bouncedOpp then .LiveWall else .DirectWallFault (flipTeam hitter)
+
+theorem padel_direct_wall_always_faults (hitter : Team) :
+    evalPadelWallHit hitter false = .DirectWallFault (flipTeam hitter) := by
+  rfl
+
+theorem padel_post_bounce_wall_stays_live (hitter : Team) :
+    evalPadelWallHit hitter true = .LiveWall := by
+  rfl
+
+-- ============================================================================
+-- 8. Table Tennis (ITTF 11-pt Win-by-2, 2-Serve & 1-Serve Deuce Alternation)
+-- ============================================================================
+
+def tableTennisServer (start : Team) (a b : Nat) : Team :=
+  let total := a + b
+  if a ≥ 10 ∧ b ≥ 10 then
+    if total % 2 == 1 then flipTeam start else start
+  else
+    if (total / 2) % 2 == 1 then flipTeam start else start
+
+theorem table_tennis_deuce_alternates_from_10_10 (start : Team) :
+    tableTennisServer start 10 10 = start ∧
+    tableTennisServer start 11 10 = flipTeam start := by
+  cases start <;> simp [tableTennisServer, flipTeam]
+
+-- ============================================================================
+-- 9. Volleyball (FIVB 3-Touch Limit, Block Exemption & 25/15 Deciding Set)
+-- ============================================================================
+
+def volleyballSetTarget (setsA setsB : Nat) : Nat :=
+  if setsA == 2 && setsB == 2 then 15 else 25
+
+theorem volleyball_deciding_set_target_is_15 :
+    volleyballSetTarget 2 2 = 15 := by
+  rfl
+
+theorem volleyball_regular_set_target_is_25 :
+    volleyballSetTarget 0 0 = 25 ∧ volleyballSetTarget 2 1 = 25 := by
+  simp [volleyballSetTarget]
 
 end AgonLaws

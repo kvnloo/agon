@@ -26,6 +26,8 @@ const COL_BACKBOARD: u32 = 5u;
 const COL_RIM: u32 = 6u;
 const COL_GOAL_POST: u32 = 7u;
 const COL_CROSSBAR: u32 = 8u;
+const COL_WALL_GLASS: u32 = 9u;
+const COL_WALL_MESH: u32 = 10u;
 
 struct GpuSportParams {
     sport_id: u32,
@@ -100,13 +102,13 @@ struct GpuSportParams {
 
     goal_post_radius: f32,
     goal_cor_post: f32,
-    _pad0: u32,
-    _pad1: u32,
+    enclosure_present: u32,
+    net_bottom_height: f32,
 
-    _pad2: u32,
-    _pad3: u32,
-    _pad4: u32,
-    _pad5: u32,
+    wall_cor_glass: f32,
+    wall_mu_glass: f32,
+    wall_cor_mesh: f32,
+    wall_mu_mesh: f32,
 };
 
 struct GpuWorldState {
@@ -200,7 +202,7 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
             accel = accel + cross(omega, vel) * (params.magnus_k_r * (v_norm / denom));
         }
 
-        if (params.sport_id == 2u && w_norm < 12.0 && v_norm > 8.0) {
+        if ((params.sport_id == 2u || params.sport_id == 7u) && w_norm < 12.0 && v_norm > 8.0) {
             let v_hat = vel / v_norm;
             let phase_seed = f32(seed_lo ^ 0x7f4a7c15u) * 2.3283064365386963e-10;
             let t_sec = f32(tick) * params.dt;
@@ -255,8 +257,9 @@ fn swept_net_plane(p0: vec3<f32>, p1: vec3<f32>, vel: vec3<f32>) -> ImpactHit {
     if (abs(hp.z) > params.net_post_half_span) { return none; }
     let ratio = min(abs(hp.z) / max(params.net_post_half_span, EPS), 1.0);
     let h_net = params.net_center_height + (params.net_post_height - params.net_center_height) * ratio * ratio;
-    if (hp.y - r > h_net) { return none; }
-    if (hp.y >= h_net - 0.055) {
+    if (hp.y - r > h_net || hp.y + r < params.net_bottom_height) { return none; }
+    let cord_band = min(params.net_center_height * 0.08, 0.055);
+    if (hp.y >= h_net - cord_band) {
         return ImpactHit(true, toi, COL_NET_CORD, safe_norm(vec3<f32>(nx * 0.82, 0.57, 0.0)), params.net_cor_cord, 0.35, vec3<f32>(nx * r, hp.y, hp.z));
     }
     return ImpactHit(true, toi, COL_NET_MESH, vec3<f32>(nx, 0.0, 0.0), params.net_cor_mesh, 0.45, vec3<f32>(nx * r, hp.y, hp.z));
@@ -354,6 +357,66 @@ fn find_earliest_impact(p0: vec3<f32>, p1: vec3<f32>, vel: vec3<f32>) -> ImpactH
         }
         let np = swept_net_plane(p0, p1, vel);
         if (np.hit && (!best.hit || np.toi < best.toi)) { best = np; }
+    }
+    if (params.enclosure_present != 0u) {
+        let r = params.radius_m;
+        let back_x = params.half_length_x;
+        let side_z = params.half_width_z;
+        let back_glass_h = 3.0;
+        let back_wall_h = 4.0;
+        let side_glass_start_x = max(back_x - 4.0, 0.0);
+        let side_glass_step_x = max(back_x - 2.0, 0.0);
+        for (var s: i32 = -1; s <= 1; s = s + 2) {
+            let sf = f32(s);
+            let wx = sf * back_x;
+            let d0 = sf * (wx - p0.x);
+            let d1 = sf * (wx - p1.x);
+            var toi: f32 = -1.0;
+            if (d0 >= r && d1 < r && (d0 - d1) > 0.0) { toi = clamp((d0 - r) / (d0 - d1), 0.0, 1.0); }
+            else if (d0 <= r + EPS && d0 > -r && (vel.x * sf) > 0.0) { toi = 0.0; }
+            if (toi >= 0.0) {
+                let hp = mix(p0, p1, toi);
+                if (abs(hp.z) <= side_z + r && hp.y <= back_wall_h + r) {
+                    let is_glass = hp.y <= back_glass_h;
+                    let cand = ImpactHit(
+                        true, toi, select(COL_WALL_MESH, COL_WALL_GLASS, is_glass),
+                        vec3<f32>(-sf, 0.0, 0.0),
+                        select(params.wall_cor_mesh, params.wall_cor_glass, is_glass),
+                        select(params.wall_mu_mesh, params.wall_mu_glass, is_glass),
+                        vec3<f32>(sf * (back_x - r), hp.y, hp.z),
+                    );
+                    if (!best.hit || cand.toi < best.toi) { best = cand; }
+                }
+            }
+        }
+        for (var s: i32 = -1; s <= 1; s = s + 2) {
+            let sf = f32(s);
+            let wz = sf * side_z;
+            let d0 = sf * (wz - p0.z);
+            let d1 = sf * (wz - p1.z);
+            var toi: f32 = -1.0;
+            if (d0 >= r && d1 < r && (d0 - d1) > 0.0) { toi = clamp((d0 - r) / (d0 - d1), 0.0, 1.0); }
+            else if (d0 <= r + EPS && d0 > -r && (vel.z * sf) > 0.0) { toi = 0.0; }
+            if (toi >= 0.0) {
+                let hp = mix(p0, p1, toi);
+                let ax = abs(hp.x);
+                let total_h = select(back_glass_h, back_wall_h, ax >= side_glass_step_x);
+                if (ax <= back_x + r && hp.y <= total_h + r) {
+                    var glass_h: f32 = 0.0;
+                    if (ax >= side_glass_step_x) { glass_h = 3.0; }
+                    else if (ax >= side_glass_start_x) { glass_h = 2.0; }
+                    let is_glass = hp.y <= glass_h;
+                    let cand = ImpactHit(
+                        true, toi, select(COL_WALL_MESH, COL_WALL_GLASS, is_glass),
+                        vec3<f32>(0.0, 0.0, -sf),
+                        select(params.wall_cor_mesh, params.wall_cor_glass, is_glass),
+                        select(params.wall_mu_mesh, params.wall_mu_glass, is_glass),
+                        vec3<f32>(hp.x, hp.y, sf * (side_z - r)),
+                    );
+                    if (!best.hit || cand.toi < best.toi) { best = cand; }
+                }
+            }
+        }
     }
     if (params.hoop_present != 0u) {
         let r = params.radius_m;
