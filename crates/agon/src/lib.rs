@@ -16,6 +16,7 @@ pub mod ffi;
 pub mod fixed;
 pub mod hardware;
 pub mod physics;
+pub mod rollback;
 pub mod rules;
 pub mod sports;
 
@@ -30,6 +31,10 @@ pub use physics::{
     AthleteInput, AthleteState, BallState, CollisionKind, ContinuousBallPose, DT_FIXED,
     MAX_ATHLETES, MAX_SIM_HZ, MIN_SIM_HZ, PHYSICS_HZ, ShotType, WorldObservation, WorldState,
     step_world, step_world_accum, world_state_hash,
+};
+pub use rollback::{
+    DEFAULT_ROLLBACK_WINDOW, HIGH_RATE_ROLLBACK_WINDOW, RollbackEvent, RollbackSession,
+    RollbackStats, RollbackStepResult,
 };
 pub use rules::{
     BasketballConfig, BasketballEvent, BasketballRuleProfile, BasketballState, CourtSide,

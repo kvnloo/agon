@@ -10,6 +10,7 @@ use crate::physics::{
     AthleteInput, MAX_ATHLETES, ShotType, WorldObservation, WorldState, step_world,
     world_state_hash,
 };
+use crate::rollback::{HIGH_RATE_ROLLBACK_WINDOW, RollbackEvent, RollbackSession, RollbackStats};
 use crate::rules::{
     CourtSide, FaultReason, Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile,
     Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel, TennisConfig, TennisEvent,
@@ -35,6 +36,11 @@ pub struct AgonPickleballRuleHandle {
 /// Opaque FFI handle owning a `RuleKernel<TennisRuleProfile>`.
 pub struct AgonTennisRuleHandle {
     kernel: RuleKernel<TennisRuleProfile>,
+}
+
+/// Opaque FFI handle owning a 32-frame deterministic GGPO `RollbackSession`.
+pub struct AgonRollbackHandle {
+    session: Box<RollbackSession<HIGH_RATE_ROLLBACK_WINDOW>>,
 }
 
 /// C-ABI snapshot returned by `agon_rule_tennis_point`.
@@ -695,4 +701,109 @@ pub extern "C" fn agon_rule_tennis_point(
         state_changed: res.state_changed as u8,
         state_hash: kernel.state_hash(),
     }
+}
+
+fn input_from_ffi(input: AgonAthleteInputFfi) -> AthleteInput {
+    AthleteInput {
+        move_x: Fixed64::from_f64(input.move_x),
+        move_z: Fixed64::from_f64(input.move_z),
+        aim_x: Fixed64::from_f64(input.aim_x),
+        aim_z: Fixed64::from_f64(input.aim_z),
+        shot_type: ShotType::from_u8(input.shot_type),
+        charge_held: input.charge_held != 0,
+        strike_pressed: input.strike_pressed != 0,
+        dive_pressed: input.dive_pressed != 0,
+    }
+}
+
+/// Create a deterministic 32-frame GGPO rollback session for any sport and roster size.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_new(
+    sport_id: u8,
+    surface_id: u8,
+    seed: u64,
+    sim_hz: u32,
+    athletes_per_team: u8,
+    local_mask: u32,
+) -> *mut AgonRollbackHandle {
+    let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
+    let surface = SurfaceKind::from_u8(surface_id);
+    let world = WorldState::with_team_roster(sport, surface, seed, sim_hz, athletes_per_team);
+    Box::into_raw(Box::new(AgonRollbackHandle {
+        session: RollbackSession::<HIGH_RATE_ROLLBACK_WINDOW>::new_boxed(world, local_mask),
+    }))
+}
+
+/// Free a GGPO rollback session handle. Null-safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_free(handle: *mut AgonRollbackHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+/// Advance the rollback session by one tick with local input for `local_athlete_idx`.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_advance_local(
+    handle: *mut AgonRollbackHandle,
+    local_athlete_idx: u8,
+    input: AgonAthleteInputFfi,
+) -> AgonStepSummary {
+    if handle.is_null() {
+        return AgonStepSummary::default();
+    }
+    let session = unsafe { &mut (*handle).session };
+    let res = session.advance_local(&[(local_athlete_idx, input_from_ffi(input))]);
+    summarize(session.world(), res.observation)
+}
+
+/// Deliver a confirmed remote athlete input for `frame`.
+/// Returns: `0`=BufferedFuture, `1`=Duplicate, `2`=PredictionMatched, `3`=RolledBack, `4`=OutOfWindow.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_receive_remote(
+    handle: *mut AgonRollbackHandle,
+    frame: u64,
+    athlete_idx: u8,
+    input: AgonAthleteInputFfi,
+) -> u8 {
+    if handle.is_null() {
+        return 4;
+    }
+    let session = unsafe { &mut (*handle).session };
+    match session.receive_remote_input(frame, athlete_idx, input_from_ffi(input)) {
+        RollbackEvent::BufferedFuture => 0,
+        RollbackEvent::Duplicate => 1,
+        RollbackEvent::PredictionMatched => 2,
+        RollbackEvent::RolledBack { .. } => 3,
+        RollbackEvent::OutOfWindow => 4,
+    }
+}
+
+/// Return current rollback session telemetry (`current_frame`, `confirmed_frame`, rollback counts).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_stats(handle: *const AgonRollbackHandle) -> RollbackStats {
+    if handle.is_null() {
+        return RollbackStats::default();
+    }
+    unsafe { (*handle).session.stats() }
+}
+
+/// Read the confirmed-frame FNV-1a 64-bit hash (and optionally write `confirmed_frame` to `out_frame`).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rollback_confirmed_hash(
+    handle: *const AgonRollbackHandle,
+    out_frame: *mut u64,
+) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let (frame, hash) = unsafe { (*handle).session.confirmed_state_hash() };
+    if !out_frame.is_null() {
+        unsafe {
+            *out_frame = frame;
+        }
+    }
+    hash
 }

@@ -38,6 +38,7 @@ typedef struct AgonWorldHandle AgonWorldHandle;
 typedef struct AgonBatchHandle AgonBatchHandle;
 typedef struct AgonPickleballRuleHandle AgonPickleballRuleHandle;
 typedef struct AgonTennisRuleHandle AgonTennisRuleHandle;
+typedef struct AgonRollbackHandle AgonRollbackHandle;
 
 typedef struct AgonAthleteInputFfi {
     double move_x;
@@ -221,6 +222,43 @@ uint64_t agon_batch_state_hash(const AgonBatchHandle* handle);
 AgonTennisRuleHandle* agon_rule_tennis_new(uint8_t best_of_sets, uint8_t tiebreak_target, uint8_t final_set_tiebreak);
 void agon_rule_tennis_free(AgonTennisRuleHandle* handle);
 AgonTennisStateFfi agon_rule_tennis_point(AgonTennisRuleHandle* handle, uint8_t team);
+
+/* Deterministic GGPO Rollback RingBuffer C-ABI */
+typedef struct AgonRollbackStats {
+    uint64_t current_frame;
+    uint64_t confirmed_frame;
+    uint64_t total_ticks_advanced;
+    uint64_t total_rollbacks;
+    uint64_t total_resimulated_ticks;
+    uint32_t max_rollback_depth;
+    uint64_t predictions_matched;
+    uint64_t mispredictions;
+    uint64_t stale_packets_ignored;
+    uint64_t window_overflows;
+} AgonRollbackStats;
+
+AgonRollbackHandle* agon_rollback_new(
+    uint8_t sport_id,
+    uint8_t surface_id,
+    uint64_t seed,
+    uint32_t sim_hz,
+    uint8_t athletes_per_team,
+    uint32_t local_mask
+);
+void agon_rollback_free(AgonRollbackHandle* handle);
+AgonStepSummary agon_rollback_advance_local(
+    AgonRollbackHandle* handle,
+    uint8_t local_athlete_idx,
+    AgonAthleteInputFfi input
+);
+uint8_t agon_rollback_receive_remote(
+    AgonRollbackHandle* handle,
+    uint64_t frame,
+    uint8_t athlete_idx,
+    AgonAthleteInputFfi input
+);
+AgonRollbackStats agon_rollback_stats(const AgonRollbackHandle* handle);
+uint64_t agon_rollback_confirmed_hash(const AgonRollbackHandle* handle, uint64_t* out_frame);
 
 #ifdef __cplusplus
 }
