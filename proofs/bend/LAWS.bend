@@ -394,3 +394,69 @@ law volleyball_three_touches_stay_live:
   for +srv: M.Team
   for +active: M.Team
   {M.step_volleyball(M.step_volleyball(M.step_volleyball(M.VBState{M.VBLive{}, sa, sb, srv, active, 0n}, M.VBTeamTouch{}), M.VBTeamTouch{}), M.VBTeamTouch{}) == M.VBState{M.VBLive{}, sa, sb, srv, active, 3n} : M.VBState}
+
+# --- Community Sports Pack #2 Laws: Badminton (BWF), Baseball (MLB), Golf (USGA) (A-09) (10) ---
+
+law badminton_cap_30_wins_at_29_29:
+  for +srv: M.Team
+  {(
+    M.step_badminton(M.BdmState{M.BdmLive{}, 29n, 29n, srv}, M.BdmPoint{M.A{}}),
+    M.step_badminton(M.BdmState{M.BdmLive{}, 29n, 29n, srv}, M.BdmPoint{M.B{}})
+  ) == (
+    M.BdmState{M.BdmOver{M.A{}}, 30n, 29n, M.A{}},
+    M.BdmState{M.BdmOver{M.B{}}, 29n, 30n, M.B{}}
+  ) : M.BdmState & M.BdmState}
+
+law badminton_deuce_20_20_stays_live_at_21_20:
+  for +srv: M.Team
+  {M.step_badminton(M.BdmState{M.BdmLive{}, 20n, 20n, srv}, M.BdmPoint{M.A{}}) == M.BdmState{M.BdmLive{}, 21n, 20n, M.A{}} : M.BdmState}
+
+law badminton_service_let_preserves_state:
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  {M.step_badminton(M.BdmState{M.BdmLive{}, sa, sb, srv}, M.BdmServiceLet{}) == M.BdmState{M.BdmLive{}, sa, sb, srv} : M.BdmState}
+
+law badminton_match_over_absorbing:
+  for w: M.Team
+  for +sa: Nat
+  for +sb: Nat
+  for +srv: M.Team
+  for ev: M.BdmEvent
+  {M.step_badminton(M.BdmState{M.BdmOver{w}, sa, sb, srv}, ev) == M.BdmState{M.BdmOver{w}, sa, sb, srv} : M.BdmState}
+
+law baseball_two_strike_foul_never_strikes_out:
+  for balls: Nat
+  for outs: Nat
+  for walks: Nat
+  {M.step_baseball(M.BsbCount{balls, 2n, outs, walks}, M.BsbFoul{}) == M.BsbCount{balls, 2n, outs, walks} : M.BsbCount}
+
+law baseball_third_strike_records_out_and_resets_count:
+  for balls: Nat
+  for outs: Nat
+  for walks: Nat
+  {M.step_baseball(M.BsbCount{balls, 2n, outs, walks}, M.BsbStrike{}) == M.BsbCount{0n, 0n, 1n+outs, walks} : M.BsbCount}
+
+law baseball_four_balls_walks_and_resets_count:
+  for strikes: Nat
+  for outs: Nat
+  for walks: Nat
+  {M.step_baseball(M.BsbCount{3n, strikes, outs, walks}, M.BsbBall{}) == M.BsbCount{0n, 0n, outs, 1n+walks} : M.BsbCount}
+
+law golf_match_play_dormie_win_clinches_immediately:
+  for +lt: M.Team
+  for +rem: Nat
+  {M.step_golf_match(M.GolfMatchState{M.GolfLive{}, lt, rem, 1n+rem}, M.GolfHoleWon{lt}) == M.GolfMatchState{M.GolfOver{lt}, lt, 1n+rem, rem} : M.GolfMatchState}
+
+law golf_penalty_increases_strokes_strictly:
+  for +strokes: Nat
+  for +extra: Nat
+  {Nat.is_ge(M.golf_apply_penalty(strokes, 1n+extra), 1n+strokes) == True{} : Bool}
+
+law golf_match_over_absorbing:
+  for w: M.Team
+  for +lt: M.Team
+  for +lead: Nat
+  for +rem: Nat
+  for ev: M.GolfMatchEvent
+  {M.step_golf_match(M.GolfMatchState{M.GolfOver{w}, lt, lead, rem}, ev) == M.GolfMatchState{M.GolfOver{w}, lt, lead, rem} : M.GolfMatchState}

@@ -15,7 +15,7 @@ package protocol
 
 import "math"
 
-// SportId enumerates all 8 Agon sports (matching `crates/agon/src/sports.rs`).
+// SportId enumerates all 11 Agon sports (matching `crates/agon/src/sports.rs`).
 const (
 	SportTennisITF         uint8 = 0
 	SportPickleball2026    uint8 = 1
@@ -25,7 +25,10 @@ const (
 	SportPadelFIP          uint8 = 5
 	SportTableTennisITTF   uint8 = 6
 	SportVolleyballFIVB    uint8 = 7
-	SportCount             uint8 = 8
+	SportBadmintonBWF      uint8 = 8
+	SportBaseballMLB       uint8 = 9
+	SportGolfUSGA          uint8 = 10
+	SportCount             uint8 = 11
 )
 
 // SurfaceDefault selects the canonical default surface for the chosen sport.
@@ -189,6 +192,12 @@ func SportName(sportID uint8) string {
 		return "table_tennis_ittf"
 	case SportVolleyballFIVB:
 		return "volleyball_fivb"
+	case SportBadmintonBWF:
+		return "badminton_bwf"
+	case SportBaseballMLB:
+		return "baseball_mlb"
+	case SportGolfUSGA:
+		return "golf_usga"
 	default:
 		return "unknown"
 	}

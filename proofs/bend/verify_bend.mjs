@@ -134,7 +134,7 @@ function main() {
     );
   }
 
-  // (c) Intentional Sabotage Negative Controls (12)
+  // (c) Intentional Sabotage Negative Controls (15)
   const sabotages = [
     runSabotageControl({
       bendBin,
@@ -235,6 +235,30 @@ function main() {
       target: '    case 2n:\n      VBState{VBLive{}, sa, sb, srv, active, 3n}',
       replacement: '    case 2n:\n      VBState{VBLive{}, sa, sb, srv, active, 2n}',
       expectedFailedLaw: 'L.volleyball_three_touches_stay_live',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'badminton-cap-30-fails-to-win',
+      description: 'Badminton BWF Law 7.5 30-point sudden-death cap erroneously disabled so 30-29 fails to win game',
+      target: '  Bool.or(\n    Nat.is_ge(my, 30n),',
+      replacement: '  Bool.or(\n    False{},',
+      expectedFailedLaw: 'L.badminton_cap_30_wins_at_29_29',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'baseball-two-strike-foul-strikes-out',
+      description: 'Baseball MLB Rule 5.09(a) two-strike foul ball erroneously records a strikeout instead of holding at 2 strikes',
+      target: 'def bsb_step_foul(balls: Nat, strikes: Nat, outs: Nat, walks: Nat) -> BsbCount:\n  match strikes:\n    case 0n:\n      BsbCount{balls, 1n, outs, walks}\n    case 1n:\n      BsbCount{balls, 2n, outs, walks}\n    case 2n+_:\n      BsbCount{balls, 2n, outs, walks}',
+      replacement: 'def bsb_step_foul(balls: Nat, strikes: Nat, outs: Nat, walks: Nat) -> BsbCount:\n  match strikes:\n    case 0n:\n      BsbCount{balls, 1n, outs, walks}\n    case 1n:\n      BsbCount{balls, 2n, outs, walks}\n    case 2n+_:\n      BsbCount{0n, 0n, 1n+outs, walks}',
+      expectedFailedLaw: 'L.baseball_two_strike_foul_never_strikes_out',
+    }),
+    runSabotageControl({
+      bendBin,
+      name: 'golf-clinch-ignored-keeps-live',
+      description: 'Golf USGA Rule 3.2a(3) early match-play clinch erroneously stays Live when lead exceeds remaining holes',
+      target: 'def golf_clinch_check(clinched: Bool, +leader: Team, lead: Nat, rem: Nat) -> GolfMatchState:\n  match clinched:\n    case True{}:\n      GolfMatchState{GolfOver{leader}, leader, lead, rem}',
+      replacement: 'def golf_clinch_check(clinched: Bool, +leader: Team, lead: Nat, rem: Nat) -> GolfMatchState:\n  match clinched:\n    case True{}:\n      GolfMatchState{GolfLive{}, leader, lead, rem}',
+      expectedFailedLaw: 'L.golf_match_play_dormie_win_clinches_immediately',
     }),
   ];
 

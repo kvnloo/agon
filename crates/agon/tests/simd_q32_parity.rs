@@ -78,6 +78,29 @@ fn launch_for_sport(sport: SportId, lane: usize) -> (Vec3Fixed, Vec3Fixed, Vec3F
                 Vec3Fixed::from_f64(0.0, 0.0, -45.0)
             },
         ),
+        SportId::BadmintonBwf => (
+            Vec3Fixed::from_f64(-5.8 + 0.2 * f, 2.5, 0.2 * f),
+            Vec3Fixed::from_f64(52.0 + 4.0 * f, 22.0 + 2.0 * f, -0.5 * f),
+            Vec3Fixed::from_f64(30.0 + 5.0 * f, 0.0, 0.0),
+        ),
+        SportId::BaseballMlb => (
+            Vec3Fixed::from_f64(-18.44 + 0.2 * f, 1.85, 0.1 * f),
+            Vec3Fixed::from_f64(41.0 + 1.2 * f, -1.0 + 0.3 * f, 0.4 * f),
+            if lane % 2 == 0 {
+                Vec3Fixed::from_f64(0.0, 35.0, 240.0)
+            } else {
+                Vec3Fixed::from_f64(80.0, -60.0, 180.0)
+            },
+        ),
+        SportId::GolfUsga => (
+            Vec3Fixed::from_f64(-180.0 + 2.0 * f, 0.05, 0.5 * f),
+            Vec3Fixed::from_f64(72.0 + 1.5 * f, 13.5 + 0.8 * f, 0.2 * f),
+            if lane % 2 == 0 {
+                Vec3Fixed::from_f64(0.0, 0.0, 281.3 + 15.0 * f)
+            } else {
+                Vec3Fixed::from_f64(0.0, 40.0, 620.0)
+            },
+        ),
     }
 }
 

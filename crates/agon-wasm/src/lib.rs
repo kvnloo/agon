@@ -455,6 +455,23 @@ pub extern "C" fn agon_wasm_world_launch_ball(
     sync_world_out(h, WorldObservation::default())
 }
 
+/// Explicitly set the normalized ball/shuttle/seam orientation vector (`ball.orientation`),
+/// e.g. feathers-first Badminton turnover or tilted 2-seam Baseball Seam-Shifted Wake.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_wasm_world_set_orientation(
+    handle: *mut WasmWorldHandle,
+    ox: f64,
+    oy: f64,
+    oz: f64,
+) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    h.world.set_ball_orientation(Vec3Fixed::from_f64(ox, oy, oz));
+    sync_world_out(h, WorldObservation::default())
+}
+
 /// Launch the ball using exact raw Q32.32 `i64` values (zero float quantization, ideal for
 /// sub-nanometer 1-ULP determinism/sabotage testing).
 #[unsafe(no_mangle)]

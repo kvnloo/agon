@@ -1444,6 +1444,389 @@ const volleyballInvariants = [
 ];
 
 // ============================================================================
+// 11. Badminton (BWF — 21-pt Win-by-2, Hard 30-pt Cap, Even/Odd Service Court)
+// ============================================================================
+
+function makeBadmintonMachine({ breakCap30 = false } = {}) {
+  const courtForScore = (score) => (score % 2 === 0 ? 'R' : 'L');
+  return {
+    name: 'BadmintonBWF',
+    initialStates: [
+      {
+        phase: 'Live',
+        winner: null,
+        gamesToWin: 2,
+        gamesA: 0,
+        gamesB: 0,
+        ptsA: 19,
+        ptsB: 19,
+        server: 'A',
+        serviceCourt: courtForScore(19),
+        lastWinPts: 0,
+        lastLosePts: 0,
+      },
+      {
+        phase: 'Live',
+        winner: null,
+        gamesToWin: 2,
+        gamesA: 0,
+        gamesB: 0,
+        ptsA: 28,
+        ptsB: 28,
+        server: 'A',
+        serviceCourt: courtForScore(28),
+        lastWinPts: 0,
+        lastLosePts: 0,
+      },
+    ],
+    actions: [
+      { type: 'Point', scorer: 'A' },
+      { type: 'Point', scorer: 'B' },
+      { type: 'ServiceLet' },
+    ],
+    inBounds: (s) => s.ptsA <= 31 && s.ptsB <= 31,
+    encode: (s) =>
+      `${s.phase}|${s.winner}|G${s.gamesA}-${s.gamesB}|P${s.ptsA}-${s.ptsB}|${s.server}:${s.serviceCourt}|L${s.lastWinPts}-${s.lastLosePts}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'ServiceLet') return { ...s };
+      const nA = act.scorer === 'A' ? s.ptsA + 1 : s.ptsA;
+      const nB = act.scorer === 'B' ? s.ptsB + 1 : s.ptsB;
+      const my = act.scorer === 'A' ? nA : nB;
+      const opp = act.scorer === 'A' ? nB : nA;
+      const capHit = !breakCap30 && my >= 30;
+      const normalWin = my >= 21 && my - opp >= 2;
+      if (capHit || normalWin) {
+        const ngA = act.scorer === 'A' ? s.gamesA + 1 : s.gamesA;
+        const ngB = act.scorer === 'B' ? s.gamesB + 1 : s.gamesB;
+        const over = (act.scorer === 'A' ? ngA : ngB) >= s.gamesToWin;
+        const restartPts = over ? 0 : 19;
+        return {
+          ...s,
+          phase: over ? 'Over' : 'Live',
+          winner: over ? act.scorer : null,
+          gamesA: ngA,
+          gamesB: ngB,
+          ptsA: restartPts,
+          ptsB: restartPts,
+          server: act.scorer,
+          serviceCourt: courtForScore(restartPts),
+          lastWinPts: my,
+          lastLosePts: opp,
+        };
+      }
+      return {
+        ...s,
+        ptsA: nA,
+        ptsB: nB,
+        server: act.scorer,
+        serviceCourt: courtForScore(my),
+      };
+    },
+  };
+}
+
+const badmintonInvariants = [
+  {
+    name: 'badminton_cap_30_and_win_by_two_bounds',
+    description: 'BWF Law 7.5: live scores never exceed 29 (30-29 immediately ends game), and completed games satisfy either 30-29 cap or >=21 by 2',
+    kind: 'state',
+    check: (s) => {
+      if (s.phase === 'Live' && (s.ptsA >= 30 || s.ptsB >= 30)) {
+        return false;
+      }
+      if (s.lastWinPts > 0) {
+        const capOk = s.lastWinPts === 30 && s.lastLosePts === 29;
+        const normOk = s.lastWinPts >= 21 && s.lastWinPts <= 30 && s.lastWinPts - s.lastLosePts >= 2;
+        if (!capOk && !normOk) return false;
+      }
+      if (s.phase === 'Over') {
+        const winG = s.winner === 'A' ? s.gamesA : s.gamesB;
+        const loseG = s.winner === 'A' ? s.gamesB : s.gamesA;
+        return winG === s.gamesToWin && loseG < s.gamesToWin;
+      }
+      return true;
+    },
+  },
+  {
+    name: 'badminton_service_court_parity_matches_server_score',
+    description: 'BWF Law 10/11: server always serves from Right on even score and Left on odd score; ServiceLet preserves state',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (prev.phase !== 'Live') return true;
+      if (act.type === 'ServiceLet') {
+        return (
+          next.ptsA === prev.ptsA &&
+          next.ptsB === prev.ptsB &&
+          next.server === prev.server &&
+          next.serviceCourt === prev.serviceCourt
+        );
+      }
+      if (next.phase === 'Over') return true;
+      const srvScore = next.server === 'A' ? next.ptsA : next.ptsB;
+      return next.serviceCourt === (srvScore % 2 === 0 ? 'R' : 'L');
+    },
+  },
+  {
+    name: 'badminton_terminal_absorption',
+    description: 'Once Badminton match reaches Over, all further points and lets are absorbing no-ops',
+    kind: 'transition',
+    check: (prev, _act, next) =>
+      prev.phase !== 'Over' ||
+      (next.phase === 'Over' &&
+        next.winner === prev.winner &&
+        next.gamesA === prev.gamesA &&
+        next.gamesB === prev.gamesB &&
+        next.ptsA === prev.ptsA &&
+        next.ptsB === prev.ptsB),
+  },
+];
+
+// ============================================================================
+// 12. Baseball (MLB — Count, 2-Strike Foul Protection, Walk, 3-Out Half-Inning, Walk-Off)
+// ============================================================================
+
+function makeBaseballMachine({ foulStrikesOut = false } = {}) {
+  const regInnings = 2; // Compact 2-inning regulation exploring full top/bottom/extra/walk-off transitions
+  const recordOut = (s) => {
+    const nextOuts = s.outs + 1;
+    if (nextOuts < 3) {
+      return { ...s, balls: 0, strikes: 0, outs: nextOuts };
+    }
+    if (!s.isBottom) {
+      if (s.inning >= regInnings && s.runsHome > s.runsAway) {
+        return { ...s, phase: 'Over', winner: 'Home', balls: 0, strikes: 0, outs: 0, runners: 0 };
+      }
+      return { ...s, isBottom: true, balls: 0, strikes: 0, outs: 0, runners: 0 };
+    }
+    if (s.inning >= regInnings && s.runsAway !== s.runsHome) {
+      return {
+        ...s,
+        phase: 'Over',
+        winner: s.runsAway > s.runsHome ? 'Away' : 'Home',
+        balls: 0,
+        strikes: 0,
+        outs: 0,
+        runners: 0,
+      };
+    }
+    return { ...s, inning: s.inning + 1, isBottom: false, balls: 0, strikes: 0, outs: 0, runners: 0 };
+  };
+
+  return {
+    name: 'BaseballMLB',
+    initialStates: [
+      {
+        phase: 'Live',
+        winner: null,
+        inning: 1,
+        isBottom: false,
+        outs: 0,
+        balls: 0,
+        strikes: 0,
+        runners: 0,
+        runsAway: 0,
+        runsHome: 0,
+      },
+    ],
+    actions: [
+      { type: 'Ball' },
+      { type: 'Strike' },
+      { type: 'Foul' },
+      { type: 'SoloHR' },
+    ],
+    inBounds: (s) => s.inning <= 3 && s.runsAway <= 3 && s.runsHome <= 3,
+    encode: (s) =>
+      `${s.phase}|${s.winner}|I${s.inning}${s.isBottom ? 'B' : 'T'}|O${s.outs}|C${s.balls}-${s.strikes}|R${s.runners}|S${s.runsAway}-${s.runsHome}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'Foul') {
+        if (s.strikes < 2) return { ...s, strikes: s.strikes + 1 };
+        if (foulStrikesOut) return recordOut(s);
+        return { ...s };
+      }
+      if (act.type === 'Strike') {
+        if (s.strikes + 1 >= 3) return recordOut(s);
+        return { ...s, strikes: s.strikes + 1 };
+      }
+      if (act.type === 'Ball') {
+        if (s.balls + 1 < 4) return { ...s, balls: s.balls + 1 };
+        // Walk: bases loaded forces a run
+        if (s.runners >= 3) {
+          const nAway = s.isBottom ? s.runsAway : s.runsAway + 1;
+          const nHome = s.isBottom ? s.runsHome + 1 : s.runsHome;
+          const walkoff = s.isBottom && s.inning >= regInnings && nHome > nAway;
+          return {
+            ...s,
+            phase: walkoff ? 'Over' : 'Live',
+            winner: walkoff ? 'Home' : null,
+            balls: 0,
+            strikes: 0,
+            runners: 3,
+            runsAway: nAway,
+            runsHome: nHome,
+          };
+        }
+        return { ...s, balls: 0, strikes: 0, runners: s.runners + 1 };
+      }
+      if (act.type === 'SoloHR') {
+        const nAway = s.isBottom ? s.runsAway : s.runsAway + 1;
+        const nHome = s.isBottom ? s.runsHome + 1 : s.runsHome;
+        const walkoff = s.isBottom && s.inning >= regInnings && nHome > nAway;
+        return {
+          ...s,
+          phase: walkoff ? 'Over' : 'Live',
+          winner: walkoff ? 'Home' : null,
+          balls: 0,
+          strikes: 0,
+          runners: 0,
+          runsAway: nAway,
+          runsHome: nHome,
+        };
+      }
+      return { ...s };
+    },
+  };
+}
+
+const baseballInvariants = [
+  {
+    name: 'baseball_two_strike_foul_never_strikes_out',
+    description: 'MLB Rule 5.09(a): standard foul ball at 2 strikes never records an out or resets the count',
+    kind: 'transition',
+    check: (prev, act, next) => {
+      if (prev.phase !== 'Live' || act.type !== 'Foul' || prev.strikes !== 2) return true;
+      return (
+        next.strikes === 2 &&
+        next.balls === prev.balls &&
+        next.outs === prev.outs &&
+        next.inning === prev.inning &&
+        next.isBottom === prev.isBottom
+      );
+    },
+  },
+  {
+    name: 'baseball_count_and_out_bounds_plus_walkoff_winner',
+    description: 'MLB Rules 5.05 & 7.01: balls in 0..3, strikes in 0..2, outs in 0..2, and Over winner strictly leads in runs',
+    kind: 'state',
+    check: (s) => {
+      if (s.balls > 3 || s.strikes > 2 || s.outs > 2) return false;
+      if (s.phase === 'Over') {
+        if (s.winner === 'Away') return s.runsAway > s.runsHome && s.inning >= 2;
+        if (s.winner === 'Home') return s.runsHome > s.runsAway && s.inning >= 2;
+        return false;
+      }
+      return true;
+    },
+  },
+  {
+    name: 'baseball_terminal_absorption',
+    description: 'Once Baseball game reaches Over (regulation end or walk-off), all further events are absorbing no-ops',
+    kind: 'transition',
+    check: (prev, _act, next) =>
+      prev.phase !== 'Over' ||
+      (next.phase === 'Over' &&
+        next.winner === prev.winner &&
+        next.runsAway === prev.runsAway &&
+        next.runsHome === prev.runsHome &&
+        next.inning === prev.inning),
+  },
+];
+
+// ============================================================================
+// 13. Golf (USGA & R&A — Match Play Dormie/Early Clinch, Penalty Monotonicity)
+// ============================================================================
+
+function makeGolfMachine({ ignoreEarlyClinch = false } = {}) {
+  const totalHoles = 6; // Compact 6-hole match play exploring all dormie, early clinch, and playoff paths
+  return {
+    name: 'GolfUSGA',
+    initialStates: [
+      {
+        phase: 'Live',
+        winner: null,
+        hole: 1,
+        diff: 0, // positive = A up, negative = B up
+        penaltiesApplied: 0,
+      },
+    ],
+    actions: [
+      { type: 'HoleWin', winner: 'A' },
+      { type: 'HoleWin', winner: 'B' },
+      { type: 'HoleHalve' },
+      { type: 'PenaltyCheck', strokes: 1 },
+    ],
+    inBounds: (s) => s.hole <= totalHoles + 2 && s.penaltiesApplied <= 2,
+    encode: (s) => `${s.phase}|${s.winner}|H${s.hole}|D${s.diff}|P${s.penaltiesApplied}`,
+    step: (s, act) => {
+      if (s.phase === 'Over') return { ...s };
+      if (act.type === 'PenaltyCheck') {
+        return { ...s, penaltiesApplied: s.penaltiesApplied + act.strokes };
+      }
+      const nextDiff =
+        act.type === 'HoleWin' ? s.diff + (act.winner === 'A' ? 1 : -1) : s.diff;
+      const remaining = Math.max(0, totalHoles - s.hole);
+      const lead = Math.abs(nextDiff);
+      if (!ignoreEarlyClinch && lead > remaining) {
+        return {
+          ...s,
+          phase: 'Over',
+          winner: nextDiff > 0 ? 'A' : 'B',
+          diff: nextDiff,
+        };
+      }
+      if (s.hole >= totalHoles && nextDiff !== 0) {
+        return {
+          ...s,
+          phase: 'Over',
+          winner: nextDiff > 0 ? 'A' : 'B',
+          diff: nextDiff,
+        };
+      }
+      return { ...s, hole: s.hole + 1, diff: nextDiff };
+    },
+  };
+}
+
+const golfInvariants = [
+  {
+    name: 'golf_match_play_early_clinch_never_plays_dead_holes',
+    description: 'USGA Rule 3.2a(3): a Live match never has |lead| > holes remaining (e.g., 3 & 2 ends immediately)',
+    kind: 'state',
+    check: (s) => {
+      if (s.phase === 'Live') {
+        const remaining = Math.max(0, 6 - (s.hole - 1));
+        if (Math.abs(s.diff) > remaining) return false;
+      }
+      if (s.phase === 'Over') {
+        return (s.winner === 'A' && s.diff > 0) || (s.winner === 'B' && s.diff < 0);
+      }
+      return true;
+    },
+  },
+  {
+    name: 'golf_penalty_strictly_monotonic',
+    description: 'USGA Rules 14.7/17/18: penalty strokes strictly increase player stroke count',
+    kind: 'transition',
+    check: (prev, act, next) =>
+      prev.phase !== 'Live' ||
+      act.type !== 'PenaltyCheck' ||
+      next.penaltiesApplied > prev.penaltiesApplied,
+  },
+  {
+    name: 'golf_terminal_absorption',
+    description: 'Once Golf Match Play clinches or finishes, all further events are absorbing no-ops',
+    kind: 'transition',
+    check: (prev, _act, next) =>
+      prev.phase !== 'Over' ||
+      (next.phase === 'Over' &&
+        next.winner === prev.winner &&
+        next.diff === prev.diff &&
+        next.hole === prev.hole),
+  },
+];
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 
@@ -1459,6 +1842,9 @@ function main() {
     { machine: makePadelMachine(), invariants: padelInvariants },
     { machine: makeTableTennisMachine(), invariants: tableTennisInvariants },
     { machine: makeVolleyballMachine(), invariants: volleyballInvariants },
+    { machine: makeBadmintonMachine(), invariants: badmintonInvariants },
+    { machine: makeBaseballMachine(), invariants: baseballInvariants },
+    { machine: makeGolfMachine(), invariants: golfInvariants },
   ];
 
   const machineSummaries = [];
@@ -1476,7 +1862,7 @@ function main() {
     );
   }
 
-  // 10 Intentional Sabotage Negative Controls (all 8 sports + multi-body team laws)
+  // 13 Intentional Sabotage Negative Controls (all 11 sports + multi-body team laws)
   const sabotageSpecs = [
     {
       sport: 'Pickleball2026',
@@ -1547,6 +1933,27 @@ function main() {
       description: 'Volleyball FIVB erroneously permits a 4th consecutive team touch without calling FourHits',
       machine: makeVolleyballMachine({ allowFourthTouch: true }),
       invariant: volleyballInvariants[0],
+    },
+    {
+      sport: 'BadmintonBWF',
+      name: 'badminton-ignore-30-point-cap',
+      description: 'Badminton BWF Law 7.5 30-point sudden-death cap erroneously dropped, allowing 30-29 Live state',
+      machine: makeBadmintonMachine({ breakCap30: true }),
+      invariant: badmintonInvariants[0],
+    },
+    {
+      sport: 'BaseballMLB',
+      name: 'baseball-two-strike-foul-strikes-out',
+      description: 'Baseball MLB Rule 5.09(a) two-strike foul ball erroneously triggers a 3rd strikeout',
+      machine: makeBaseballMachine({ foulStrikesOut: true }),
+      invariant: baseballInvariants[0],
+    },
+    {
+      sport: 'GolfUSGA',
+      name: 'golf-ignore-early-match-clinch',
+      description: 'Golf USGA Rule 3.2a(3) erroneously plays dead holes when lead exceeds holes remaining',
+      machine: makeGolfMachine({ ignoreEarlyClinch: true }),
+      invariant: golfInvariants[0],
     },
   ];
 

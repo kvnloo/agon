@@ -2,7 +2,7 @@
 
 Every sport in **Agon** is a self-contained physics + rules + proofs specification built on top of the shared sport-blind 240 Hz Q32.32 `WorldState` kernel (`crates/agon/src/physics.rs`) and `RuleKernel<P>` (`crates/agon/src/rules.rs`).
 
-## Shipped Sports (8)
+## Shipped Sports (11)
 
 | Sport | Directory | Official Spec | Key Physics Regime | Formal Proof Coverage |
 |---|---|---|---|---|
@@ -14,15 +14,17 @@ Every sport in **Agon** is a self-contained physics + rules + proofs specificati
 | **Padel** | [padel_fip](padel_fip/spec.toml) | FIP Official Rules of Padel (2026) | 20×10 m tempered glass + welded wire mesh CCD enclosure, Golden Point | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 | **Table Tennis** | [table_tennis_ittf](table_tennis_ittf/spec.toml) | ITTF 2026 Laws of Table Tennis + T1 | 40+ ABS ultra-high spin-to-mass Magnus, own-half serve, 11-pt deuce | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 | **Volleyball** | [volleyball_fivb](volleyball_fivb/spec.toml) | FIVB 2025–2028 Official Volleyball Rules | Float-serve drag crisis, suspended [1.43, 2.43 m] net, 3-touch & block exemption | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Badminton** | [badminton_bwf](badminton_bwf/spec.toml) | BWF Laws of Badminton (2026) | Shuttlecock turnover drag & flip stabilization ($v_T \approx 6.55$ m/s), 21/30 cap | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Baseball** | [baseball_mlb](baseball_mlb/spec.toml) | MLB Official Baseball Rules (2026) | 108-seam spin drag, Statcast Magnus & Barton Smith Seam-Shifted Wake (SSW) | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
+| **Golf** | [golf_usga](golf_usga/spec.toml) | USGA & R&A Rules of Golf (2023–2026) | Dimple early boundary-layer drag crisis ($Re_{\text{crit}} \approx 6\times 10^4$) & high-backspin lift | Bend 2.0.40 + Exhaustive Prover + Empirical Validation |
 
 ## Wanted Community Sports
 
 Open a PR using `_template/` to add:
-- **Badminton** (BWF — extreme exponential shuttlecock aerodynamic drag & flip stabilization)
 - **Squash** (WSF — 4-wall + tin colliders, thermal ball restitution)
-- **Baseball** (MLB — 108-seam Magnus + seam-shifted wake + strike zone)
-- **Golf** (R&A / USGA — dimple boundary-layer drag reduction + high backspin lift)
 - **Cricket** (MCC — conventional & reverse swing + seam/spin pitch restitution)
+- **Ice Hockey** (IIHF / NHL — low-friction ice puck sliding & glass dasher-board CCD)
+- **Rugby** (World Rugby — prolate drop-kick & spiral punt trajectories)
 
 ## The 4-File PR Contract
 

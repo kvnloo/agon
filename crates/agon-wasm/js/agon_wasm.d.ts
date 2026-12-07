@@ -8,6 +8,9 @@ export const SPORT_BASKETBALL_NBA_FIBA: 4;
 export const SPORT_PADEL_FIP: 5;
 export const SPORT_TABLE_TENNIS_ITTF: 6;
 export const SPORT_VOLLEYBALL_FIVB: 7;
+export const SPORT_BADMINTON_BWF: 8;
+export const SPORT_BASEBALL_MLB: 9;
+export const SPORT_GOLF_USGA: 10;
 
 export const SURFACE_DEFAULT: 255;
 export const SURFACE_TENNIS_HARD: 0;
@@ -22,6 +25,9 @@ export const SURFACE_BASKETBALL_HARDWOOD: 8;
 export const SURFACE_PADEL_TURF: 9;
 export const SURFACE_TABLE_TENNIS_WOOD: 10;
 export const SURFACE_VOLLEYBALL_HARDWOOD: 11;
+export const SURFACE_BADMINTON_SYNTHETIC: 12;
+export const SURFACE_BASEBALL_GRASS_DIRT: 13;
+export const SURFACE_GOLF_FAIRWAY_GREEN: 14;
 
 export const COLLISION_NONE: 0;
 export const COLLISION_GROUND: 1;
@@ -139,6 +145,7 @@ export class AgonWasmWorld {
     athletesPerTeam?: number;
   }): bigint;
   launchBall(pos: Vec3, vel: Vec3, omega: Vec3): bigint;
+  setOrientation(ori: Vec3): bigint;
   launchBallRawQ32(posQ32: Vec3Q32, velQ32: Vec3Q32, omegaQ32: Vec3Q32): bigint;
   setInput(
     athleteIdx: number,

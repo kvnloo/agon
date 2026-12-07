@@ -4,7 +4,10 @@ import time
 from agon import (
     AgonLib,
     COLLISION_WALL_GLASS,
+    SPORT_BADMINTON_BWF,
+    SPORT_BASEBALL_MLB,
     SPORT_BASKETBALL_NBA_FIBA,
+    SPORT_GOLF_USGA,
     SPORT_PADEL_FIP,
     SPORT_SOCCER_FIFA,
     SPORT_TABLE_TENNIS_ITTF,
@@ -86,6 +89,21 @@ def main() -> None:
         vb.launch((-8.0, 2.6, 0.0), (15.0, 5.0, 0.0), (0.0, 1.5, 0.0))
         s = vb.step(120)
         assert s.state_hash != 0
+
+    # 2d. Community Sports Pack #2 (Badminton BWF shuttlecock, Baseball MLB 9v9, Golf USGA dimple drive)
+    with lib.world(SPORT_BADMINTON_BWF, seed=16) as bdm:
+        bdm.launch((-5.5, 2.6, 0.0), (55.0, 26.0, 0.0), (30.0, 0.0, 0.0))
+        s = bdm.step(240)
+        assert s.state_hash != 0 and s.ball_pos[0] > -5.0
+    with lib.world(SPORT_BASEBALL_MLB, seed=17, athletes_per_team=9) as bsb:
+        assert bsb.active_athletes == 18
+        bsb.launch((-18.44, 1.85, 0.0), (42.5, -1.0, 0.0), (0.0, 0.0, 251.3))
+        s = bsb.step(100)
+        assert s.state_hash != 0 and s.ball_pos[0] > -2.0
+    with lib.world(SPORT_GOLF_USGA, seed=18) as golf:
+        golf.launch((-180.0, 0.05, 0.0), (73.3, 14.1, 0.0), (0.0, 0.0, 281.3))
+        s = golf.step(480)
+        assert s.state_hash != 0 and s.ball_pos[0] > -80.0
 
     # 3. 2,048-world multi-core parallel SoA batch from Python (491,520 world-steps!)
     with lib.batch(SPORT_TENNIS_ITF, count=2048, seed=7) as batch:

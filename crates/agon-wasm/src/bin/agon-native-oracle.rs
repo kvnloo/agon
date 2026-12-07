@@ -28,6 +28,9 @@ fn bench_launch(sport: SportId) -> ([f64; 3], [f64; 3], [f64; 3]) {
         SportId::PadelFip => ([-7.5, 1.4, -1.2], [22.0, 2.8, 1.5], [0.0, 0.0, -160.0]),
         SportId::TableTennisIttf => ([-1.25, 0.28, 0.1], [14.0, 1.8, -0.5], [0.0, 0.0, -520.0]),
         SportId::VolleyballFivb => ([-8.2, 2.6, 0.4], [15.5, 5.2, -0.3], [0.0, 1.5, 0.0]),
+        SportId::BadmintonBwf => ([-5.8, 2.6, 0.2], [55.0, 28.0, -0.8], [35.0, 0.0, 0.0]),
+        SportId::BaseballMlb => ([-18.44, 1.85, 0.0], [42.5, -1.2, 0.4], [0.0, 40.0, 240.0]),
+        SportId::GolfUsga => ([-180.0, 0.05, 0.0], [73.3, 14.1, 0.0], [0.0, 0.0, 281.3]),
     }
 }
 
@@ -125,6 +128,24 @@ fn run_five_sport_trajectories() -> String {
             sport: SportId::VolleyballFivb,
             surface: None,
             seed: 0x8001,
+        },
+        Scenario {
+            name: "badminton_bwf",
+            sport: SportId::BadmintonBwf,
+            surface: None,
+            seed: 0x9001,
+        },
+        Scenario {
+            name: "baseball_mlb",
+            sport: SportId::BaseballMlb,
+            surface: None,
+            seed: 0xA001,
+        },
+        Scenario {
+            name: "golf_usga",
+            sport: SportId::GolfUsga,
+            surface: None,
+            seed: 0xB001,
         },
     ];
 

@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Agon v0.2.0 — 8-Sport WebAssembly Trajectory Lab</title>
-  <meta name="description" content="Zero-dependency interactive 8-sport Q32.32 deterministic physics and spin trajectory lab powered by agon_wasm.wasm (SIMD128)." />
+  <title>Agon v0.2.0 — 11-Sport WebAssembly Trajectory Lab</title>
+  <meta name="description" content="Zero-dependency interactive 11-sport Q32.32 deterministic physics and spin trajectory lab powered by agon_wasm.wasm (SIMD128)." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230ea5e9'/%3E%3Ctext x='18' y='25' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='21' fill='%2304111d'%3EA%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./lab.css" />
 </head>
@@ -14,7 +14,7 @@
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">A</div>
       <div>
-        <h1>Agon <span class="ver">v0.2.0</span> <span class="subtitle">8-Sport WebAssembly Trajectory Lab</span></h1>
+        <h1>Agon <span class="ver">v0.2.0</span> <span class="subtitle">11-Sport WebAssembly Trajectory Lab</span></h1>
         <p class="tagline">Bit-exact Q32.32 fixed-point physics · Zero external dependencies · Real compiled <code>agon_wasm.wasm</code> SIMD128</p>
       </div>
     </div>
@@ -162,9 +162,9 @@
               <h3>Live 8-Sport Bit-Exact Determinism Oracle</h3>
               <p class="card-sub">Runs 100,000 Q32.32 steps per sport (800,000 total) in your browser and verifies bit-identical 64-bit FNV-1a parity against native Rust ARM64 / x86_64.</p>
             </div>
-            <button type="button" class="btn-primary" id="btn-run-oracle">Verify All 8 Sports</button>
+            <button type="button" class="btn-primary" id="btn-run-oracle">Verify All 11 Sports</button>
           </div>
-          <div class="oracle-summary" id="oracle-summary">Click “Verify All 8 Sports” to run live cross-architecture parity proof.</div>
+          <div class="oracle-summary" id="oracle-summary">Click “Verify All 11 Sports” to run live cross-architecture parity proof.</div>
           <div class="table-wrap">
             <table class="oracle-table">
               <thead>

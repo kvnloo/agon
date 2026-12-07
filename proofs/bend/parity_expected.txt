@@ -26,3 +26,10 @@ TT2: Live 11-10 srv=B/1
 VB1: Live 24-23 srv=A act=B t=0
 VB2: Live 24-23 srv=A act=B t=3
 VB3: Live 25-23 srv=A act=A t=0
+BDM1: Live 21-20 srv=A
+BDM2: Over(B) 29-30
+BSB1: 3-2 outs=1 bb=0
+BSB2: 0-0 outs=2 bb=0
+BSB3: 0-0 outs=0 bb=1
+GLF1: Over(A) +3 & 2
+GLF2: Over(A) +3 & 2

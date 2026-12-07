@@ -10,6 +10,9 @@
 //! - Padel (FIP — tempered glass walls + welded wire mesh enclosure, Golden Point)
 //! - Table Tennis (ITTF — 40+ ABS ultra-high-spin Magnus, 11-pt / 2-serve / 1-deuce)
 //! - Volleyball (FIVB — float-serve Reynolds drag crisis, suspended net, 3-touch & block exemption)
+//! - Badminton (BWF — shuttlecock turnover drag & flip stabilization, 21/30 cap, even/odd service court)
+//! - Baseball (MLB — 108-seam spin drag, Statcast Magnus & Seam-Shifted Wake, count/foul/walk-off rules)
+//! - Golf (USGA & R&A — dimple early drag crisis & backspin lift, Match Play dormie/clinch & Stroke Play)
 //!
 //! Zero external runtime dependencies. Deterministic Q32.32 fixed-point (`Fixed64`) arithmetic
 //! with FNV-1a 64-bit state hashing for bit-identical GGPO rollback networking and RL simulation.
@@ -42,15 +45,17 @@ pub use rollback::{
     RollbackStats, RollbackStepResult, ULTRA_RATE_ROLLBACK_WINDOW,
 };
 pub use rules::{
-    BasketballConfig, BasketballEvent, BasketballRuleProfile, BasketballState, CourtSide,
-    FaultReason, FootballConfig, FootballEvent, FootballRuleProfile, FootballState, PadelConfig,
-    PadelEvent, PadelRuleProfile, PadelState, Pickleball2026Config, Pickleball2026Event,
-    Pickleball2026RuleProfile, Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel,
-    RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig, SoccerEvent,
-    SoccerRuleProfile, SoccerState, TableTennisConfig, TableTennisEvent, TableTennisRuleProfile,
-    TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent, TennisRuleProfile,
-    TennisServeOutcome, TennisState, VolleyballConfig, VolleyballEvent, VolleyballRuleProfile,
-    VolleyballState,
+    BadmintonConfig, BadmintonEvent, BadmintonRuleProfile, BadmintonState, BaseballConfig,
+    BaseballEvent, BaseballRuleProfile, BaseballState, BasketballConfig, BasketballEvent,
+    BasketballRuleProfile, BasketballState, CourtSide, FaultReason, FootballConfig, FootballEvent,
+    FootballRuleProfile, FootballState, GolfConfig, GolfEvent, GolfRuleProfile, GolfScoringMode,
+    GolfState, PadelConfig, PadelEvent, PadelRuleProfile, PadelState, Pickleball2026Config,
+    Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State, PickleballScoringMode,
+    PlayerId, RuleKernel, RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig,
+    SoccerEvent, SoccerRuleProfile, SoccerState, TableTennisConfig, TableTennisEvent,
+    TableTennisRuleProfile, TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent,
+    TennisRuleProfile, TennisServeOutcome, TennisState, VolleyballConfig, VolleyballEvent,
+    VolleyballRuleProfile, VolleyballState,
 };
 pub use simd_q32::{
     Fixed64x4, Vec3Fixedx4, active_simd_q32_backend, div_x4_raw, sqrt_q64_64_x4_raw, step_4_q32,

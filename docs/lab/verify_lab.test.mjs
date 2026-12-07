@@ -102,8 +102,8 @@ test('1. Lab bundle hygiene: zero external runtime deps, zero local paths, synce
   }
 });
 
-test('2. All 8 sports × 3 empirical presets (24 trajectories) are deterministic, finite, and physically valid', () => {
-  assert.equal(SPORTS.length, 8, 'Expected all 8 Agon sports');
+test('2. All 11 sports × 3 empirical presets (33 trajectories) are deterministic, finite, and physically valid', () => {
+  assert.equal(SPORTS.length, 11, 'Expected all 11 Agon sports');
   const byKey = new Map();
 
   for (const sport of SPORTS) {
@@ -197,10 +197,29 @@ test('2. All 8 sports × 3 empirical presets (24 trajectories) are deterministic
   const vbUnder = byKey.get('volleyball_fivb/under_net_pass');
   assert.ok(vbUnder.primary.netClearanceY < 1.43, 'Volleyball under-net pass must pass beneath 1.43 m bottom edge');
   assert.equal(vbUnder.primary.collisionCounts['Net Mesh'] || 0, 0, 'Under-net pass must not collide with suspended net');
+
+  const bdmClear = byKey.get('badminton_bwf/tartaglia_clear');
+  assert.ok(bdmClear.primary.netClearanceY > 1.524, 'Badminton clear must clear 1.524 m BWF net');
+  assert.ok(bdmClear.primary.firstBounce, 'Badminton clear must land within duration');
+  const bdmAscent = bdmClear.primary.apex.x - bdmClear.launchPos[0];
+  const bdmDescent = bdmClear.primary.firstBounce.x - bdmClear.primary.apex.x;
+  assert.ok(bdmAscent > bdmDescent + 1.0, `Badminton clear must show Tartaglia asymmetry (${bdmAscent} vs ${bdmDescent})`);
+
+  const bsbSsw = byKey.get('baseball_mlb/ssw_sinker');
+  assert.ok(bsbSsw.aeroDelta.signedDeltaY < -0.08, `Baseball SSW 2-seam sinker must drop >80 mm below neutral-orientation ghost (${bsbSsw.aeroDelta.signedDeltaY})`);
+
+  const bsbHr = byKey.get('baseball_mlb/statcast_barrel_hr');
+  assert.ok(bsbHr.primary.firstBounce && bsbHr.primary.firstBounce.x > 115.0, `Baseball barrel HR must carry >115 m (got ${bsbHr.primary.firstBounce?.x})`);
+
+  const golfDrv = byKey.get('golf_usga/pga_driver');
+  const drvCarry = golfDrv.primary.firstBounce ? golfDrv.primary.firstBounce.x - golfDrv.launchPos[0] : 0;
+  const ghostCarry = golfDrv.ghost.firstBounce ? golfDrv.ghost.firstBounce.x - golfDrv.launchPos[0] : 0;
+  assert.ok(drvCarry > 230.0 && drvCarry < 278.0, `Golf PGA driver carry (${drvCarry.toFixed(1)} m) must be in [230, 278] m`);
+  assert.ok(drvCarry > ghostCarry + 45.0, `Golf backspin drive (${drvCarry.toFixed(1)} m) must outcarry zero-spin (${ghostCarry.toFixed(1)} m) by >45 m`);
 });
 
-test('3. All 8 canonical 100,000-step native Rust determinism oracles match BIT-EXACT in docs/lab/agon_wasm.wasm', () => {
-  assert.equal(CANONICAL_BENCH_ORACLES.length, 8);
+test('3. All 11 canonical 100,000-step native Rust determinism oracles match BIT-EXACT in docs/lab/agon_wasm.wasm', () => {
+  assert.equal(CANONICAL_BENCH_ORACLES.length, 11);
   for (const entry of CANONICAL_BENCH_ORACLES) {
     const res = runCanonicalOracleSport(labWasm, entry, 100_000);
     assert.equal(

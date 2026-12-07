@@ -191,7 +191,7 @@ fn gpu_vs_q32_oracle_bounded_trajectory_accuracy_all_5_sports() {
     let steps = 240u32;
     let auth = RolloutAuthorization::non_authoritative_rl(&hw, worlds as u32, steps).unwrap();
 
-    // Test all 8 sports AND all 3 Tennis surfaces (Hard, Clay, Grass)
+    // Test all 11 sports AND all 3 Tennis surfaces (Hard, Clay, Grass)
     let cases: &[(SportId, Option<SurfaceKind>, f64)] = &[
         (SportId::TennisItf, Some(SurfaceKind::TennisHard), 2.0),
         (SportId::TennisItf, Some(SurfaceKind::TennisClay), 2.0),
@@ -203,6 +203,9 @@ fn gpu_vs_q32_oracle_bounded_trajectory_accuracy_all_5_sports() {
         (SportId::PadelFip, None, 3.0),
         (SportId::TableTennisIttf, None, 3.0),
         (SportId::VolleyballFivb, None, 3.0),
+        (SportId::BadmintonBwf, None, 3.0),
+        (SportId::BaseballMlb, None, 3.0),
+        (SportId::GolfUsga, None, 5.0),
     ];
 
     for &(sport, surface, max_allowed_mm) in cases {

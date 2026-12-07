@@ -188,6 +188,7 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
     v3 dori = mk3(0.0f, 0.0f, 0.0f);
 
     if (v_norm > EPS) {
+        float w_norm = len3(omega);
         float drag_scalar = 0.0f;
         if (p.aero_model == 0u || p.aero_model == 1u) {
             drag_scalar = p.drag_k_base * v_norm;
@@ -197,17 +198,42 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
             float sm = t * t * (3.0f - 2.0f * t);
             float cd = p.cd_base + (p.cd_broadside - p.cd_base) * sm;
             drag_scalar = p.half_rho_area_inv_mass * cd * v_norm;
-        } else {
+        } else if (p.aero_model == 3u) {
             float cos_a = fminf(fabsf(dot3(ori, vel)) / v_norm, 1.0f);
             float cos2 = cos_a * cos_a;
             drag_scalar = (p.drag_k_base * cos2 + p.drag_k_broadside * (1.0f - cos2)) * v_norm;
+        } else if (p.aero_model == 4u) {
+            v3 v_hat = mul3(vel, 1.0f / v_norm);
+            float align = clampf(dot3(ori, v_hat), -1.0f, 1.0f);
+            float misalign = clampf(1.0f - align, 0.0f, 1.0f);
+            float drag_k = p.drag_k_base + (p.drag_k_broadside - p.drag_k_base) * misalign;
+            drag_scalar = drag_k * v_norm;
+        } else if (p.aero_model == 5u) {
+            float s_t = (w_norm > EPS) ? clampf((p.radius_m * w_norm / v_norm) * 2.5f, 0.0f, 1.0f) : 0.0f;
+            float cd = p.cd_base + (p.cd_broadside - p.cd_base) * s_t;
+            drag_scalar = p.half_rho_area_inv_mass * cd * v_norm;
+        } else {
+            float re = v_norm * p.re_factor;
+            float t = clampf((re - 45000.0f) * 2.0e-5f, 0.0f, 1.0f);
+            float sm = t * t * (3.0f - 2.0f * t);
+            float cd_re = p.cd_base + (p.cd_broadside - p.cd_base) * sm;
+            float cd = (w_norm > EPS) ? (cd_re + 0.18f * fminf(p.radius_m * w_norm / v_norm, 0.5f)) : cd_re;
+            drag_scalar = p.half_rho_area_inv_mass * cd * v_norm;
         }
         accel = sub3(accel, mul3(vel, drag_scalar));
 
-        float w_norm = len3(omega);
-        if (w_norm > EPS) {
-            float denom = p.radius_m * w_norm + 0.45f * v_norm;
+        if (w_norm > EPS && p.aero_model != 4u) {
+            float floor_s = (p.aero_model == 6u) ? 0.18f : 0.45f;
+            float denom = p.radius_m * w_norm + floor_s * v_norm;
             accel = add3(accel, mul3(cross3(omega, vel), p.magnus_k_r * (v_norm / denom)));
+            if (p.aero_model == 5u) {
+                v3 v_hat = mul3(vel, 1.0f / v_norm);
+                float o_dot_v = dot3(ori, v_hat);
+                v3 o_perp = sub3(ori, mul3(v_hat, o_dot_v));
+                float spin_gate = w_norm / (w_norm + 60.0f);
+                float ssw_amp = p.half_rho_area_inv_mass * 0.085f * v_norm * v_norm * (2.0f * o_dot_v * spin_gate);
+                accel = add3(accel, mul3(o_perp, ssw_amp));
+            }
         }
 
         if ((p.sport_id == 2u || p.sport_id == 7u) && w_norm < 12.0f && v_norm > 8.0f) {
@@ -226,6 +252,15 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
             float axial = fabsf(dot3(omega, ori));
             float stab = clampf(axial / (axial + 25.0f), 0.0f, 1.0f);
             dori = add3(mul3(sub3(v_hat, ori), 3.2f * stab), mul3(cross3(ori, v_hat), 1.4f * (1.0f - 0.5f * stab)));
+        } else if (p.aero_model == 4u) {
+            v3 v_hat = mul3(vel, 1.0f / v_norm);
+            float align = clampf(dot3(ori, v_hat), -1.0f, 1.0f);
+            dori = mul3(sub3(v_hat, ori), 32.0f);
+            if (align < -0.95f) {
+                v3 perp = mk3(v_hat.z, 0.0f, -v_hat.x);
+                v3 kick_dir = (len3(perp) > EPS) ? safe_norm(perp) : mk3(1.0f, 0.0f, 0.0f);
+                dori = add3(dori, mul3(kick_dir, 12.0f));
+            }
         }
     }
 
@@ -518,7 +553,7 @@ extern "C" __global__ void agon_batch_step(const GpuSportParams* __restrict__ pa
     uint32_t passivity_violations = w.passivity_violations;
     uint32_t last_col = w.last_collision_kind;
 
-    const bool is_prolate = (p.aero_model == 3u);
+    const bool is_prolate = (p.aero_model == 3u || p.aero_model == 4u);
     for (uint32_t step_i = 0u; step_i < p.steps_per_dispatch; ++step_i) {
         v3 p0 = pos;
         BallDeriv k1 = eval_ball_deriv(p, vel, omega, ori, tick, seed_lo);

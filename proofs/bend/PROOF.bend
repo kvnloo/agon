@@ -313,3 +313,52 @@ def L.padel_own_mesh_hit_faults_hitter(h, bounced_opp):
 
 def L.volleyball_three_touches_stay_live(sa, sb, srv, active):
   {==}
+
+# --- Community Sports Pack #2 Proofs (A-09) ---
+
+def L.badminton_cap_30_wins_at_29_29(srv):
+  {==}
+
+def L.badminton_deuce_20_20_stays_live_at_21_20(srv):
+  {==}
+
+def L.badminton_service_let_preserves_state(sa, sb, srv):
+  {==}
+
+def L.badminton_match_over_absorbing(w, sa, sb, srv, ev):
+  {==}
+
+def L.baseball_two_strike_foul_never_strikes_out(balls, outs, walks):
+  {==}
+
+def L.baseball_third_strike_records_out_and_resets_count(balls, outs, walks):
+  {==}
+
+def L.baseball_four_balls_walks_and_resets_count(strikes, outs, walks):
+  {==}
+
+def L.golf_match_play_dormie_win_clinches_immediately(lt, rem):
+  match lt:
+    case M.A{}:
+      %Equal.sym(Bool, Nat.is_ge(rem, rem), True{}, nat_ge_refl(rem)) : {M.golf_clinch_check(_, M.A{}, 1n+rem, rem) == M.GolfMatchState{M.GolfOver{M.A{}}, M.A{}, 1n+rem, rem} : M.GolfMatchState}
+      {==}
+    case M.B{}:
+      %Equal.sym(Bool, Nat.is_ge(rem, rem), True{}, nat_ge_refl(rem)) : {M.golf_clinch_check(_, M.B{}, 1n+rem, rem) == M.GolfMatchState{M.GolfOver{M.B{}}, M.B{}, 1n+rem, rem} : M.GolfMatchState}
+      {==}
+
+def golf_pen_lemma(+strokes: Nat, +extra: Nat) -> {Nat.is_ge(Nat.add(strokes, 1n+extra), 1n+strokes) == True{} : Bool}:
+  match strokes:
+    case 0n:
+      match extra:
+        case 0n:
+          {==}
+        case 1n+_:
+          {==}
+    case 1n+p:
+      golf_pen_lemma(p, extra)
+
+def L.golf_penalty_increases_strokes_strictly(strokes, extra):
+  golf_pen_lemma(strokes, extra)
+
+def L.golf_match_over_absorbing(w, lt, lead, rem, ev):
+  {==}

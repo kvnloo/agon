@@ -128,6 +128,7 @@ fn eval_ball_deriv(
     let mut dori = V3::default();
 
     if v_norm > EPS {
+        let w_norm = omega.len();
         let drag_scalar = if p.aero_model == 0 || p.aero_model == 1 {
             p.drag_k_base * v_norm
         } else if p.aero_model == 2 {
@@ -136,17 +137,51 @@ fn eval_ball_deriv(
             let sm = t * t * (3.0 - 2.0 * t);
             let cd = p.cd_base + (p.cd_broadside - p.cd_base) * sm;
             p.half_rho_area_inv_mass * cd * v_norm
-        } else {
+        } else if p.aero_model == 3 {
             let cos_a = (ori.dot(vel).abs() / v_norm).min(1.0);
             let cos2 = cos_a * cos_a;
             (p.drag_k_base * cos2 + p.drag_k_broadside * (1.0 - cos2)) * v_norm
+        } else if p.aero_model == 4 {
+            let v_hat = vel.mul(1.0 / v_norm);
+            let align = ori.dot(v_hat).clamp(-1.0, 1.0);
+            let misalign = (1.0 - align).clamp(0.0, 1.0);
+            let drag_k = p.drag_k_base + (p.drag_k_broadside - p.drag_k_base) * misalign;
+            drag_k * v_norm
+        } else if p.aero_model == 5 {
+            let s_t = if w_norm > EPS {
+                ((p.radius_m * w_norm / v_norm) * 2.5).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let cd = p.cd_base + (p.cd_broadside - p.cd_base) * s_t;
+            p.half_rho_area_inv_mass * cd * v_norm
+        } else {
+            // AeroModel::GolfDimple (6)
+            let re = v_norm * p.re_factor;
+            let t = ((re - 45_000.0) * 2.0e-5).clamp(0.0, 1.0);
+            let sm = t * t * (3.0 - 2.0 * t);
+            let cd_re = p.cd_base + (p.cd_broadside - p.cd_base) * sm;
+            let cd = if w_norm > EPS {
+                cd_re + 0.18 * (p.radius_m * w_norm / v_norm).min(0.5)
+            } else {
+                cd_re
+            };
+            p.half_rho_area_inv_mass * cd * v_norm
         };
         accel = accel.sub(vel.mul(drag_scalar));
 
-        let w_norm = omega.len();
-        if w_norm > EPS {
-            let denom = p.radius_m * w_norm + 0.45 * v_norm;
+        if w_norm > EPS && p.aero_model != 4 {
+            let floor = if p.aero_model == 6 { 0.18 } else { 0.45 };
+            let denom = p.radius_m * w_norm + floor * v_norm;
             accel = accel.add(omega.cross(vel).mul(p.magnus_k_r * (v_norm / denom)));
+            if p.aero_model == 5 {
+                let v_hat = vel.mul(1.0 / v_norm);
+                let o_dot_v = ori.dot(v_hat);
+                let o_perp = ori.sub(v_hat.mul(o_dot_v));
+                let spin_gate = w_norm / (w_norm + 60.0);
+                let ssw_amp = p.half_rho_area_inv_mass * 0.085 * v_norm * v_norm * (2.0 * o_dot_v * spin_gate);
+                accel = accel.add(o_perp.mul(ssw_amp));
+            }
         }
 
         if (p.sport_id == 2 || p.sport_id == 7) && w_norm < 12.0 && v_norm > 8.0 {
@@ -170,6 +205,19 @@ fn eval_ball_deriv(
                 .sub(ori)
                 .mul(3.2 * stab)
                 .add(ori.cross(v_hat).mul(1.4 * (1.0 - 0.5 * stab)));
+        } else if p.aero_model == 4 {
+            let v_hat = vel.mul(1.0 / v_norm);
+            let align = ori.dot(v_hat).clamp(-1.0, 1.0);
+            dori = v_hat.sub(ori).mul(32.0);
+            if align < -0.95 {
+                let perp = V3::new(v_hat.z, 0.0, -v_hat.x);
+                let kick_dir = if perp.len() > EPS {
+                    perp.safe_norm()
+                } else {
+                    V3::new(1.0, 0.0, 0.0)
+                };
+                dori = dori.add(kick_dir.mul(12.0));
+            }
         }
     }
 
@@ -685,7 +733,7 @@ pub fn step_world_cpu_fp32(p: &GpuSportParams, w: &mut GpuWorldState) {
     let mut passivity_violations = w.passivity_violations;
     let mut last_col = w.last_collision_kind;
 
-    let is_prolate = p.aero_model == 3;
+    let is_prolate = p.aero_model == 3 || p.aero_model == 4;
     for _ in 0..p.steps_per_dispatch {
         let p0 = pos;
         let k1 = eval_ball_deriv(p, vel, omega, ori, tick, seed_lo);

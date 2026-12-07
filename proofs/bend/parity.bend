@@ -110,6 +110,29 @@ def show_vb(label: String, v: M.VBState) -> String:
         case M.VBOver{w}:
           label ++ ": Over(" ++ show_team(w) ++ ")"
 
+def show_bdm(label: String, b: M.BdmState) -> String:
+  match b:
+    case M.BdmState{phase, sa, sb, srv}:
+      match phase:
+        case M.BdmLive{}:
+          label ++ ": Live " ++ Nat.show(sa) ++ "-" ++ Nat.show(sb) ++ " srv=" ++ show_team(srv)
+        case M.BdmOver{w}:
+          label ++ ": Over(" ++ show_team(w) ++ ") " ++ Nat.show(sa) ++ "-" ++ Nat.show(sb)
+
+def show_bsb(label: String, c: M.BsbCount) -> String:
+  match c:
+    case M.BsbCount{b, s, o, w}:
+      label ++ ": " ++ Nat.show(b) ++ "-" ++ Nat.show(s) ++ " outs=" ++ Nat.show(o) ++ " bb=" ++ Nat.show(w)
+
+def show_golf(label: String, g: M.GolfMatchState) -> String:
+  match g:
+    case M.GolfMatchState{phase, lt, lead, rem}:
+      match phase:
+        case M.GolfLive{}:
+          label ++ ": Live " ++ show_team(lt) ++ " +" ++ Nat.show(lead) ++ " rem=" ++ Nat.show(rem)
+        case M.GolfOver{w}:
+          label ++ ": Over(" ++ show_team(w) ++ ") +" ++ Nat.show(lead) ++ " & " ++ Nat.show(rem)
+
 def main() -> IO(Unit):
   do IO<Unit>:
     # 1. Pickleball 2026 side-out + player rotation + bestOf=3 set/match completion
@@ -177,6 +200,15 @@ def main() -> IO(Unit):
     +vb2 : M.VBState = M.step_volleyball(M.step_volleyball(M.step_volleyball(vb1, M.VBTeamTouch{}), M.VBTeamTouch{}), M.VBTeamTouch{})
     +vb3 : M.VBState = M.step_volleyball(vb2, M.VBTeamTouch{})
 
+    # 8. Community Sports Pack #2 (Badminton BWF, Baseball MLB, Golf USGA)
+    +bdm1 : M.BdmState = M.step_badminton(M.BdmState{M.BdmLive{}, 20n, 20n, M.A{}}, M.BdmPoint{M.A{}})
+    +bdm2 : M.BdmState = M.step_badminton(M.BdmState{M.BdmLive{}, 29n, 29n, M.A{}}, M.BdmPoint{M.B{}})
+    +bsb1 : M.BsbCount = M.step_baseball(M.BsbCount{3n, 2n, 1n, 0n}, M.BsbFoul{})
+    +bsb2 : M.BsbCount = M.step_baseball(bsb1, M.BsbStrike{})
+    +bsb3 : M.BsbCount = M.step_baseball(M.BsbCount{3n, 1n, 0n, 0n}, M.BsbBall{})
+    +glf1 : M.GolfMatchState = M.step_golf_match(M.GolfMatchState{M.GolfLive{}, M.A{}, 2n, 3n}, M.GolfHoleWon{M.A{}})
+    +glf2 : M.GolfMatchState = M.step_golf_match(glf1, M.GolfHoleWon{M.B{}})
+
     IO.print(show_pickle("PB1", p1))
     IO.print(show_pickle("PB2", p2))
     IO.print(show_pickle("PB6", p6))
@@ -205,3 +237,10 @@ def main() -> IO(Unit):
     IO.print(show_vb("VB1", vb1))
     IO.print(show_vb("VB2", vb2))
     IO.print(show_vb("VB3", vb3))
+    IO.print(show_bdm("BDM1", bdm1))
+    IO.print(show_bdm("BDM2", bdm2))
+    IO.print(show_bsb("BSB1", bsb1))
+    IO.print(show_bsb("BSB2", bsb2))
+    IO.print(show_bsb("BSB3", bsb3))
+    IO.print(show_golf("GLF1", glf1))
+    IO.print(show_golf("GLF2", glf2))

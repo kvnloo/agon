@@ -1,5 +1,5 @@
 //! Strongly typed sport presets, physical SI constants, surface parameters, and arena colliders
-//! for all 8 sports executing on the unified `WorldKernel`.
+//! for all 11 sports executing on the unified `WorldKernel`.
 //!
 //! References:
 //! - **Tennis (`TennisItf`)**: ITF Rules of Tennis (Court: 23.77m x 8.23m singles / 10.97m doubles;
@@ -19,6 +19,12 @@
 //!   from 30cm drop; Net: 15.25cm height + 15.25cm overhang; 40+ ABS Ball: 2.7g, r=20mm; Cross 2011).
 //! - **Volleyball (`VolleyballFivb`)**: FIVB Official Volleyball Rules (Court: 18m x 9m, 3m attack line;
 //!   Net: 2.43m top / 1.43m bottom band; Ball: 270g, r=105mm; Reynolds float-serve crisis, Wei et al. 1988).
+//! - **Badminton (`BadmintonBwf`)**: BWF Laws of Badminton (Court: 13.40m x 6.10m doubles / 5.18m singles;
+//!   Net: 1.524m center / 1.55m posts / 0.764m bottom band; Shuttle: 5.0g, r=32mm; Cohen et al. 2015 / Cooke 1999).
+//! - **Baseball (`BaseballMlb`)**: MLB Official Baseball Rules (Diamond: 27.432m bases, 18.44m rubber;
+//!   Ball: 145.5g, r=36.9mm, 108 seams; Nathan 2008 spin drag/Magnus & Barton Smith 2020/2021 Seam-Shifted Wake).
+//! - **Golf (`GolfUsga`)**: USGA & R&A Rules of Golf (Ball: 45.93g, r=21.335mm; Cup: 107.95mm;
+//!   Dimple early boundary-layer drag crisis Re_crit ~ 6e4 & backspin lift, Bearman & Harvey 1976 / Quintavalla 2002).
 
 use crate::fixed::Fixed64;
 
@@ -40,10 +46,13 @@ pub enum SportId {
     PadelFip = 5,
     TableTennisIttf = 6,
     VolleyballFivb = 7,
+    BadmintonBwf = 8,
+    BaseballMlb = 9,
+    GolfUsga = 10,
 }
 
 impl SportId {
-    pub const ALL: [SportId; 8] = [
+    pub const ALL: [SportId; 11] = [
         SportId::TennisItf,
         SportId::PickleballUsapa2026,
         SportId::SoccerFifa,
@@ -52,6 +61,9 @@ impl SportId {
         SportId::PadelFip,
         SportId::TableTennisIttf,
         SportId::VolleyballFivb,
+        SportId::BadmintonBwf,
+        SportId::BaseballMlb,
+        SportId::GolfUsga,
     ];
 
     pub const fn from_u8(v: u8) -> Option<Self> {
@@ -64,6 +76,9 @@ impl SportId {
             5 => Some(Self::PadelFip),
             6 => Some(Self::TableTennisIttf),
             7 => Some(Self::VolleyballFivb),
+            8 => Some(Self::BadmintonBwf),
+            9 => Some(Self::BaseballMlb),
+            10 => Some(Self::GolfUsga),
             _ => None,
         }
     }
@@ -78,6 +93,9 @@ impl SportId {
             Self::PadelFip => "padel_fip",
             Self::TableTennisIttf => "table_tennis_ittf",
             Self::VolleyballFivb => "volleyball_fivb",
+            Self::BadmintonBwf => "badminton_bwf",
+            Self::BaseballMlb => "baseball_mlb",
+            Self::GolfUsga => "golf_usga",
         }
     }
 }
@@ -99,6 +117,9 @@ pub enum SurfaceKind {
     PadelTurf = 9,
     TableTennisWood = 10,
     VolleyballHardwood = 11,
+    BadmintonSynthetic = 12,
+    BaseballGrassDirt = 13,
+    GolfFairwayGreen = 14,
 }
 
 impl SurfaceKind {
@@ -116,6 +137,9 @@ impl SurfaceKind {
             9 => Some(Self::PadelTurf),
             10 => Some(Self::TableTennisWood),
             11 => Some(Self::VolleyballHardwood),
+            12 => Some(Self::BadmintonSynthetic),
+            13 => Some(Self::BaseballGrassDirt),
+            14 => Some(Self::GolfFairwayGreen),
             _ => None,
         }
     }
@@ -129,6 +153,9 @@ pub enum AeroModel {
     PerforatedPickleball = 1,
     SoccerDragCrisis = 2,
     FootballProlate = 3,
+    BadmintonShuttle = 4,
+    BaseballSeamWake = 5,
+    GolfDimple = 6,
 }
 
 /// Physical surface interaction and locomotion constants.
@@ -480,6 +507,30 @@ impl SurfaceSpec {
                 athlete_max_speed: Fixed64::from_f64(7.6),
                 athlete_accel: Fixed64::from_f64(16.5),
                 athlete_decel: Fixed64::from_f64(23.0),
+            },
+            SurfaceKind::BadmintonSynthetic => Self {
+                kind,
+                cor: Fixed64::from_f64(0.28),
+                mu: Fixed64::from_f64(0.62),
+                athlete_max_speed: Fixed64::from_f64(7.8),
+                athlete_accel: Fixed64::from_f64(19.0),
+                athlete_decel: Fixed64::from_f64(26.0),
+            },
+            SurfaceKind::BaseballGrassDirt => Self {
+                kind,
+                cor: Fixed64::from_f64(0.54),
+                mu: Fixed64::from_f64(0.56),
+                athlete_max_speed: Fixed64::from_f64(8.9),
+                athlete_accel: Fixed64::from_f64(14.5),
+                athlete_decel: Fixed64::from_f64(20.0),
+            },
+            SurfaceKind::GolfFairwayGreen => Self {
+                kind,
+                cor: Fixed64::from_f64(0.62),
+                mu: Fixed64::from_f64(0.58),
+                athlete_max_speed: Fixed64::from_f64(5.0),
+                athlete_accel: Fixed64::from_f64(10.0),
+                athlete_decel: Fixed64::from_f64(14.0),
             },
         }
     }
@@ -866,6 +917,102 @@ impl SportSpec {
                         cor_post: Fixed64::from_f64(0.65),
                         nvz_depth: Fixed64::ZERO,
                     },
+                    enclosure: EnclosureSpec::none(),
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
+            SportId::BadmintonBwf => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::BadmintonSynthetic);
+                let r = 0.032_f64;
+                let area = core::f64::consts::PI * r * r;
+                let broad_area = area * 1.35;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.0050, r, 0.045, r, area, broad_area, 0.50, 0.58, 1.15, 0.0, 0.0, 0.40,
+                        AeroModel::BadmintonShuttle,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(6.70),
+                        half_width_z: Fixed64::from_f64(3.05),
+                        singles_half_width_z: Fixed64::from_f64(2.59),
+                        service_line_x: Fixed64::from_f64(1.98),
+                        endzone_line_x: Fixed64::from_f64(5.94),
+                        containment_x: Fixed64::from_f64(16.0),
+                        containment_z: Fixed64::from_f64(10.0),
+                        containment_y: Fixed64::from_f64(22.0),
+                    },
+                    net: NetColliderSpec {
+                        present: true,
+                        center_height: Fixed64::from_f64(1.524),
+                        post_height: Fixed64::from_f64(1.550),
+                        bottom_height: Fixed64::from_f64(0.764),
+                        post_half_span: Fixed64::from_f64(3.05),
+                        post_radius: Fixed64::from_f64(0.025),
+                        cor_mesh: Fixed64::from_f64(0.10),
+                        cor_cord: Fixed64::from_f64(0.30),
+                        cor_post: Fixed64::from_f64(0.45),
+                        nvz_depth: Fixed64::ZERO,
+                    },
+                    enclosure: EnclosureSpec::none(),
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
+            SportId::BaseballMlb => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::BaseballGrassDirt);
+                let r = 0.0369_f64;
+                let area = core::f64::consts::PI * r * r;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.1455, r, r, r, area, area, 0.40, 0.34, 0.46, 0.52, 1.0, 0.05,
+                        AeroModel::BaseballSeamWake,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(61.0),
+                        half_width_z: Fixed64::from_f64(50.0),
+                        singles_half_width_z: Fixed64::from_f64(50.0),
+                        service_line_x: Fixed64::from_f64(18.44),
+                        endzone_line_x: Fixed64::from_f64(61.0),
+                        containment_x: Fixed64::from_f64(160.0),
+                        containment_z: Fixed64::from_f64(120.0),
+                        containment_y: Fixed64::from_f64(85.0),
+                    },
+                    net: NetColliderSpec::none(),
+                    enclosure: EnclosureSpec::none(),
+                    hoop: HoopSpec::none(),
+                    goal: GoalSpec::none(),
+                    team_physics: TeamPhysicsSpec::none(),
+                }
+            }
+            SportId::GolfUsga => {
+                let surface_kind = surface_override.unwrap_or(SurfaceKind::GolfFairwayGreen);
+                let r = 0.021335_f64;
+                let area = core::f64::consts::PI * r * r;
+                Self {
+                    sport_id: sport,
+                    surface: SurfaceSpec::preset(surface_kind),
+                    ball: BallSpec::build(
+                        0.04593, r, r, r, area, area, 0.40, 0.48, 0.225, 0.44, 1.0, 0.06,
+                        AeroModel::GolfDimple,
+                    ),
+                    arena: ArenaBounds {
+                        half_length_x: Fixed64::from_f64(200.0),
+                        half_width_z: Fixed64::from_f64(30.0),
+                        singles_half_width_z: Fixed64::from_f64(30.0),
+                        service_line_x: Fixed64::from_f64(100.0),
+                        endzone_line_x: Fixed64::from_f64(200.0),
+                        containment_x: Fixed64::from_f64(420.0),
+                        containment_z: Fixed64::from_f64(120.0),
+                        containment_y: Fixed64::from_f64(120.0),
+                    },
+                    net: NetColliderSpec::none(),
                     enclosure: EnclosureSpec::none(),
                     hoop: HoopSpec::none(),
                     goal: GoalSpec::none(),

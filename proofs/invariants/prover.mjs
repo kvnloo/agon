@@ -720,6 +720,50 @@ theorem volleyball_regular_set_target_is_25 :
     volleyballSetTarget 0 0 = 25 ∧ volleyballSetTarget 2 1 = 25 := by
   simp [volleyballSetTarget]
 
+-- ============================================================================
+-- 10. Badminton (BWF 21-pt Win-by-2, Hard 30-pt Sudden-Death Cap, Service Parity)
+-- ============================================================================
+
+def badmintonGameWon (my opp : Nat) : Bool :=
+  my ≥ 30 || (my ≥ 21 && my - opp ≥ 2)
+
+theorem badminton_cap_30_wins_at_30_29 :
+    badmintonGameWon 30 29 = true := by
+  rfl
+
+theorem badminton_deuce_21_20_stays_live :
+    badmintonGameWon 21 20 = false := by
+  rfl
+
+-- ============================================================================
+-- 11. Baseball (MLB 3-Strike Strikeout, 2-Strike Foul Protection, 4-Ball Walk)
+-- ============================================================================
+
+structure BaseballCount where
+  balls : Nat
+  strikes : Nat
+  outs : Nat
+  deriving DecidableEq, Repr
+
+def stepBaseballFoul (c : BaseballCount) : BaseballCount :=
+  if c.strikes < 2 then { c with strikes := c.strikes + 1 } else c
+
+theorem baseball_two_strike_foul_never_strikes_out (b o : Nat) :
+    stepBaseballFoul { balls := b, strikes := 2, outs := o } =
+      { balls := b, strikes := 2, outs := o } := by
+  rfl
+
+-- ============================================================================
+-- 12. Golf (USGA & R&A Match Play Early Clinch & Penalty Monotonicity)
+-- ============================================================================
+
+def golfMatchClinched (lead rem : Nat) : Bool :=
+  lead > rem
+
+theorem golf_three_and_two_clinches :
+    golfMatchClinched 3 2 = true ∧ golfMatchClinched 2 2 = false := by
+  simp [golfMatchClinched]
+
 end AgonLaws
 `;
 }

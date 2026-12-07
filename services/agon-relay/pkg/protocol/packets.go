@@ -313,6 +313,24 @@ func DefaultLaunchBall(sportID uint8) LaunchBallQ32 {
 			VelX: FixedFromFloat64(16.0), VelY: FixedFromFloat64(4.0), VelZ: FixedFromFloat64(-0.75),
 			OmegaX: 0, OmegaY: 0, OmegaZ: FixedFromFloat64(-32.0),
 		}
+	case SportBadmintonBWF:
+		return LaunchBallQ32{
+			PosX: FixedFromFloat64(-5.5), PosY: FixedFromFloat64(2.5), PosZ: FixedFromFloat64(0.25),
+			VelX: FixedFromFloat64(52.0), VelY: FixedFromFloat64(24.0), VelZ: FixedFromFloat64(-0.5),
+			OmegaX: FixedFromFloat64(30.0), OmegaY: 0, OmegaZ: 0,
+		}
+	case SportBaseballMLB:
+		return LaunchBallQ32{
+			PosX: FixedFromFloat64(-18.44), PosY: FixedFromFloat64(1.85), PosZ: 0,
+			VelX: FixedFromFloat64(42.5), VelY: FixedFromFloat64(-1.0), VelZ: FixedFromFloat64(0.25),
+			OmegaX: 0, OmegaY: FixedFromFloat64(40.0), OmegaZ: FixedFromFloat64(240.0),
+		}
+	case SportGolfUSGA:
+		return LaunchBallQ32{
+			PosX: FixedFromFloat64(-180.0), PosY: FixedFromFloat64(0.05), PosZ: 0,
+			VelX: FixedFromFloat64(73.3), VelY: FixedFromFloat64(14.1), VelZ: 0,
+			OmegaX: 0, OmegaY: 0, OmegaZ: FixedFromFloat64(281.3),
+		}
 	default:
 		// Tennis, Pickleball, Soccer, Football
 		return LaunchBallQ32{

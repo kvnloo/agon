@@ -4,7 +4,7 @@
 //!
 //! Steps 4 independent `WorldState` instances in lockstep (`step_4_q32`) inside a compact
 //! 32-byte-aligned register-resident Structure-of-Arrays block while preserving **100% bit-exact
-//! Q32.32 FNV-1a state-hash parity** with single-world `step_world` across all 8 sports.
+//! Q32.32 FNV-1a state-hash parity** with single-world `step_world` across all 11 sports.
 //!
 //! Zero external runtime dependencies: built directly on `core::arch::{aarch64, x86_64}`.
 
@@ -22,6 +22,16 @@ const PROLATE_ALIGN_RATE: Fixed64 = Fixed64::from_raw(13_743_895_347); // round(
 const PROLATE_PRECESS_RATE: Fixed64 = Fixed64::from_raw(6_012_954_214); // round(1.4 * 2^32)
 const RE_LOW_FIXED: Fixed64 = Fixed64::from_int(130_000);
 const INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(42_950); // round(2^32 / 100_000)
+const SHUTTLE_FLIP_RATE: Fixed64 = Fixed64::from_int(32);
+const SHUTTLE_ANTI_ALIGN_THRESH: Fixed64 = Fixed64::from_raw(-4_080_218_931); // round(-0.95 * 2^32)
+const SHUTTLE_KICK_RATE: Fixed64 = Fixed64::from_int(12);
+const BASEBALL_SPIN_DRAG_NORM: Fixed64 = Fixed64::from_raw(10_737_418_240); // exact 2.5 * 2^32
+const BASEBALL_SSW_COEFF: Fixed64 = Fixed64::from_raw(365_072_220); // round(0.085 * 2^32)
+const BASEBALL_SSW_SPIN_HALF: Fixed64 = Fixed64::from_int(60);
+const GOLF_RE_LOW_FIXED: Fixed64 = Fixed64::from_int(45_000);
+const GOLF_INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(85_899); // round(2^32 / 50_000)
+const GOLF_SPIN_DRAG_SLOPE: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
+const GOLF_MAGNUS_FLOOR: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
 
 /// Identify the active wide-lane Q32.32 SIMD backend executing on this CPU.
 pub fn active_simd_q32_backend() -> &'static str {
@@ -1994,6 +2004,447 @@ fn rk4_football_prolate_x4(
     (v0.add(dv), w_out, new_ori, dp)
 }
 
+/// 4-wide SIMD derivative for `BadmintonShuttle` (BWF Badminton).
+#[inline(always)]
+fn eval_badminton_shuttle_deriv_x4(
+    spec: &SportSpec,
+    vel: Vec3Fixedx4,
+    ori: Vec3Fixedx4,
+) -> (Vec3Fixedx4, Vec3Fixedx4) {
+    let ball = &spec.ball;
+    let v_norm = vel.norm();
+    let eps = Fixed64x4::splat(Fixed64::EPSILON);
+    let v_active = v_norm.gt_mask(eps);
+
+    let mut ax = Fixed64x4::ZERO;
+    let mut ay = Fixed64x4::NEG_GRAVITY;
+    let mut az = Fixed64x4::ZERO;
+    let mut dori = Vec3Fixedx4::ZERO;
+
+    if v_active != 0 {
+        let safe_vn = Fixed64x4::select(v_active, v_norm, Fixed64x4::ONE);
+        let inv_v = Fixed64x4::ONE.div(safe_vn);
+        let v_hat = vel.scale(inv_v);
+        let align = ori
+            .dot(v_hat)
+            .clamp(Fixed64x4::splat(Fixed64::NEG_ONE), Fixed64x4::ONE);
+        let misalign = Fixed64x4::ONE
+            .sub(align)
+            .clamp(Fixed64x4::ZERO, Fixed64x4::ONE);
+        let drag_k = Fixed64x4::splat(ball.drag_k_base)
+            .lerp(Fixed64x4::splat(ball.drag_k_broadside), misalign);
+        let drag_v = vel.scale(drag_k.mul(v_norm));
+        let nax = ax.sub(drag_v.x);
+        let nay = ay.sub(drag_v.y);
+        let naz = az.sub(drag_v.z);
+        let mut raw_dori = v_hat.sub(ori).scale_scalar(SHUTTLE_FLIP_RATE);
+
+        let kick_mask = v_active & align.lt_mask(Fixed64x4::splat(SHUTTLE_ANTI_ALIGN_THRESH));
+        if kick_mask != 0 {
+            for lane in 0..4 {
+                if (kick_mask & (1 << lane)) != 0 {
+                    let vh = v_hat.lane(lane);
+                    let perp = Vec3Fixed::new(vh.z, Fixed64::ZERO, -vh.x);
+                    let kick_dir = if perp.norm() > Fixed64::EPSILON {
+                        perp.normalized()
+                    } else {
+                        Vec3Fixed::UNIT_X
+                    };
+                    raw_dori.set_lane(lane, raw_dori.lane(lane) + kick_dir.scale(SHUTTLE_KICK_RATE));
+                }
+            }
+        }
+
+        if v_active == 0xF {
+            ax = nax;
+            ay = nay;
+            az = naz;
+            dori = raw_dori;
+        } else {
+            ax = Fixed64x4::select(v_active, nax, ax);
+            ay = Fixed64x4::select(v_active, nay, ay);
+            az = Fixed64x4::select(v_active, naz, az);
+            dori = Vec3Fixedx4 {
+                x: Fixed64x4::select(v_active, raw_dori.x, Fixed64x4::ZERO),
+                y: Fixed64x4::select(v_active, raw_dori.y, Fixed64x4::ZERO),
+                z: Fixed64x4::select(v_active, raw_dori.z, Fixed64x4::ZERO),
+            };
+        }
+    }
+
+    (
+        Vec3Fixedx4 {
+            x: ax,
+            y: ay,
+            z: az,
+        },
+        dori,
+    )
+}
+
+/// 4-wide lockstep RK4 integrator for `BadmintonShuttle` (BWF Badminton).
+#[inline(never)]
+fn rk4_badminton_shuttle_x4(
+    spec: &SportSpec,
+    v0: Vec3Fixedx4,
+    w0: Vec3Fixedx4,
+    o0: Vec3Fixedx4,
+    dt: Fixed64,
+    half_dt: Fixed64,
+    sixth_dt: Fixed64,
+) -> (Vec3Fixedx4, Vec3Fixedx4, Vec3Fixedx4, Vec3Fixedx4) {
+    let neg_decay = -spec.ball.spin_decay_rate;
+    let w_out = if w0.is_all_zero() {
+        Vec3Fixedx4::ZERO
+    } else {
+        let dw1 = w0.scale_scalar(neg_decay);
+        let w2 = w0.add(dw1.scale_scalar(half_dt));
+        let dw2 = w2.scale_scalar(neg_decay);
+        let w3 = w0.add(dw2.scale_scalar(half_dt));
+        let dw3 = w3.scale_scalar(neg_decay);
+        let w4 = w0.add(dw3.scale_scalar(dt));
+        let dw4 = w4.scale_scalar(neg_decay);
+        let dw = dw1
+            .add(dw2.add(dw3).scale_two())
+            .add(dw4)
+            .scale_scalar(sixth_dt);
+        w0.add(dw)
+    };
+
+    let (a1, do1) = eval_badminton_shuttle_deriv_x4(spec, v0, o0);
+    let v2 = v0.add(a1.scale_scalar(half_dt));
+    let o2 = normalize_vec3_x4(o0.add(do1.scale_scalar(half_dt)));
+
+    let (a2, do2) = eval_badminton_shuttle_deriv_x4(spec, v2, o2);
+    let v3 = v0.add(a2.scale_scalar(half_dt));
+    let o3 = normalize_vec3_x4(o0.add(do2.scale_scalar(half_dt)));
+
+    let (a3, do3) = eval_badminton_shuttle_deriv_x4(spec, v3, o3);
+    let v4 = v0.add(a3.scale_scalar(dt));
+    let o4 = normalize_vec3_x4(o0.add(do3.scale_scalar(dt)));
+
+    let (a4, do4) = eval_badminton_shuttle_deriv_x4(spec, v4, o4);
+
+    let dp = v0
+        .add(v2.add(v3).scale_two())
+        .add(v4)
+        .scale_scalar(sixth_dt);
+    let dv = a1
+        .add(a2.add(a3).scale_two())
+        .add(a4)
+        .scale_scalar(sixth_dt);
+    let do_ = do1
+        .add(do2.add(do3).scale_two())
+        .add(do4)
+        .scale_scalar(sixth_dt);
+    let next_o = o0.add(do_);
+    let next_n = next_o.norm();
+    let keep_mask = next_n.gt_mask(Fixed64x4::splat(Fixed64::EPSILON));
+    let safe_n = Fixed64x4::select(keep_mask, next_n, Fixed64x4::ONE);
+    let scaled_o = next_o.scale(Fixed64x4::ONE.div(safe_n));
+    let new_ori = if keep_mask == 0xF {
+        scaled_o
+    } else {
+        Vec3Fixedx4 {
+            x: Fixed64x4::select(keep_mask, scaled_o.x, o0.x),
+            y: Fixed64x4::select(keep_mask, scaled_o.y, o0.y),
+            z: Fixed64x4::select(keep_mask, scaled_o.z, o0.z),
+        }
+    };
+
+    (v0.add(dv), w_out, new_ori, dp)
+}
+
+/// 4-wide SIMD aerodynamic acceleration for `BaseballSeamWake` (MLB Baseball).
+#[inline(always)]
+fn eval_baseball_seam_wake_accel_x4(
+    spec: &SportSpec,
+    vel: Vec3Fixedx4,
+    omega: Vec3Fixedx4,
+    w_norm: Fixed64x4,
+    ori: Vec3Fixedx4,
+    ssw_k: Fixed64,
+) -> Vec3Fixedx4 {
+    let ball = &spec.ball;
+    let v_norm = vel.norm();
+    let eps = Fixed64x4::splat(Fixed64::EPSILON);
+    let v_active = v_norm.gt_mask(eps);
+
+    let mut ax = Fixed64x4::ZERO;
+    let mut ay = Fixed64x4::NEG_GRAVITY;
+    let mut az = Fixed64x4::ZERO;
+
+    if v_active != 0 {
+        let safe_vn = Fixed64x4::select(v_active, v_norm, Fixed64x4::ONE);
+        let inv_v = Fixed64x4::ONE.div(safe_vn);
+        let w_active = v_active & w_norm.gt_mask(eps);
+        let s_t = if w_active != 0 {
+            let raw_st = w_norm
+                .mul_scalar(ball.radius_m)
+                .mul(inv_v)
+                .mul_scalar(BASEBALL_SPIN_DRAG_NORM)
+                .clamp(Fixed64x4::ZERO, Fixed64x4::ONE);
+            Fixed64x4::select(w_active, raw_st, Fixed64x4::ZERO)
+        } else {
+            Fixed64x4::ZERO
+        };
+        let cd = Fixed64x4::splat(ball.cd_base)
+            .lerp(Fixed64x4::splat(ball.cd_broadside), s_t);
+        let drag_scalar = cd
+            .mul_scalar(ball.half_rho_area_inv_mass)
+            .mul(v_norm);
+        let drag_v = vel.scale(drag_scalar);
+        let mut nax = ax.sub(drag_v.x);
+        let mut nay = ay.sub(drag_v.y);
+        let mut naz = az.sub(drag_v.z);
+
+        if w_active != 0 {
+            let denom = w_norm
+                .mul_scalar(ball.radius_m)
+                .add(v_norm.mul_scalar(MAGNUS_SPIN_RATIO_FLOOR));
+            let safe_denom = Fixed64x4::select(w_active, denom, Fixed64x4::ONE);
+            let magnus_coeff = Fixed64x4::select(
+                w_active,
+                v_norm.div(safe_denom).mul_scalar(ball.magnus_k_r),
+                Fixed64x4::ZERO,
+            );
+            let m_acc = omega.cross(vel).scale(magnus_coeff);
+            nax = nax.add(m_acc.x);
+            nay = nay.add(m_acc.y);
+            naz = naz.add(m_acc.z);
+
+            let v_hat = vel.scale(inv_v);
+            let o_dot_v = ori.dot(v_hat);
+            let o_perp = ori.sub(v_hat.scale(o_dot_v));
+            let spin_denom = w_norm.add(Fixed64x4::splat(BASEBALL_SSW_SPIN_HALF));
+            let safe_spin_denom = Fixed64x4::select(w_active, spin_denom, Fixed64x4::ONE);
+            let spin_gate = w_norm.div(safe_spin_denom);
+            let ssw_raw = v_norm
+                .mul_scalar(ssw_k)
+                .mul(v_norm)
+                .mul(o_dot_v.mul_two().mul(spin_gate));
+            let ssw_amp = Fixed64x4::select(w_active, ssw_raw, Fixed64x4::ZERO);
+            let ssw_acc = o_perp.scale(ssw_amp);
+            nax = nax.add(ssw_acc.x);
+            nay = nay.add(ssw_acc.y);
+            naz = naz.add(ssw_acc.z);
+        }
+
+        if v_active == 0xF {
+            ax = nax;
+            ay = nay;
+            az = naz;
+        } else {
+            ax = Fixed64x4::select(v_active, nax, ax);
+            ay = Fixed64x4::select(v_active, nay, ay);
+            az = Fixed64x4::select(v_active, naz, az);
+        }
+    }
+
+    Vec3Fixedx4 {
+        x: ax,
+        y: ay,
+        z: az,
+    }
+}
+
+/// 4-wide lockstep RK4 integrator for `BaseballSeamWake` (MLB Baseball).
+#[inline(never)]
+fn rk4_baseball_seam_wake_x4(
+    spec: &SportSpec,
+    v0: Vec3Fixedx4,
+    w0: Vec3Fixedx4,
+    o0: Vec3Fixedx4,
+    dt: Fixed64,
+    half_dt: Fixed64,
+    sixth_dt: Fixed64,
+) -> (Vec3Fixedx4, Vec3Fixedx4, Vec3Fixedx4) {
+    let neg_decay = -spec.ball.spin_decay_rate;
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) = if w0.is_all_zero() {
+        (
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+        )
+    } else {
+        let dw1 = w0.scale_scalar(neg_decay);
+        let w2 = w0.add(dw1.scale_scalar(half_dt));
+        let dw2 = w2.scale_scalar(neg_decay);
+        let w3 = w0.add(dw2.scale_scalar(half_dt));
+        let dw3 = w3.scale_scalar(neg_decay);
+        let w4 = w0.add(dw3.scale_scalar(dt));
+        let dw4 = w4.scale_scalar(neg_decay);
+        let dw = dw1
+            .add(dw2.add(dw3).scale_two())
+            .add(dw4)
+            .scale_scalar(sixth_dt);
+        (w2, w3, w4, w0.add(dw), w0.norm(), w2.norm(), w3.norm(), w4.norm())
+    };
+
+    let ssw_k = spec.ball.half_rho_area_inv_mass * BASEBALL_SSW_COEFF;
+    let a1 = eval_baseball_seam_wake_accel_x4(spec, v0, w0, wn1, o0, ssw_k);
+    let v2 = v0.add(a1.scale_scalar(half_dt));
+    let a2 = eval_baseball_seam_wake_accel_x4(spec, v2, w2, wn2, o0, ssw_k);
+    let v3 = v0.add(a2.scale_scalar(half_dt));
+    let a3 = eval_baseball_seam_wake_accel_x4(spec, v3, w3, wn3, o0, ssw_k);
+    let v4 = v0.add(a3.scale_scalar(dt));
+    let a4 = eval_baseball_seam_wake_accel_x4(spec, v4, w4, wn4, o0, ssw_k);
+
+    let dp = v0
+        .add(v2.add(v3).scale_two())
+        .add(v4)
+        .scale_scalar(sixth_dt);
+    let dv = a1
+        .add(a2.add(a3).scale_two())
+        .add(a4)
+        .scale_scalar(sixth_dt);
+    (v0.add(dv), w_out, dp)
+}
+
+/// 4-wide SIMD aerodynamic acceleration for `GolfDimple` (USGA / R&A Golf).
+#[inline(always)]
+fn eval_golf_dimple_accel_x4(
+    spec: &SportSpec,
+    vel: Vec3Fixedx4,
+    omega: Vec3Fixedx4,
+    w_norm: Fixed64x4,
+) -> Vec3Fixedx4 {
+    let ball = &spec.ball;
+    let v_norm = vel.norm();
+    let eps = Fixed64x4::splat(Fixed64::EPSILON);
+    let v_active = v_norm.gt_mask(eps);
+
+    let mut ax = Fixed64x4::ZERO;
+    let mut ay = Fixed64x4::NEG_GRAVITY;
+    let mut az = Fixed64x4::ZERO;
+
+    if v_active != 0 {
+        let re = v_norm.mul_scalar(ball.re_factor);
+        let t = re
+            .sub(Fixed64x4::splat(GOLF_RE_LOW_FIXED))
+            .mul_scalar(GOLF_INV_RE_SPAN_FIXED)
+            .clamp(Fixed64x4::ZERO, Fixed64x4::ONE);
+        let smooth = t
+            .mul(t)
+            .mul(Fixed64x4::splat(Fixed64::THREE).sub(t.mul_two()));
+        let cd_re = Fixed64x4::splat(ball.cd_base)
+            .lerp(Fixed64x4::splat(ball.cd_broadside), smooth);
+        let w_active = v_active & w_norm.gt_mask(eps);
+        let cd = if w_active != 0 {
+            let safe_vn = Fixed64x4::select(v_active, v_norm, Fixed64x4::ONE);
+            let spin_ratio = w_norm.mul_scalar(ball.radius_m).div(safe_vn);
+            let cd_spin = cd_re.add(
+                spin_ratio
+                    .min(Fixed64x4::splat(Fixed64::HALF))
+                    .mul_scalar(GOLF_SPIN_DRAG_SLOPE),
+            );
+            Fixed64x4::select(w_active, cd_spin, cd_re)
+        } else {
+            cd_re
+        };
+        let drag_scalar = cd
+            .mul_scalar(ball.half_rho_area_inv_mass)
+            .mul(v_norm);
+        let drag_v = vel.scale(drag_scalar);
+        let mut nax = ax.sub(drag_v.x);
+        let mut nay = ay.sub(drag_v.y);
+        let mut naz = az.sub(drag_v.z);
+
+        if w_active != 0 {
+            let denom = w_norm
+                .mul_scalar(ball.radius_m)
+                .add(v_norm.mul_scalar(GOLF_MAGNUS_FLOOR));
+            let safe_denom = Fixed64x4::select(w_active, denom, Fixed64x4::ONE);
+            let magnus_coeff = Fixed64x4::select(
+                w_active,
+                v_norm.div(safe_denom).mul_scalar(ball.magnus_k_r),
+                Fixed64x4::ZERO,
+            );
+            let m_acc = omega.cross(vel).scale(magnus_coeff);
+            nax = nax.add(m_acc.x);
+            nay = nay.add(m_acc.y);
+            naz = naz.add(m_acc.z);
+        }
+
+        if v_active == 0xF {
+            ax = nax;
+            ay = nay;
+            az = naz;
+        } else {
+            ax = Fixed64x4::select(v_active, nax, ax);
+            ay = Fixed64x4::select(v_active, nay, ay);
+            az = Fixed64x4::select(v_active, naz, az);
+        }
+    }
+
+    Vec3Fixedx4 {
+        x: ax,
+        y: ay,
+        z: az,
+    }
+}
+
+/// 4-wide lockstep RK4 integrator for `GolfDimple` (USGA / R&A Golf).
+#[inline(never)]
+fn rk4_golf_dimple_x4(
+    spec: &SportSpec,
+    v0: Vec3Fixedx4,
+    w0: Vec3Fixedx4,
+    dt: Fixed64,
+    half_dt: Fixed64,
+    sixth_dt: Fixed64,
+) -> (Vec3Fixedx4, Vec3Fixedx4, Vec3Fixedx4) {
+    let neg_decay = -spec.ball.spin_decay_rate;
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) = if w0.is_all_zero() {
+        (
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Vec3Fixedx4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+            Fixed64x4::ZERO,
+        )
+    } else {
+        let dw1 = w0.scale_scalar(neg_decay);
+        let w2 = w0.add(dw1.scale_scalar(half_dt));
+        let dw2 = w2.scale_scalar(neg_decay);
+        let w3 = w0.add(dw2.scale_scalar(half_dt));
+        let dw3 = w3.scale_scalar(neg_decay);
+        let w4 = w0.add(dw3.scale_scalar(dt));
+        let dw4 = w4.scale_scalar(neg_decay);
+        let dw = dw1
+            .add(dw2.add(dw3).scale_two())
+            .add(dw4)
+            .scale_scalar(sixth_dt);
+        (w2, w3, w4, w0.add(dw), w0.norm(), w2.norm(), w3.norm(), w4.norm())
+    };
+
+    let a1 = eval_golf_dimple_accel_x4(spec, v0, w0, wn1);
+    let v2 = v0.add(a1.scale_scalar(half_dt));
+    let a2 = eval_golf_dimple_accel_x4(spec, v2, w2, wn2);
+    let v3 = v0.add(a2.scale_scalar(half_dt));
+    let a3 = eval_golf_dimple_accel_x4(spec, v3, w3, wn3);
+    let v4 = v0.add(a3.scale_scalar(dt));
+    let a4 = eval_golf_dimple_accel_x4(spec, v4, w4, wn4);
+
+    let dp = v0
+        .add(v2.add(v3).scale_two())
+        .add(v4)
+        .scale_scalar(sixth_dt);
+    let dv = a1
+        .add(a2.add(a3).scale_two())
+        .add(a4)
+        .scale_scalar(sixth_dt);
+    (v0.add(dv), w_out, dp)
+}
+
 /// True iff all active athletes in `world` are completely stationary with zero controls,
 /// zero active timers, and zero charge — making `step_athletes` a provable no-op across ticks.
 #[inline]
@@ -2223,6 +2674,7 @@ pub fn step_4_q32(
                     worlds[lane].ball.pos = pos.lane(lane);
                     worlds[lane].ball.vel = vel.lane(lane);
                     worlds[lane].ball.omega = omega.lane(lane);
+                    worlds[lane].ball.orientation = ori.lane(lane);
                     step_athletes(&mut worlds[lane], &controls[lane], &mut step_obs[lane]);
                     if step_obs[lane].athlete_struck != u8::MAX {
                         struck_mask |= 1 << lane;
@@ -2254,6 +2706,18 @@ pub fn step_4_q32(
             }
             AeroModel::FootballProlate => {
                 rk4_football_prolate_x4(&spec, vel, omega, ori, dt, half_dt, sixth_dt)
+            }
+            AeroModel::BadmintonShuttle => {
+                rk4_badminton_shuttle_x4(&spec, vel, omega, ori, dt, half_dt, sixth_dt)
+            }
+            AeroModel::BaseballSeamWake => {
+                let (v, w, dp) =
+                    rk4_baseball_seam_wake_x4(&spec, vel, omega, ori, dt, half_dt, sixth_dt);
+                (v, w, ori, dp)
+            }
+            AeroModel::GolfDimple => {
+                let (v, w, dp) = rk4_golf_dimple_x4(&spec, vel, omega, dt, half_dt, sixth_dt);
+                (v, w, ori, dp)
             }
         };
 

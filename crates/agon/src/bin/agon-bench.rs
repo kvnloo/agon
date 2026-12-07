@@ -54,6 +54,21 @@ fn initial_launch_for_sport(sport: SportId) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed)
             Vec3Fixed::from_f64(15.5, 5.2, -0.3),
             Vec3Fixed::from_f64(0.0, 1.5, 0.0),
         ),
+        SportId::BadmintonBwf => (
+            Vec3Fixed::from_f64(-5.8, 2.6, 0.2),
+            Vec3Fixed::from_f64(55.0, 28.0, -0.8),
+            Vec3Fixed::from_f64(35.0, 0.0, 0.0),
+        ),
+        SportId::BaseballMlb => (
+            Vec3Fixed::from_f64(-18.44, 1.85, 0.0),
+            Vec3Fixed::from_f64(42.5, -1.2, 0.4),
+            Vec3Fixed::from_f64(0.0, 40.0, 240.0),
+        ),
+        SportId::GolfUsga => (
+            Vec3Fixed::from_f64(-180.0, 0.05, 0.0),
+            Vec3Fixed::from_f64(73.3, 14.1, 0.0),
+            Vec3Fixed::from_f64(0.0, 0.0, 281.3),
+        ),
     }
 }
 

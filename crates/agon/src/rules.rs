@@ -1,7 +1,7 @@
 //! Sport-blind `RuleKernel` protocol and complete, panic-free `RuleProfile` implementations
-//! for all 8 sports (Tennis ITF, Pickleball USAPA 2026 with explicit player identity,
+//! for all 11 sports (Tennis ITF, Pickleball USAPA 2026 with explicit player identity,
 //! Soccer FIFA, American Football NFL, Basketball NBA/FIBA, Padel FIP, Table Tennis ITTF,
-//! and Volleyball FIVB).
+//! Volleyball FIVB, Badminton BWF, Baseball MLB, and Golf USGA / R&A).
 
 use core::fmt::Debug;
 
@@ -73,6 +73,9 @@ pub enum FaultReason {
     VolleyFault = 20,
     FourHits = 21,
     DoubleContact = 22,
+    ServiceBoxFault = 23,
+    Strikeout = 24,
+    PenaltyStroke = 25,
 }
 
 /// Outcome returned by every pure `RuleProfile::transition`.
@@ -3349,6 +3352,1002 @@ impl RuleProfile for VolleyballRuleProfile {
         h.write_u8(state.team_touches);
         h.write_u8(state.last_toucher.0);
         h.write_u8(state.last_touch_was_block as u8);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 9. Badminton (BWF — 21-pt Win-by-2, Hard 30-pt Cap, Even/Odd Service Court)
+// ============================================================================
+
+/// Configuration for `BadmintonRuleProfile` (BWF Laws of Badminton, 2026).
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct BadmintonConfig {
+    pub best_of: u8,
+    pub points_to_win: u8,
+    pub win_by: u8,
+    pub cap_points: u8,
+}
+
+impl Default for BadmintonConfig {
+    fn default() -> Self {
+        Self {
+            best_of: 3,
+            points_to_win: 21,
+            win_by: 2,
+            cap_points: 30,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BadmintonState {
+    pub phase: RulePhase,
+    pub scores: [u8; 2],
+    pub games_won: [u8; 2],
+    pub serving_team: u8,
+    /// BWF Law 10/11: server stands in RightEven court on even score, LeftOdd on odd score.
+    pub service_court: CourtSide,
+    pub active_side: u8,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BadmintonEvent {
+    StartMatch,
+    Serve {
+        side: u8,
+        from_court: CourtSide,
+        in_service_box: bool,
+    },
+    ShuttleReturned {
+        team: u8,
+    },
+    ShuttleLanded {
+        on_team_side: u8,
+        in_bounds: bool,
+    },
+    ServiceLet,
+    Fault {
+        offending_team: u8,
+        reason: FaultReason,
+    },
+    PointWon {
+        team: u8,
+    },
+    ContestResult,
+}
+
+#[derive(Clone, Debug)]
+pub struct BadmintonRuleProfile {
+    pub config: BadmintonConfig,
+}
+
+impl Default for BadmintonRuleProfile {
+    fn default() -> Self {
+        Self {
+            config: BadmintonConfig::default(),
+        }
+    }
+}
+
+impl BadmintonRuleProfile {
+    pub fn new(config: BadmintonConfig) -> Self {
+        Self { config }
+    }
+
+    fn games_to_win(&self) -> u8 {
+        (self.config.best_of / 2).max(1) + 1
+    }
+
+    #[inline]
+    fn court_for_score(score: u8) -> CourtSide {
+        if score & 1 == 0 {
+            CourtSide::RightEven
+        } else {
+            CourtSide::LeftOdd
+        }
+    }
+
+    fn award_rally_point(
+        &self,
+        mut next: BadmintonState,
+        winner: u8,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<BadmintonState> {
+        let w = (winner & 1) as usize;
+        let l = 1 - w;
+        next.scores[w] = next.scores[w].saturating_add(1);
+        next.serving_team = w as u8;
+        next.service_court = Self::court_for_score(next.scores[w]);
+        next.active_side = l as u8;
+
+        let target = self.config.points_to_win.max(1);
+        let cap = self.config.cap_points.max(target);
+        let my = next.scores[w];
+        let opp = next.scores[l];
+        let game_won =
+            my >= cap || (my >= target && my.saturating_sub(opp) >= self.config.win_by.max(1));
+
+        if game_won {
+            next.games_won[w] = next.games_won[w].saturating_add(1);
+            next.scores = [0, 0];
+            next.serving_team = w as u8;
+            next.service_court = CourtSide::RightEven;
+            if next.games_won[w] >= self.games_to_win() {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(w as u8);
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: Some(w as u8),
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for BadmintonRuleProfile {
+    type State = BadmintonState;
+    type Event = BadmintonEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::BadmintonBwf
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::BadmintonBwf,
+            ruleset_id: "bwf_badminton_2026",
+            authority: "Badminton World Federation (BWF)",
+            edition: "Laws of Badminton (2026)",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        BadmintonState {
+            phase: RulePhase::Idle,
+            scores: [0, 0],
+            games_won: [0, 0],
+            serving_team: 0,
+            service_court: CourtSide::RightEven,
+            active_side: 0,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            BadmintonEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            BadmintonEvent::Serve {
+                side,
+                from_court,
+                in_service_box,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let t = *side & 1;
+                if t != (next.serving_team & 1) {
+                    return self.award_rally_point(
+                        next,
+                        1 - t,
+                        Some(FaultReason::WrongServerOrReceiver),
+                    );
+                }
+                let expected_court = Self::court_for_score(next.scores[t as usize]);
+                if *from_court != expected_court || !*in_service_box {
+                    return self.award_rally_point(
+                        next,
+                        1 - t,
+                        Some(FaultReason::ServiceBoxFault),
+                    );
+                }
+                next.service_court = expected_court;
+                next.active_side = 1 - t;
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BadmintonEvent::ShuttleReturned { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                next.active_side = 1 - (*team & 1);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BadmintonEvent::ShuttleLanded {
+                on_team_side,
+                in_bounds,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let side = *on_team_side & 1;
+                if *in_bounds {
+                    self.award_rally_point(next, 1 - side, None)
+                } else {
+                    // Shuttle landed out: hitting side (1 - active_side) loses the rally.
+                    let receiver = next.active_side;
+                    self.award_rally_point(next, receiver, Some(FaultReason::OutOfBounds))
+                }
+            }
+            BadmintonEvent::ServiceLet => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+            BadmintonEvent::Fault {
+                offending_team,
+                reason,
+            } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_rally_point(next, 1 - (*offending_team & 1), Some(*reason))
+            }
+            BadmintonEvent::PointWon { team } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.award_rally_point(next, *team, None)
+            }
+            BadmintonEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.scores[0]);
+        h.write_u8(state.scores[1]);
+        h.write_u8(state.games_won[0]);
+        h.write_u8(state.games_won[1]);
+        h.write_u8(state.serving_team);
+        h.write_u8(state.service_court as u8);
+        h.write_u8(state.active_side);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 10. Baseball (MLB — Count, 2-Strike Foul Protection, Walks, Outs, Walk-Off)
+// ============================================================================
+
+/// Configuration for `BaseballRuleProfile` (MLB Official Baseball Rules, 2026).
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct BaseballConfig {
+    pub regulation_innings: u8,
+    pub max_outs_per_half: u8,
+    pub strikes_for_out: u8,
+    pub balls_for_walk: u8,
+}
+
+impl Default for BaseballConfig {
+    fn default() -> Self {
+        Self {
+            regulation_innings: 9,
+            max_outs_per_half: 3,
+            strikes_for_out: 3,
+            balls_for_walk: 4,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BaseballState {
+    pub phase: RulePhase,
+    pub inning: u8,
+    /// `false` = Top (Away / Team 0 batting), `true` = Bottom (Home / Team 1 batting).
+    pub is_bottom: bool,
+    pub outs: u8,
+    pub balls: u8,
+    pub strikes: u8,
+    /// Base occupancy `[1st, 2nd, 3rd]`.
+    pub bases: [bool; 3],
+    /// Cumulative runs `[away, home]`.
+    pub runs: [u16; 2],
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BaseballEvent {
+    StartMatch,
+    Ball,
+    CalledOrSwingingStrike,
+    FoulBall,
+    Hit { bases_gained: u8 },
+    BallInPlayOut,
+    ContestResult,
+}
+
+#[derive(Clone, Debug)]
+pub struct BaseballRuleProfile {
+    pub config: BaseballConfig,
+}
+
+impl Default for BaseballRuleProfile {
+    fn default() -> Self {
+        Self {
+            config: BaseballConfig::default(),
+        }
+    }
+}
+
+impl BaseballRuleProfile {
+    pub fn new(config: BaseballConfig) -> Self {
+        Self { config }
+    }
+
+    fn check_walkoff(&self, next: &mut BaseballState) {
+        let reg = self.config.regulation_innings.max(1);
+        if next.is_bottom && next.inning >= reg && next.runs[1] > next.runs[0] {
+            next.phase = RulePhase::Terminal;
+            next.winner = Some(1);
+        }
+    }
+
+    fn record_out(
+        &self,
+        mut next: BaseballState,
+        fault: Option<FaultReason>,
+    ) -> RuleResult<BaseballState> {
+        let max_outs = self.config.max_outs_per_half.max(1);
+        let reg = self.config.regulation_innings.max(1);
+        next.balls = 0;
+        next.strikes = 0;
+        next.outs = next.outs.saturating_add(1);
+        if next.outs >= max_outs {
+            next.outs = 0;
+            next.bases = [false; 3];
+            if !next.is_bottom {
+                if next.inning >= reg && next.runs[1] > next.runs[0] {
+                    next.phase = RulePhase::Terminal;
+                    next.winner = Some(1);
+                } else {
+                    next.is_bottom = true;
+                }
+            } else if next.inning >= reg && next.runs[0] != next.runs[1] {
+                next.phase = RulePhase::Terminal;
+                next.winner = Some(if next.runs[0] > next.runs[1] { 0 } else { 1 });
+            } else {
+                next.inning = next.inning.saturating_add(1);
+                next.is_bottom = false;
+            }
+        }
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: None,
+            fault_triggered: fault,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for BaseballRuleProfile {
+    type State = BaseballState;
+    type Event = BaseballEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::BaseballMlb
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::BaseballMlb,
+            ruleset_id: "mlb_baseball_2026",
+            authority: "Major League Baseball (MLB)",
+            edition: "Official Baseball Rules (2026)",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        BaseballState {
+            phase: RulePhase::Idle,
+            inning: 1,
+            is_bottom: false,
+            outs: 0,
+            balls: 0,
+            strikes: 0,
+            bases: [false; 3],
+            runs: [0, 0],
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            BaseballEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            BaseballEvent::Ball => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let walk_balls = self.config.balls_for_walk.max(1);
+                let team = usize::from(next.is_bottom);
+                let mut scored = false;
+                if next.balls.saturating_add(1) >= walk_balls {
+                    next.balls = 0;
+                    next.strikes = 0;
+                    // Force occupied consecutive bases (Rule 5.05(b)(1))
+                    if next.bases[0] {
+                        if next.bases[1] {
+                            if next.bases[2] {
+                                next.runs[team] = next.runs[team].saturating_add(1);
+                                scored = true;
+                            }
+                            next.bases[2] = true;
+                        }
+                        next.bases[1] = true;
+                    }
+                    next.bases[0] = true;
+                    self.check_walkoff(&mut next);
+                } else {
+                    next.balls = next.balls.saturating_add(1);
+                }
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: if scored { Some(team as u8) } else { None },
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BaseballEvent::CalledOrSwingingStrike => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let strikeout_n = self.config.strikes_for_out.max(1);
+                if next.strikes.saturating_add(1) >= strikeout_n {
+                    self.record_out(next, Some(FaultReason::Strikeout))
+                } else {
+                    next.strikes = next.strikes.saturating_add(1);
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            BaseballEvent::FoulBall => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                // MLB Rule 5.09(a): standard foul ball with 2 strikes never strikes out batter.
+                let max_foul_strike = self.config.strikes_for_out.saturating_sub(1);
+                let changed = if next.strikes < max_foul_strike {
+                    next.strikes = next.strikes.saturating_add(1);
+                    true
+                } else {
+                    state.phase == RulePhase::Idle
+                };
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: changed,
+                    state: next,
+                }
+            }
+            BaseballEvent::Hit { bases_gained } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let advance = (*bases_gained).clamp(1, 4) as usize;
+                let team = usize::from(next.is_bottom);
+                let mut runs_added: u16 = 0;
+                let mut new_bases = [false; 3];
+                for base_idx in (0..3).rev() {
+                    if next.bases[base_idx] {
+                        let dest = base_idx + advance;
+                        if dest >= 3 {
+                            runs_added = runs_added.saturating_add(1);
+                        } else {
+                            new_bases[dest] = true;
+                        }
+                    }
+                }
+                if advance >= 4 {
+                    runs_added = runs_added.saturating_add(1);
+                } else {
+                    new_bases[advance - 1] = true;
+                }
+                next.bases = new_bases;
+                next.balls = 0;
+                next.strikes = 0;
+                next.runs[team] = next.runs[team].saturating_add(runs_added);
+                self.check_walkoff(&mut next);
+                RuleResult {
+                    phase: next.phase,
+                    winner: next.winner,
+                    point_awarded_to: if runs_added > 0 { Some(team as u8) } else { None },
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            BaseballEvent::BallInPlayOut => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                self.record_out(next, None)
+            }
+            BaseballEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.inning);
+        h.write_u8(state.is_bottom as u8);
+        h.write_u8(state.outs);
+        h.write_u8(state.balls);
+        h.write_u8(state.strikes);
+        h.write_u8(state.bases[0] as u8);
+        h.write_u8(state.bases[1] as u8);
+        h.write_u8(state.bases[2] as u8);
+        h.write_u64(state.runs[0] as u64);
+        h.write_u64(state.runs[1] as u64);
+        h.write_u8(state.winner.unwrap_or(u8::MAX));
+        h.finish()
+    }
+}
+
+// ============================================================================
+// 11. Golf (USGA & R&A — Match Play Dormie/Early Clinch & Stroke Play)
+// ============================================================================
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub enum GolfScoringMode {
+    MatchPlay = 0,
+    StrokePlay = 1,
+}
+
+/// Configuration for `GolfRuleProfile` (USGA & R&A Rules of Golf, 2023-2026).
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct GolfConfig {
+    pub mode: GolfScoringMode,
+    pub total_holes: u8,
+    pub allow_halve: bool,
+}
+
+impl Default for GolfConfig {
+    fn default() -> Self {
+        Self {
+            mode: GolfScoringMode::MatchPlay,
+            total_holes: 18,
+            allow_halve: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GolfState {
+    pub phase: RulePhase,
+    pub hole: u8,
+    pub hole_strokes: [u8; 2],
+    pub holed_out: [bool; 2],
+    pub total_strokes: [u16; 2],
+    pub holes_won: [u8; 2],
+    /// Positive = Player 0 up, Negative = Player 1 up, Zero = All Square.
+    pub match_diff: i8,
+    pub winner: Option<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GolfEvent {
+    StartMatch,
+    Stroke { player: u8 },
+    Penalty { player: u8, strokes: u8 },
+    HoleOut { player: u8 },
+    ConcedeHole { conceding_player: u8 },
+    ContestResult,
+}
+
+#[derive(Clone, Debug)]
+pub struct GolfRuleProfile {
+    pub config: GolfConfig,
+}
+
+impl Default for GolfRuleProfile {
+    fn default() -> Self {
+        Self {
+            config: GolfConfig::default(),
+        }
+    }
+}
+
+impl GolfRuleProfile {
+    pub fn new(config: GolfConfig) -> Self {
+        Self { config }
+    }
+
+    fn finalize_hole(
+        &self,
+        mut next: GolfState,
+        hole_winner: Option<u8>,
+    ) -> RuleResult<GolfState> {
+        let total_holes = self.config.total_holes.max(1);
+        next.total_strokes[0] = next.total_strokes[0].saturating_add(next.hole_strokes[0] as u16);
+        next.total_strokes[1] = next.total_strokes[1].saturating_add(next.hole_strokes[1] as u16);
+
+        if let Some(w) = hole_winner {
+            let wi = (w & 1) as usize;
+            next.holes_won[wi] = next.holes_won[wi].saturating_add(1);
+            next.match_diff = if wi == 0 {
+                next.match_diff.saturating_add(1)
+            } else {
+                next.match_diff.saturating_sub(1)
+            };
+        }
+
+        next.hole_strokes = [0, 0];
+        next.holed_out = [false, false];
+
+        match self.config.mode {
+            GolfScoringMode::MatchPlay => {
+                let remaining = total_holes.saturating_sub(next.hole);
+                let lead = next.match_diff.unsigned_abs();
+                if lead > remaining {
+                    // USGA Rule 3.2a(3): early clinch (e.g., 3 & 2) once lead exceeds holes remaining!
+                    next.phase = RulePhase::Terminal;
+                    next.winner = Some(if next.match_diff > 0 { 0 } else { 1 });
+                } else if next.hole >= total_holes {
+                    if next.match_diff != 0 {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = Some(if next.match_diff > 0 { 0 } else { 1 });
+                    } else if self.config.allow_halve {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = None;
+                    } else {
+                        next.hole = next.hole.saturating_add(1);
+                    }
+                } else {
+                    next.hole = next.hole.saturating_add(1);
+                }
+            }
+            GolfScoringMode::StrokePlay => {
+                if next.hole >= total_holes {
+                    if next.total_strokes[0] != next.total_strokes[1] {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = Some(if next.total_strokes[0] < next.total_strokes[1] {
+                            0
+                        } else {
+                            1
+                        });
+                    } else if self.config.allow_halve {
+                        next.phase = RulePhase::Terminal;
+                        next.winner = None;
+                    } else {
+                        next.hole = next.hole.saturating_add(1);
+                    }
+                } else {
+                    next.hole = next.hole.saturating_add(1);
+                }
+            }
+        }
+
+        RuleResult {
+            phase: next.phase,
+            winner: next.winner,
+            point_awarded_to: hole_winner,
+            fault_triggered: None,
+            state_changed: true,
+            state: next,
+        }
+    }
+}
+
+impl RuleProfile for GolfRuleProfile {
+    type State = GolfState;
+    type Event = GolfEvent;
+
+    fn sport_id(&self) -> SportId {
+        SportId::GolfUsga
+    }
+
+    fn provenance(&self) -> RuleProvenance {
+        RuleProvenance {
+            sport: SportId::GolfUsga,
+            ruleset_id: "usga_ra_golf_2026",
+            authority: "USGA & The R&A",
+            edition: "Rules of Golf (2023-2026)",
+        }
+    }
+
+    fn initial_state(&self) -> Self::State {
+        GolfState {
+            phase: RulePhase::Idle,
+            hole: 1,
+            hole_strokes: [0, 0],
+            holed_out: [false, false],
+            total_strokes: [0, 0],
+            holes_won: [0, 0],
+            match_diff: 0,
+            winner: None,
+        }
+    }
+
+    fn phase(&self, state: &Self::State) -> RulePhase {
+        state.phase
+    }
+
+    fn winner(&self, state: &Self::State) -> Option<u8> {
+        state.winner
+    }
+
+    fn transition(&self, state: &Self::State, event: &Self::Event) -> RuleResult<Self::State> {
+        if state.phase == RulePhase::Terminal {
+            return RuleResult {
+                state: state.clone(),
+                phase: RulePhase::Terminal,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            };
+        }
+
+        let mut next = state.clone();
+        match event {
+            GolfEvent::StartMatch => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                } else {
+                    RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    }
+                }
+            }
+            GolfEvent::Stroke { player } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let p = (*player & 1) as usize;
+                if next.holed_out[p] {
+                    return RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    };
+                }
+                next.hole_strokes[p] = next.hole_strokes[p].saturating_add(1);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: None,
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            GolfEvent::Penalty { player, strokes } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let p = (*player & 1) as usize;
+                let pen = (*strokes).clamp(1, 2);
+                next.hole_strokes[p] = next.hole_strokes[p].saturating_add(pen);
+                RuleResult {
+                    phase: next.phase,
+                    winner: None,
+                    point_awarded_to: None,
+                    fault_triggered: Some(FaultReason::PenaltyStroke),
+                    state_changed: true,
+                    state: next,
+                }
+            }
+            GolfEvent::HoleOut { player } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                let p = (*player & 1) as usize;
+                if next.hole_strokes[p] == 0 {
+                    next.hole_strokes[p] = 1;
+                }
+                next.holed_out[p] = true;
+                if next.holed_out[0] && next.holed_out[1] {
+                    let hole_winner = if next.hole_strokes[0] < next.hole_strokes[1] {
+                        Some(0)
+                    } else if next.hole_strokes[1] < next.hole_strokes[0] {
+                        Some(1)
+                    } else {
+                        None
+                    };
+                    self.finalize_hole(next, hole_winner)
+                } else {
+                    RuleResult {
+                        phase: next.phase,
+                        winner: None,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: true,
+                        state: next,
+                    }
+                }
+            }
+            GolfEvent::ConcedeHole { conceding_player } => {
+                if next.phase == RulePhase::Idle {
+                    next.phase = RulePhase::Live;
+                }
+                if self.config.mode != GolfScoringMode::MatchPlay {
+                    return RuleResult {
+                        state: next,
+                        phase: state.phase,
+                        winner: state.winner,
+                        point_awarded_to: None,
+                        fault_triggered: None,
+                        state_changed: false,
+                    };
+                }
+                let w = 1 - (*conceding_player & 1);
+                self.finalize_hole(next, Some(w))
+            }
+            GolfEvent::ContestResult => RuleResult {
+                state: next,
+                phase: state.phase,
+                winner: state.winner,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: false,
+            },
+        }
+    }
+
+    fn state_hash(&self, state: &Self::State) -> u64 {
+        let mut h = Fnv1a64::new();
+        h.write_u8(state.phase as u8);
+        h.write_u8(state.hole);
+        h.write_u8(state.hole_strokes[0]);
+        h.write_u8(state.hole_strokes[1]);
+        h.write_u8(state.holed_out[0] as u8);
+        h.write_u8(state.holed_out[1] as u8);
+        h.write_u64(state.total_strokes[0] as u64);
+        h.write_u64(state.total_strokes[1] as u64);
+        h.write_u8(state.holes_won[0]);
+        h.write_u8(state.holes_won[1]);
+        h.write_u8(state.match_diff as u8);
         h.write_u8(state.winner.unwrap_or(u8::MAX));
         h.finish()
     }

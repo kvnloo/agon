@@ -186,6 +186,7 @@ BallDeriv eval_ball_deriv(vec3 vel, vec3 omega, vec3 ori, uint tick, uint rng_se
     vec3 dori = vec3(0.0);
 
     if (v_norm > EPS) {
+        float w_norm = length(omega);
         float drag_scalar = 0.0;
         if (params.aero_model == 0u || params.aero_model == 1u) {
             drag_scalar = params.drag_k_base * v_norm;
@@ -195,19 +196,44 @@ BallDeriv eval_ball_deriv(vec3 vel, vec3 omega, vec3 ori, uint tick, uint rng_se
             float sm = t * t * (3.0 - 2.0 * t);
             float cd = mix(params.cd_base, params.cd_broadside, sm);
             drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
-        } else {
+        } else if (params.aero_model == 3u) {
             float cos_a = min(abs(dot(ori, vel)) / v_norm, 1.0);
             float cos2 = cos_a * cos_a;
             float sin2 = 1.0 - cos2;
             drag_scalar = (params.drag_k_base * cos2 + params.drag_k_broadside * sin2) * v_norm;
+        } else if (params.aero_model == 4u) {
+            vec3 v_hat = vel / v_norm;
+            float align = clamp(dot(ori, v_hat), -1.0, 1.0);
+            float misalign = clamp(1.0 - align, 0.0, 1.0);
+            float drag_k = mix(params.drag_k_base, params.drag_k_broadside, misalign);
+            drag_scalar = drag_k * v_norm;
+        } else if (params.aero_model == 5u) {
+            float s_t = (w_norm > EPS) ? clamp((params.radius_m * w_norm / v_norm) * 2.5, 0.0, 1.0) : 0.0;
+            float cd = mix(params.cd_base, params.cd_broadside, s_t);
+            drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
+        } else {
+            float re = v_norm * params.re_factor;
+            float t = clamp((re - 45000.0) * 2.0e-5, 0.0, 1.0);
+            float sm = t * t * (3.0 - 2.0 * t);
+            float cd_re = mix(params.cd_base, params.cd_broadside, sm);
+            float cd = (w_norm > EPS) ? (cd_re + 0.18 * min(params.radius_m * w_norm / v_norm, 0.5)) : cd_re;
+            drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
         }
         accel -= vel * drag_scalar;
 
-        float w_norm = length(omega);
-        if (w_norm > EPS) {
-            float denom = params.radius_m * w_norm + 0.45 * v_norm;
+        if (w_norm > EPS && params.aero_model != 4u) {
+            float floor_s = (params.aero_model == 6u) ? 0.18 : 0.45;
+            float denom = params.radius_m * w_norm + floor_s * v_norm;
             float magnus_coeff = params.magnus_k_r * (v_norm / denom);
             accel += cross(omega, vel) * magnus_coeff;
+            if (params.aero_model == 5u) {
+                vec3 v_hat = vel / v_norm;
+                float o_dot_v = dot(ori, v_hat);
+                vec3 o_perp = ori - v_hat * o_dot_v;
+                float spin_gate = w_norm / (w_norm + 60.0);
+                float ssw_amp = params.half_rho_area_inv_mass * 0.085 * v_norm * v_norm * (2.0 * o_dot_v * spin_gate);
+                accel += o_perp * ssw_amp;
+            }
         }
 
         if ((params.sport_id == 2u || params.sport_id == 7u) && w_norm < 12.0 && v_norm > 8.0) {
@@ -231,6 +257,15 @@ BallDeriv eval_ball_deriv(vec3 vel, vec3 omega, vec3 ori, uint tick, uint rng_se
             float align_rate = 3.2 * stability;
             float precess_rate = 1.4 * (1.0 - 0.5 * stability);
             dori = (v_hat - ori) * align_rate + cross(ori, v_hat) * precess_rate;
+        } else if (params.aero_model == 4u) {
+            vec3 v_hat = vel / v_norm;
+            float align = clamp(dot(ori, v_hat), -1.0, 1.0);
+            dori = (v_hat - ori) * 32.0;
+            if (align < -0.95) {
+                vec3 perp = vec3(v_hat.z, 0.0, -v_hat.x);
+                vec3 kick_dir = (length(perp) > EPS) ? safe_norm(perp) : vec3(1.0, 0.0, 0.0);
+                dori += kick_dir * 12.0;
+            }
         }
     }
 
@@ -734,7 +769,7 @@ void main() {
     uint passivity_violations = w.passivity_violations;
     uint last_col = w.last_collision_kind;
 
-    bool is_prolate = (params.aero_model == 3u);
+    bool is_prolate = (params.aero_model == 3u || params.aero_model == 4u);
     uint steps = params.steps_per_dispatch;
 
     for (uint step_i = 0u; step_i < steps; ++step_i) {

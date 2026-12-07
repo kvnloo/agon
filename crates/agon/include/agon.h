@@ -19,6 +19,9 @@ extern "C" {
 #define AGON_SPORT_PADEL_FIP           5
 #define AGON_SPORT_TABLE_TENNIS_ITTF   6
 #define AGON_SPORT_VOLLEYBALL_FIVB     7
+#define AGON_SPORT_BADMINTON_BWF       8
+#define AGON_SPORT_BASEBALL_MLB        9
+#define AGON_SPORT_GOLF_USGA           10
 
 /* Surface IDs (pass 255 for sport default) */
 #define AGON_SURFACE_DEFAULT           255
@@ -34,6 +37,9 @@ extern "C" {
 #define AGON_SURFACE_PADEL_TURF        9
 #define AGON_SURFACE_TABLE_TENNIS_WOOD 10
 #define AGON_SURFACE_VOLLEYBALL_WOOD   11
+#define AGON_SURFACE_BADMINTON_SYNTH   12
+#define AGON_SURFACE_BASEBALL_TURF     13
+#define AGON_SURFACE_GOLF_FAIRWAY      14
 
 /* Collision Kinds */
 #define AGON_COLLISION_NONE            0

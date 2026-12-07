@@ -1,0 +1,42 @@
+[sport]
+slug = "baseball_mlb"
+name = "Baseball (MLB)"
+ruleset = "MLB Official Baseball Rules (2026)"
+regulation_athletes_per_team = 9
+citations = [
+  "MLB Official Baseball Rules — Rule 2.01 (90 ft / 27.432 m bases, 60 ft 6 in / 18.44 m pitching rubber), Rule 3.01 (5-5.25 oz / 145.5 g, 9-9.25 in circumference / 73.8 mm diameter, 108 stitches)",
+  "MLB Official Baseball Rules — Rules 5.05, 5.09 & 7.01 (3-strike strikeout, 2-strike foul protection, 4-ball walk, 3-out half-inning, 9-inning regulation, extra innings & walk-off win)",
+  "Nathan, A. M. (2008) — The effect of spin on the flight of a baseball, American Journal of Physics 76(2), 119-124 (spin-dependent drag C_D(S) and Magnus lift C_L(S))",
+  "Smith, B. L. & Smith, A. (2020/2021) — Seam-Shifted Wake (SSW) in Baseball, Utah State Experimental Fluid Dynamics Lab & MLB Statcast (non-Magnus asymmetric seam boundary-layer separation)",
+  "Adair, R. K. (2002) — The Physics of Baseball, 3rd ed., HarperCollins",
+]
+
+[ball]
+mass_kg = 0.1455               # 145.5 g (5.13 oz) official MLB rawhide 108-seam baseball
+radius_m = 0.0369              # 73.8 mm diameter (9.125 in circumference)
+inertia_factor = 0.40          # Solid cork-pill / yarn sphere (2/5 m r^2)
+drag_cd_zero_spin = 0.34       # Low-spin 108-seam drag coefficient (~0.34)
+drag_cd_high_spin = 0.46       # High-spin drag ceiling (Nathan 2008: C_D rises with spin ratio S)
+cl_max = 0.52                  # Statcast-calibrated Magnus ceiling (~17 in IVB at 95 mph, 2400 rpm)
+magnus_cl_scale = 1.0
+ssw_coeff = 0.085              # Seam-Shifted Wake peak transverse coefficient C_SSW (~6-8 in at 45 deg seam tilt)
+spin_decay_rate = 0.05
+aero_model = "baseball_seam_shifted_wake"
+
+[surfaces.mlb_grass_dirt]
+cor = 0.54                     # Natural MLB outfield turf / infield clay-dirt restitution
+mu = 0.56
+athlete_max_speed_mps = 8.9
+athlete_accel_mps2 = 14.5
+athlete_decel_mps2 = 20.0
+
+[arena]
+half_length_x_m = 61.0         # 122 m (400 ft) center-field outfield span
+half_width_z_m = 50.0          # 100 m foul-pole lateral span
+pitcher_to_plate_m = 18.44     # 60 ft 6 in rubber-to-home-plate distance
+base_path_m = 27.432           # 90 ft official diamond base path
+strike_zone_half_width_m = 0.2159 # 17 in home plate half-width
+containment_x_m = 160.0        # Accommodates 450+ ft Statcast barrel home runs cleanly
+containment_z_m = 120.0
+containment_y_m = 85.0
+walled_enclosure = false

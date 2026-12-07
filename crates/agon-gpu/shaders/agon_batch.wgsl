@@ -180,6 +180,7 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
     var dori = vec3<f32>(0.0);
 
     if (v_norm > EPS) {
+        let w_norm = length(omega);
         var drag_scalar: f32 = 0.0;
         if (params.aero_model == 0u || params.aero_model == 1u) {
             drag_scalar = params.drag_k_base * v_norm;
@@ -189,17 +190,42 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
             let sm = t * t * (3.0 - 2.0 * t);
             let cd = mix(params.cd_base, params.cd_broadside, sm);
             drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
-        } else {
+        } else if (params.aero_model == 3u) {
             let cos_a = min(abs(dot(ori, vel)) / v_norm, 1.0);
             let cos2 = cos_a * cos_a;
             drag_scalar = (params.drag_k_base * cos2 + params.drag_k_broadside * (1.0 - cos2)) * v_norm;
+        } else if (params.aero_model == 4u) {
+            let v_hat = vel / v_norm;
+            let align = clamp(dot(ori, v_hat), -1.0, 1.0);
+            let misalign = clamp(1.0 - align, 0.0, 1.0);
+            let drag_k = mix(params.drag_k_base, params.drag_k_broadside, misalign);
+            drag_scalar = drag_k * v_norm;
+        } else if (params.aero_model == 5u) {
+            let s_t = select(0.0, clamp((params.radius_m * w_norm / v_norm) * 2.5, 0.0, 1.0), w_norm > EPS);
+            let cd = mix(params.cd_base, params.cd_broadside, s_t);
+            drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
+        } else {
+            let re = v_norm * params.re_factor;
+            let t = clamp((re - 45000.0) * 2.0e-5, 0.0, 1.0);
+            let sm = t * t * (3.0 - 2.0 * t);
+            let cd_re = mix(params.cd_base, params.cd_broadside, sm);
+            let cd = select(cd_re, cd_re + 0.18 * min(params.radius_m * w_norm / v_norm, 0.5), w_norm > EPS);
+            drag_scalar = params.half_rho_area_inv_mass * cd * v_norm;
         }
         accel = accel - vel * drag_scalar;
 
-        let w_norm = length(omega);
-        if (w_norm > EPS) {
-            let denom = params.radius_m * w_norm + 0.45 * v_norm;
+        if (w_norm > EPS && params.aero_model != 4u) {
+            let floor_s = select(0.45, 0.18, params.aero_model == 6u);
+            let denom = params.radius_m * w_norm + floor_s * v_norm;
             accel = accel + cross(omega, vel) * (params.magnus_k_r * (v_norm / denom));
+            if (params.aero_model == 5u) {
+                let v_hat = vel / v_norm;
+                let o_dot_v = dot(ori, v_hat);
+                let o_perp = ori - v_hat * o_dot_v;
+                let spin_gate = w_norm / (w_norm + 60.0);
+                let ssw_amp = params.half_rho_area_inv_mass * 0.085 * v_norm * v_norm * (2.0 * o_dot_v * spin_gate);
+                accel = accel + o_perp * ssw_amp;
+            }
         }
 
         if ((params.sport_id == 2u || params.sport_id == 7u) && w_norm < 12.0 && v_norm > 8.0) {
@@ -218,6 +244,15 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
             let axial = abs(dot(omega, ori));
             let stab = clamp(axial / (axial + 25.0), 0.0, 1.0);
             dori = (v_hat - ori) * (3.2 * stab) + cross(ori, v_hat) * (1.4 * (1.0 - 0.5 * stab));
+        } else if (params.aero_model == 4u) {
+            let v_hat = vel / v_norm;
+            let align = clamp(dot(ori, v_hat), -1.0, 1.0);
+            dori = (v_hat - ori) * 32.0;
+            if (align < -0.95) {
+                let perp = vec3<f32>(v_hat.z, 0.0, -v_hat.x);
+                let kick_dir = select(vec3<f32>(1.0, 0.0, 0.0), safe_norm(perp), length(perp) > EPS);
+                dori = dori + kick_dir * 12.0;
+            }
         }
     }
 
@@ -525,7 +560,7 @@ fn agon_batch_step(@builtin(global_invocation_id) gid: vec3<u32>) {
     var passivity_violations = w.passivity_violations;
     var last_col = w.last_collision_kind;
 
-    let is_prolate = (params.aero_model == 3u);
+    let is_prolate = (params.aero_model == 3u || params.aero_model == 4u);
     for (var step_i: u32 = 0u; step_i < params.steps_per_dispatch; step_i = step_i + 1u) {
         let p0 = pos;
         let k1 = eval_ball_deriv(vel, omega, ori, tick, seed_lo);

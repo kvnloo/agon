@@ -3,7 +3,7 @@
   Pattern: exhaustive BFS reachability prover + Bend 2.0.40 algebraic laws
   Proves: reachability, margin/target termination, explicit PlayerId, and physics bounds
 
-  Exhaustive BFS Proof Summary (36 invariants, 218012 states, 2355096 transitions):
+  Exhaustive BFS Proof Summary (45 invariants, 229145 states, 2395791 transitions):
 --   * Pickleball2026: 5 invariants PROVEN | 30237 reachable states | 60154 transitions
 --   * TennisITF: 4 invariants PROVEN | 33311 reachable states | 66532 transitions
 --   * Soccer: 3 invariants PROVEN | 396 reachable states | 1068 transitions
@@ -14,8 +14,11 @@
 --   * PadelFIP: 3 invariants PROVEN | 1048 reachable states | 6288 transitions
 --   * TableTennisITTF: 3 invariants PROVEN | 5252 reachable states | 15676 transitions
 --   * VolleyballFIVB: 4 invariants PROVEN | 60518 reachable states | 236066 transitions
+--   * BadmintonBWF: 3 invariants PROVEN | 1449 reachable states | 4347 transitions
+--   * BaseballMLB: 3 invariants PROVEN | 9558 reachable states | 35873 transitions
+--   * GolfUSGA: 3 invariants PROVEN | 126 reachable states | 475 transitions
 
-  Sabotage Negative Controls (10/10 refuted with minimal traces):
+  Sabotage Negative Controls (13/13 refuted with minimal traces):
 --   * [Pickleball2026] pickleball-drop-win-by-two-margin -> REFUTED in 32 step(s): pickleball_over_requires_target_and_margin
 --   * [TennisITF] tennis-ad-fails-return-to-deuce -> REFUTED in 8 step(s): tennis_deuce_ad_symmetry
 --   * [Soccer] soccer-fulltime-allows-goal -> REFUTED in 11 step(s): soccer_fulltime_absorption
@@ -26,6 +29,9 @@
 --   * [PadelFIP] padel-direct-wall-no-fault -> REFUTED in 1 step(s): padel_direct_wall_always_faults
 --   * [TableTennisITTF] table-tennis-deuce-no-flip -> REFUTED in 21 step(s): table_tennis_server_rotation_two_normal_one_deuce
 --   * [VolleyballFIVB] volleyball-allow-fourth-touch -> REFUTED in 4 step(s): volleyball_touches_never_exceed_three
+--   * [BadmintonBWF] badminton-ignore-30-point-cap -> REFUTED in 3 step(s): badminton_cap_30_and_win_by_two_bounds
+--   * [BaseballMLB] baseball-two-strike-foul-strikes-out -> REFUTED in 3 step(s): baseball_two_strike_foul_never_strikes_out
+--   * [GolfUSGA] golf-ignore-early-match-clinch -> REFUTED in 4 step(s): golf_match_play_early_clinch_never_plays_dead_holes
 -/
 
 namespace AgonLaws
@@ -396,5 +402,49 @@ theorem volleyball_deciding_set_target_is_15 :
 theorem volleyball_regular_set_target_is_25 :
     volleyballSetTarget 0 0 = 25 ∧ volleyballSetTarget 2 1 = 25 := by
   simp [volleyballSetTarget]
+
+-- ============================================================================
+-- 10. Badminton (BWF 21-pt Win-by-2, Hard 30-pt Sudden-Death Cap, Service Parity)
+-- ============================================================================
+
+def badmintonGameWon (my opp : Nat) : Bool :=
+  my ≥ 30 || (my ≥ 21 && my - opp ≥ 2)
+
+theorem badminton_cap_30_wins_at_30_29 :
+    badmintonGameWon 30 29 = true := by
+  rfl
+
+theorem badminton_deuce_21_20_stays_live :
+    badmintonGameWon 21 20 = false := by
+  rfl
+
+-- ============================================================================
+-- 11. Baseball (MLB 3-Strike Strikeout, 2-Strike Foul Protection, 4-Ball Walk)
+-- ============================================================================
+
+structure BaseballCount where
+  balls : Nat
+  strikes : Nat
+  outs : Nat
+  deriving DecidableEq, Repr
+
+def stepBaseballFoul (c : BaseballCount) : BaseballCount :=
+  if c.strikes < 2 then { c with strikes := c.strikes + 1 } else c
+
+theorem baseball_two_strike_foul_never_strikes_out (b o : Nat) :
+    stepBaseballFoul { balls := b, strikes := 2, outs := o } =
+      { balls := b, strikes := 2, outs := o } := by
+  rfl
+
+-- ============================================================================
+-- 12. Golf (USGA & R&A Match Play Early Clinch & Penalty Monotonicity)
+-- ============================================================================
+
+def golfMatchClinched (lead rem : Nat) : Bool :=
+  lead > rem
+
+theorem golf_three_and_two_clinches :
+    golfMatchClinched 3 2 = true ∧ golfMatchClinched 2 2 = false := by
+  simp [golfMatchClinched]
 
 end AgonLaws

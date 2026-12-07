@@ -4,7 +4,7 @@
   "releaseTag": "v2.0.40",
   "binaryPath": ".tools/bend/bend/bin/bend",
   "binarySha256": "c362cdac355d84f51278db97cb29a3b2e0be084d59b76a5cff013199b3513539",
-  "lawCount": 50,
+  "lawCount": 60,
   "laws": [
     "terminal_contest_absorbed",
     "over_has_one_winner",
@@ -55,21 +55,31 @@
     "basketball_shot_clock_non_expired_decrements",
     "pickleball_nvz_opponent_step_in_preserves_volleyer_momentum",
     "padel_own_mesh_hit_faults_hitter",
-    "volleyball_three_touches_stay_live"
+    "volleyball_three_touches_stay_live",
+    "badminton_cap_30_wins_at_29_29",
+    "badminton_deuce_20_20_stays_live_at_21_20",
+    "badminton_service_let_preserves_state",
+    "badminton_match_over_absorbing",
+    "baseball_two_strike_foul_never_strikes_out",
+    "baseball_third_strike_records_out_and_resets_count",
+    "baseball_four_balls_walks_and_resets_count",
+    "golf_match_play_dormie_win_clinches_immediately",
+    "golf_penalty_increases_strokes_strictly",
+    "golf_match_over_absorbing"
   ],
   "proofCheck": {
     "command": ".tools/bend/bend/bin/bend proofs/bend/PROOF.bend --check-only",
     "status": "ALL PROOFS CHECK",
     "exitCode": 0,
-    "elapsedMs": 67.53,
+    "elapsedMs": 76.25,
     "output": "ALL PROOFS CHECK\nUse --verdict for mathematical validity."
   },
   "parityCheck": {
     "command": ".tools/bend/bend/bin/bend proofs/bend/parity.bend",
     "matchedExpected": true,
-    "lineCount": 28,
+    "lineCount": 35,
     "exitCode": 0,
-    "elapsedMs": 77.48
+    "elapsedMs": 92.17
   },
   "sabotageControls": [
     {
@@ -78,7 +88,7 @@
       "expectedFailedLaw": "L.pickleball_side_out_receiving_keeps_score",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 59.08,
+      "elapsedMs": 64.08,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (1n+score_a, score_b)\n- observed : (score_a, score_b)\nContext:\n- sets_to_win : Nat\n- sets_a      : Nat\n- sets_b      : Nat\n- score_a     : Nat\n- score_b     : Nat\n- server_id   : M.PlayerId\n- target      : Nat"
     },
     {
@@ -87,7 +97,7 @@
       "expectedFailedLaw": "L.football_fourth_down_turnover_flips_possession",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 59.03,
+      "elapsedMs": 61.4,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.FootballDrive{poss, M.D1{}, 10n, sa, sb}\n- observed : M.FootballDrive{M.flip_team(poss), M.D1{}, 10n, sa, sb}\nContext:\n- poss  : M.Team\n- to_go : Nat\n- yards : Nat\n- sa    : Nat\n- sb    : Nat\n- h     : {Cmp.is_ge(Nat.cmp(yards, to_go)) == False{} : Bool}\nLocation: L.football_fourth_down_turnover_flips_possession"
     },
     {
@@ -96,7 +106,7 @@
       "expectedFailedLaw": "L.tennis_serve_let_preserves_fault_count",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 58.75,
+      "elapsedMs": 63.55,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.TServeState{server, 1n+faults, False{}, None{}}\n- observed : M.TServeState{server, faults, False{}, None{}}\nContext:\n- server : M.Team\n- faults : Nat\n- live   : Bool\n- pw     : Maybe<&2, M.Team>\nLocation: L.tennis_serve_let_preserves_fault_count\n188 | def L.tennis_serve_let_preserves_fault_count(server, faults, live, pw):\n189>|   {==}"
     },
     {
@@ -105,7 +115,7 @@
       "expectedFailedLaw": "L.pickleball_nvz_momentum_carry_in_faults_volleyer",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 60.09,
+      "elapsedMs": 64.79,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.NvzPlayContinues{M.MomentumClear{}}\n- observed : M.NvzFaultAwarded{M.B{}}\nLocation: L.pickleball_nvz_momentum_carry_in_faults_volleyer\n196 |     case M.A{}:\n197>|       {==}\n    |       ^^^^\n198 |     case M.B{}:\nNote: the left side of the equality is the expected, the right side is the observed."
     },
     {
@@ -114,7 +124,7 @@
       "expectedFailedLaw": "L.soccer_offside_own_half_never_offside",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 60.6,
+      "elapsedMs": 63.01,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : True{}\n- observed : False{}\nContext:\n- ahead_ball : Bool\n- ahead_def  : Bool\nLocation: L.soccer_offside_own_half_never_offside\n222 | def L.soccer_offside_own_half_never_offside(ahead_ball, ahead_def):\n223>|   {==}\n    |   ^^^^\n224 | "
     },
     {
@@ -123,7 +133,7 @@
       "expectedFailedLaw": "L.basketball_def_rebound_flips_and_resets_24",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 60.85,
+      "elapsedMs": 66.63,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.BasketballState{poss, 24n, sa, sb}\n- observed : M.BasketballState{M.flip_team(poss), 24n, sa, sb}\nContext:\n- poss : M.Team\n- sc   : Nat\n- sa   : Nat\n- sb   : Nat\nLocation: L.basketball_def_rebound_flips_and_resets_24\n238 | def L.basketball_def_rebound_flips_and_resets_24(poss, sc, sa, sb):\n239>|   {==}"
     },
     {
@@ -132,7 +142,7 @@
       "expectedFailedLaw": "L.padel_direct_wall_before_bounce_faults_hitter",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 61.75,
+      "elapsedMs": 65.87,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.PRallyLive{h, False{}}\n- observed : M.PRallyPoint{M.flip_team(h)}\nContext:\n- h : M.Team\nLocation: L.padel_direct_wall_before_bounce_faults_hitter\n246 | def L.padel_direct_wall_before_bounce_faults_hitter(h):\n247>|   {==}\n    |   ^^^^\n248 | \nNote: the left side of the equality is the expected, the right side is the observed."
     },
     {
@@ -141,7 +151,7 @@
       "expectedFailedLaw": "L.table_tennis_deuce_alternates_every_point",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 61.46,
+      "elapsedMs": 67.37,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (M.TTState{M.TTLive{}, 11n, 10n, srv, 1n}, M.TTState{M.TTLive{}, 10n, 11n, srv, 1n})\n- observed : (M.TTState{M.TTLive{}, 11n, 10n, M.flip_team(srv), 1n}, M.TTState{M.TTLive{}, 10n, 11n, M.flip_team(srv), 1n})\nContext:\n- srv : M.Team\n- sl  : Nat\nLocation: L.table_tennis_deuce_alternates_every_point\n264 |     case 0n 0n:\n265>|       {==}\n    |       ^^^^\n266 |     case 0n 1n+_:"
     },
     {
@@ -150,7 +160,7 @@
       "expectedFailedLaw": "L.volleyball_fourth_touch_faults_and_awards_opponent",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 61.46,
+      "elapsedMs": 63.81,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.VBState{M.VBLive{}, sa, sb, srv, active, 4n}\n- observed : M.vb_award_point(M.flip_team(active), sa, sb)\nContext:\n- sa     : Nat\n- sb     : Nat\n- srv    : M.Team\n- active : M.Team\nLocation: L.volleyball_fourth_touch_faults_and_awards_opponent\n279 | def L.volleyball_fourth_touch_faults_and_awards_opponent(sa, sb, srv, active):\n280>|   {==}"
     },
     {
@@ -159,7 +169,7 @@
       "expectedFailedLaw": "L.basketball_shot_clock_non_expired_decrements",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 63.88,
+      "elapsedMs": 61.75,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.BasketballState{poss, 24n, sa, sb}\n- observed : M.BasketballState{poss, Nat.sub(sc, sec), sa, sb}\nContext:\n- poss : M.Team\n- sc   : Nat\n- sec  : Nat\n- sa   : Nat\n- sb   : Nat\n- h    : {Cmp.is_le(Nat.cmp(sc, sec)) == False{} : Bool}\nLocation: L.basketball_shot_clock_non_expired_decrements"
     },
     {
@@ -168,7 +178,7 @@
       "expectedFailedLaw": "L.padel_own_mesh_hit_faults_hitter",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 61.2,
+      "elapsedMs": 63.13,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.PRallyPoint{h}\n- observed : M.PRallyPoint{M.flip_team(h)}\nContext:\n- h           : M.Team\n- bounced_opp : Bool\nLocation: L.padel_own_mesh_hit_faults_hitter\n311 | def L.padel_own_mesh_hit_faults_hitter(h, bounced_opp):\n312>|   {==}\n    |   ^^^^\n313 | "
     },
     {
@@ -177,8 +187,35 @@
       "expectedFailedLaw": "L.volleyball_three_touches_stay_live",
       "rejected": true,
       "exitCode": 1,
-      "elapsedMs": 63.71,
+      "elapsedMs": 65.11,
       "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.VBState{M.VBLive{}, sa, sb, srv, active, 2n}\n- observed : M.VBState{M.VBLive{}, sa, sb, srv, active, 3n}\nContext:\n- sa     : Nat\n- sb     : Nat\n- srv    : M.Team\n- active : M.Team\nLocation: L.volleyball_three_touches_stay_live\n314 | def L.volleyball_three_touches_stay_live(sa, sb, srv, active):\n315>|   {==}"
+    },
+    {
+      "name": "badminton-cap-30-fails-to-win",
+      "description": "Badminton BWF Law 7.5 30-point sudden-death cap erroneously disabled so 30-29 fails to win game",
+      "expectedFailedLaw": "L.badminton_cap_30_wins_at_29_29",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 64.86,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : (M.BdmState{M.BdmLive{}, 30n, 29n, M.A{}}, M.BdmState{M.BdmLive{}, 29n, 30n, M.B{}})\n- observed : (M.BdmState{M.BdmOver{M.A{}}, 30n, 29n, M.A{}}, M.BdmState{M.BdmOver{M.B{}}, 29n, 30n, M.B{}})\nContext:\n- srv : M.Team\nLocation: L.badminton_cap_30_wins_at_29_29\n319 | def L.badminton_cap_30_wins_at_29_29(srv):\n320>|   {==}\n    |   ^^^^\n321 | \nNote: the left side of the equality is the expected, the right side is the observed."
+    },
+    {
+      "name": "baseball-two-strike-foul-strikes-out",
+      "description": "Baseball MLB Rule 5.09(a) two-strike foul ball erroneously records a strikeout instead of holding at 2 strikes",
+      "expectedFailedLaw": "L.baseball_two_strike_foul_never_strikes_out",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 64.06,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.BsbCount{0n, 0n, 1n+outs, walks}\n- observed : M.BsbCount{balls, 2n, outs, walks}\nContext:\n- balls : Nat\n- outs  : Nat\n- walks : Nat\nLocation: L.baseball_two_strike_foul_never_strikes_out\n331 | def L.baseball_two_strike_foul_never_strikes_out(balls, outs, walks):\n332>|   {==}\n    |   ^^^^"
+    },
+    {
+      "name": "golf-clinch-ignored-keeps-live",
+      "description": "Golf USGA Rule 3.2a(3) early match-play clinch erroneously stays Live when lead exceeds remaining holes",
+      "expectedFailedLaw": "L.golf_match_play_dormie_win_clinches_immediately",
+      "rejected": true,
+      "exitCode": 1,
+      "elapsedMs": 66.8,
+      "outputSnippet": "SOME PROOFS FAIL\nError:\n- expected : M.GolfMatchState{M.GolfLive{}, M.A{}, 1n+rem, rem}\n- observed : M.GolfMatchState{M.GolfOver{M.A{}}, M.A{}, 1n+rem, rem}\nContext:\n- rem : Nat\nLocation: L.golf_match_play_dormie_win_clinches_immediately\n343 |       %Equal.sym(Bool, Nat.is_ge(rem, rem), True{}, nat_ge_refl(rem)) : {M.golf_clinch_check(_, M.A{}, 1n+rem, rem) == M.GolfMatchState{M.GolfOver{M.A{}}, M.A{}, 1n+rem, rem} : M.GolfMatchState}\n344>|       {==}\n    |       ^^^^\n345 |     case M.B{}:\nNote: the left side of the equality is the expected, the right side is the observed."
     }
   ]
 }

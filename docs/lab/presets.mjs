@@ -19,17 +19,23 @@ import {
   COLLISION_RIM,
   COLLISION_WALL_GLASS,
   COLLISION_WALL_MESH,
+  SPORT_BADMINTON_BWF,
+  SPORT_BASEBALL_MLB,
   SPORT_BASKETBALL_NBA_FIBA,
   SPORT_FOOTBALL_NFL,
+  SPORT_GOLF_USGA,
   SPORT_PADEL_FIP,
   SPORT_PICKLEBALL_2026,
   SPORT_SOCCER_FIFA,
   SPORT_TABLE_TENNIS_ITTF,
   SPORT_TENNIS_ITF,
   SPORT_VOLLEYBALL_FIVB,
+  SURFACE_BADMINTON_SYNTHETIC,
+  SURFACE_BASEBALL_GRASS_DIRT,
   SURFACE_BASKETBALL_HARDWOOD,
   SURFACE_DEFAULT,
   SURFACE_FOOTBALL_TURF,
+  SURFACE_GOLF_FAIRWAY_GREEN,
   SURFACE_PADEL_TURF,
   SURFACE_PICKLEBALL_INDOOR,
   SURFACE_PICKLEBALL_OUTDOOR,
@@ -136,6 +142,33 @@ export const CANONICAL_BENCH_ORACLES = [
     vel: [15.5, 5.2, -0.3],
     omega: [0.0, 1.5, 0.0],
     expectedHash100k: '0x26e4c421d0f4ad41',
+  },
+  {
+    sportId: SPORT_BADMINTON_BWF,
+    slug: 'badminton_bwf',
+    name: 'Badminton (BWF 2026)',
+    pos: [-5.8, 2.6, 0.2],
+    vel: [55.0, 28.0, -0.8],
+    omega: [35.0, 0.0, 0.0],
+    expectedHash100k: '0x5fd4b8324f6fb818',
+  },
+  {
+    sportId: SPORT_BASEBALL_MLB,
+    slug: 'baseball_mlb',
+    name: 'Baseball (MLB 2026)',
+    pos: [-18.44, 1.85, 0.0],
+    vel: [42.5, -1.2, 0.4],
+    omega: [0.0, 40.0, 240.0],
+    expectedHash100k: '0x579e1ae1e9f312ec',
+  },
+  {
+    sportId: SPORT_GOLF_USGA,
+    slug: 'golf_usga',
+    name: 'Golf (USGA & R&A)',
+    pos: [-180.0, 0.05, 0.0],
+    vel: [73.3, 14.1, 0.0],
+    omega: [0.0, 0.0, 281.3],
+    expectedHash100k: '0xda49a63ce11ba189',
   },
 ];
 
@@ -896,6 +929,281 @@ export const SPORTS = [
       },
     ],
   },
+  {
+    id: SPORT_BADMINTON_BWF,
+    slug: 'badminton_bwf',
+    name: 'Badminton',
+    ruleset: 'BWF Laws of Badminton (21-pt / 30-pt Cap)',
+    aeroLabel: 'BadmintonShuttle · Turnover Drag & Tartaglia Drop (v_T ≈ 6.55 m/s)',
+    ballMassG: 5.0,
+    ballRadiusM: 0.032,
+    surfaces: [
+      { id: SURFACE_BADMINTON_SYNTHETIC, label: 'BWF Grade-1 Synthetic Mat (COR 0.28)', cor: 0.28, mu: 0.62 },
+    ],
+    arena: {
+      halfLengthX: 6.7,
+      halfWidthZ: 3.05,
+      singlesHalfWidthZ: 2.59,
+      serviceLineX: 1.98,
+      net: { centerHeight: 1.524, postHeight: 1.55, bottomHeight: 0.764, postHalfSpan: 3.05 },
+    },
+    viewBox: {
+      side: { xMin: -7.5, xMax: 7.5, yMin: -0.2, yMax: 7.2 },
+      top: { xMin: -7.5, xMax: 7.5, zMin: -4.0, zMax: 4.0 },
+    },
+    ranges: {
+      startX: [-6.7, 4.0, 0.1],
+      startY: [0.4, 3.5, 0.05],
+      startZ: [-3.0, 3.0, 0.1],
+      speed: [10, 95, 1],
+      elevDeg: [-25, 65, 1],
+      azimDeg: [-30, 30, 0.5],
+      wx: [-60, 60, 2],
+      wy: [-60, 60, 2],
+      wz: [-60, 60, 2],
+      duration: [0.4, 3.2, 0.1],
+    },
+    presets: [
+      {
+        id: 'tartaglia_clear',
+        label: 'Tartaglia High Clear',
+        note: '55 m/s @ 40° clear climbs steeply, stalls via extreme exponential drag (L ≈ 4.38 m), and drops nearly vertically near v_T ≈ 6.55 m/s.',
+        surfaceId: SURFACE_BADMINTON_SYNTHETIC,
+        startX: -6.0,
+        startY: 1.5,
+        startZ: 0.0,
+        speed: 55.0,
+        elevDeg: 40.0,
+        azimDeg: 0.0,
+        wx: 30,
+        wy: 0,
+        wz: 0,
+        duration: 2.6,
+        simHz: 240,
+        seed: 901,
+      },
+      {
+        id: 'jump_smash',
+        label: '80 m/s Jump Smash',
+        note: '288 km/h smash clears the 1.524 m BWF net and sheds >65% of its speed before reaching the opponent baseline.',
+        surfaceId: SURFACE_BADMINTON_SYNTHETIC,
+        startX: -2.0,
+        startY: 2.8,
+        startZ: 0.0,
+        speed: 80.0,
+        elevDeg: -6.0,
+        azimDeg: 0.0,
+        wx: 40,
+        wy: 0,
+        wz: 0,
+        duration: 0.9,
+        simHz: 240,
+        seed: 902,
+      },
+      {
+        id: 'feathers_turnover',
+        label: 'Feathers-First Turnover',
+        note: 'Shuttlecock launched misaligned flips nose-first in ~31 ms (Cohen et al. 2015) while paying extra turnover drag vs nose-first ghost.',
+        surfaceId: SURFACE_BADMINTON_SYNTHETIC,
+        startX: -5.0,
+        startY: 2.0,
+        startZ: 0.0,
+        speed: 46.1,
+        elevDeg: 12.5,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 0,
+        orientation: [-0.98, 0.2, 0.0],
+        ghostMode: 'neutral_ori',
+        duration: 1.5,
+        simHz: 240,
+        seed: 903,
+      },
+    ],
+  },
+  {
+    id: SPORT_BASEBALL_MLB,
+    slug: 'baseball_mlb',
+    name: 'Baseball',
+    ruleset: 'MLB Official Baseball Rules (108-Seam)',
+    aeroLabel: 'BaseballSeamWake · Spin Drag + Statcast Magnus + Seam-Shifted Wake',
+    ballMassG: 145.5,
+    ballRadiusM: 0.0369,
+    surfaces: [
+      { id: SURFACE_BASEBALL_GRASS_DIRT, label: 'MLB Natural Grass & Infield Clay', cor: 0.54, mu: 0.56 },
+    ],
+    arena: {
+      halfLengthX: 61.0,
+      halfWidthZ: 50.0,
+      singlesHalfWidthZ: 50.0,
+      serviceLineX: 18.44,
+    },
+    viewBox: {
+      side: { xMin: -20.0, xMax: 138.0, yMin: -0.5, yMax: 38.0 },
+      top: { xMin: -20.0, xMax: 138.0, zMin: -30.0, zMax: 30.0 },
+    },
+    ranges: {
+      startX: [-20.0, 20.0, 0.5],
+      startY: [0.5, 3.0, 0.05],
+      startZ: [-2.0, 2.0, 0.1],
+      speed: [25, 55, 0.5],
+      elevDeg: [-10, 45, 0.5],
+      azimDeg: [-30, 30, 0.5],
+      wx: [-200, 200, 5],
+      wy: [-300, 300, 5],
+      wz: [-300, 300, 5],
+      duration: [0.4, 6.0, 0.1],
+    },
+    presets: [
+      {
+        id: 'four_seam_fastball',
+        label: '95 mph 4-Seam Fastball (IVB)',
+        note: '2,400 rpm (251.3 rad/s) backspin generates ~17 in Statcast induced vertical break over 16.76 m vs zero-spin drop.',
+        surfaceId: SURFACE_BASEBALL_GRASS_DIRT,
+        startX: -16.76,
+        startY: 1.85,
+        startZ: 0.0,
+        speed: 42.48,
+        elevDeg: -1.35,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 251.3,
+        duration: 0.55,
+        simHz: 240,
+        seed: 910,
+      },
+      {
+        id: 'ssw_sinker',
+        label: 'Seam-Shifted Wake 2-Seam Sinker',
+        note: '45° tilted seam pole creates Barton Smith SSW downward separation (~6–8 in extra non-Magnus drop vs identical-spin neutral ghost).',
+        surfaceId: SURFACE_BASEBALL_GRASS_DIRT,
+        startX: -16.76,
+        startY: 1.85,
+        startZ: 0.0,
+        speed: 42.48,
+        elevDeg: -1.35,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 220.0,
+        orientation: [0.7071, -0.7071, 0.0],
+        ghostMode: 'neutral_ori',
+        duration: 0.55,
+        simHz: 240,
+        seed: 911,
+      },
+      {
+        id: 'statcast_barrel_hr',
+        label: '110 mph Statcast Barrel HR',
+        note: '49.17 m/s @ 28° with 2,000 rpm backspin clears 122 m (400+ ft) center field via spin-sustained Magnus lift.',
+        surfaceId: SURFACE_BASEBALL_GRASS_DIRT,
+        startX: 0.0,
+        startY: 1.0,
+        startZ: 0.0,
+        speed: 49.17,
+        elevDeg: 28.0,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 209.4,
+        duration: 5.8,
+        simHz: 240,
+        seed: 912,
+      },
+    ],
+  },
+  {
+    id: SPORT_GOLF_USGA,
+    slug: 'golf_usga',
+    name: 'Golf',
+    ruleset: 'USGA & R&A Rules of Golf (Match & Stroke Play)',
+    aeroLabel: 'GolfDimple · Early Re ≈ 6e4 Boundary-Layer Trip + High-Backspin Lift',
+    ballMassG: 45.93,
+    ballRadiusM: 0.021335,
+    surfaces: [
+      { id: SURFACE_GOLF_FAIRWAY_GREEN, label: 'USGA Mowed Fairway / Bentgrass Green', cor: 0.62, mu: 0.58 },
+    ],
+    arena: {
+      halfLengthX: 200.0,
+      halfWidthZ: 30.0,
+      singlesHalfWidthZ: 30.0,
+      serviceLineX: 100.0,
+    },
+    viewBox: {
+      side: { xMin: -190.0, xMax: 120.0, yMin: -1.0, yMax: 48.0 },
+      top: { xMin: -190.0, xMax: 120.0, zMin: -36.0, zMax: 36.0 },
+    },
+    ranges: {
+      startX: [-190.0, 0.0, 5.0],
+      startY: [0.05, 1.0, 0.05],
+      startZ: [-20.0, 20.0, 1.0],
+      speed: [20, 88, 0.5],
+      elevDeg: [4, 45, 0.5],
+      azimDeg: [-20, 20, 0.5],
+      wx: [-150, 150, 5],
+      wy: [-200, 200, 5],
+      wz: [0, 1000, 10],
+      duration: [2.0, 8.0, 0.2],
+    },
+    presets: [
+      {
+        id: 'pga_driver',
+        label: 'PGA Tour Driver (167 mph)',
+        note: '74.7 m/s @ 10.9°, 2,686 rpm: dimple drag crisis (C_D → 0.225) + concave-up backspin lift carry ~251 m (275 yd) vs zero-spin ghost.',
+        surfaceId: SURFACE_GOLF_FAIRWAY_GREEN,
+        startX: -180.0,
+        startY: 0.05,
+        startZ: 0.0,
+        speed: 74.7,
+        elevDeg: 10.9,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 281.3,
+        duration: 7.2,
+        simHz: 240,
+        seed: 920,
+      },
+      {
+        id: 'seven_iron',
+        label: 'PGA Tour 7-Iron (7,100 rpm)',
+        note: '53.6 m/s @ 16.3°, 7,097 rpm: climbs >25 m and lands steeply (>45°) at ~157 m (172 yd) to hold tournament greens.',
+        surfaceId: SURFACE_GOLF_FAIRWAY_GREEN,
+        startX: -180.0,
+        startY: 0.05,
+        startZ: 0.0,
+        speed: 53.6,
+        elevDeg: 16.3,
+        azimDeg: 0.0,
+        wx: 0,
+        wy: 0,
+        wz: 743.2,
+        duration: 6.4,
+        simHz: 240,
+        seed: 921,
+      },
+      {
+        id: 'power_draw',
+        label: 'Shaped Power Draw (Tilted Axis)',
+        note: '72 m/s drive with tilted spin axis (ω_y = 65 rad/s, ω_z = 260 rad/s) bends right-to-left around dogleg fairways.',
+        surfaceId: SURFACE_GOLF_FAIRWAY_GREEN,
+        startX: -180.0,
+        startY: 0.05,
+        startZ: 0.0,
+        speed: 72.0,
+        elevDeg: 11.5,
+        azimDeg: 4.0,
+        wx: 0,
+        wy: 65.0,
+        wz: 260.0,
+        duration: 7.0,
+        simHz: 240,
+        seed: 922,
+      },
+    ],
+  },
 ];
 
 export function getSportMeta(sportId) {
@@ -919,7 +1227,7 @@ export function simulateTrajectory(wasm, params) {
   const sportId = params.sportId ?? SPORT_TENNIS_ITF;
   const surfaceId = params.surfaceId ?? SURFACE_DEFAULT;
   const simHz = Math.max(60, Math.min(20000, Math.round(params.simHz ?? 240)));
-  const duration = Math.max(0.1, Math.min(6.0, Number(params.duration ?? 1.8)));
+  const duration = Math.max(0.1, Math.min(8.5, Number(params.duration ?? 1.8)));
   const seed = BigInt(params.seed ?? 42);
   const totalSteps = Math.max(1, Math.round(duration * simHz));
   const dt = 1 / simHz;
@@ -931,15 +1239,26 @@ export function simulateTrajectory(wasm, params) {
     Number(params.azimDeg),
   );
   const launchOmega = [Number(params.wx), Number(params.wy), Number(params.wz)];
+  const launchOrientation = Array.isArray(params.orientation) && params.orientation.length === 3
+    ? params.orientation.map(Number)
+    : null;
 
   const spinMag = Math.hypot(launchOmega[0], launchOmega[1], launchOmega[2]);
-  const isStabilizedGhost = params.ghostMode === 'stabilized' || spinMag < 2.0;
-  const ghostOmega = isStabilizedGhost ? [0, 0, -15] : [0, 0, 0];
-  const ghostLabel = isStabilizedGhost ? 'Spin-Stabilized Wake (0, 0, -15 rad/s)' : 'Zero-Spin Ghost (ω = 0)';
+  const isNeutralOriGhost = params.ghostMode === 'neutral_ori' && launchOrientation !== null;
+  const isStabilizedGhost = !isNeutralOriGhost && (params.ghostMode === 'stabilized' || spinMag < 2.0);
+  const ghostOmega = isNeutralOriGhost ? launchOmega : isStabilizedGhost ? [0, 0, -15] : [0, 0, 0];
+  const ghostLabel = isNeutralOriGhost
+    ? 'Neutral-Orientation Ghost (ori ∥ v)'
+    : isStabilizedGhost
+      ? 'Spin-Stabilized Wake (0, 0, -15 rad/s)'
+      : 'Zero-Spin Ghost (ω = 0)';
 
-  const runSingle = (omegaVec, collectFull) => {
+  const runSingle = (omegaVec, oriVec, collectFull) => {
     const world = wasm.createWorld({ sportId, surfaceId, seed, simHz, athletesPerTeam: 1 });
     world.launchBall(launchPos, launchVel, omegaVec);
+    if (oriVec) {
+      world.setOrientation(oriVec);
+    }
     const points = [];
     const events = [];
     const posBuf = new Float64Array(3);
@@ -1080,8 +1399,8 @@ export function simulateTrajectory(wasm, params) {
     };
   };
 
-  const primary = runSingle(launchOmega, true);
-  const ghost = runSingle(ghostOmega, false);
+  const primary = runSingle(launchOmega, launchOrientation, true);
+  const ghost = runSingle(ghostOmega, null, false);
 
   // Measure maximum airborne vertical & lateral aerodynamic separation strictly before
   // either trajectory experiences its first collision (ground/net/wall/rim), matching exact ticks.

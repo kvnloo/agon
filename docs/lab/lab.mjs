@@ -411,6 +411,9 @@ function updateCodeSnippet() {
     'SportId::PadelFip',
     'SportId::TableTennisIttf',
     'SportId::VolleyballFivb',
+    'SportId::BadmintonBwf',
+    'SportId::BaseballMlb',
+    'SportId::GolfUsga',
   ];
   const cSports = [
     'AGON_SPORT_TENNIS_ITF',
@@ -421,6 +424,9 @@ function updateCodeSnippet() {
     'AGON_SPORT_PADEL_FIP',
     'AGON_SPORT_TABLE_TENNIS_ITTF',
     'AGON_SPORT_VOLLEYBALL_FIVB',
+    'AGON_SPORT_BADMINTON_BWF',
+    'AGON_SPORT_BASEBALL_MLB',
+    'AGON_SPORT_GOLF_USGA',
   ];
 
   let code = '';

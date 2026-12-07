@@ -2,7 +2,7 @@
   "name": "@kvnloo/agon",
   "version": "0.2.0",
   "type": "module",
-  "description": "Zero-allocation 240 Hz deterministic multi-sport physics, 50-year equipment SI specs, and formally verified rules (Tennis, Pickleball 2026, Soccer, Football, Basketball, Padel FIP, Table Tennis ITTF, Volleyball FIVB).",
+  "description": "Zero-allocation 240 Hz deterministic multi-sport physics, 50-year equipment SI specs, and formally verified rules (Tennis, Pickleball 2026, Soccer, Football, Basketball, Padel FIP, Table Tennis ITTF, Volleyball FIVB, Badminton BWF, Baseball MLB, Golf USGA).",
   "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",

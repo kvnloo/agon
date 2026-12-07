@@ -7,74 +7,101 @@
     {
       "sport": "tennis_itf",
       "steps": 100000,
-      "ns_per_step": 187.401,
-      "steps_per_sec": 5336143.7,
-      "budget_pct_120hz_single_step": 0.002249,
-      "budget_pct_120hz_two_substeps": 0.004498,
+      "ns_per_step": 197.278,
+      "steps_per_sec": 5069001.8,
+      "budget_pct_120hz_single_step": 0.002367,
+      "budget_pct_120hz_two_substeps": 0.004735,
       "hash_100k": "0x321761abbcf7d082"
     },
     {
       "sport": "pickleball_usapa_2026",
       "steps": 100000,
-      "ns_per_step": 190.024,
-      "steps_per_sec": 5262500.1,
-      "budget_pct_120hz_single_step": 0.002280,
-      "budget_pct_120hz_two_substeps": 0.004561,
+      "ns_per_step": 189.359,
+      "steps_per_sec": 5280969.8,
+      "budget_pct_120hz_single_step": 0.002272,
+      "budget_pct_120hz_two_substeps": 0.004545,
       "hash_100k": "0x41c1ef0ca67ef164"
     },
     {
       "sport": "soccer_fifa",
       "steps": 100000,
-      "ns_per_step": 274.137,
-      "steps_per_sec": 3647804.5,
-      "budget_pct_120hz_single_step": 0.003290,
-      "budget_pct_120hz_two_substeps": 0.006579,
+      "ns_per_step": 284.952,
+      "steps_per_sec": 3509367.2,
+      "budget_pct_120hz_single_step": 0.003419,
+      "budget_pct_120hz_two_substeps": 0.006839,
       "hash_100k": "0xc64bcea383bdac4e"
     },
     {
       "sport": "football_nfl",
       "steps": 100000,
-      "ns_per_step": 401.519,
-      "steps_per_sec": 2490543.7,
-      "budget_pct_120hz_single_step": 0.004818,
-      "budget_pct_120hz_two_substeps": 0.009636,
+      "ns_per_step": 393.213,
+      "steps_per_sec": 2543148.8,
+      "budget_pct_120hz_single_step": 0.004719,
+      "budget_pct_120hz_two_substeps": 0.009437,
       "hash_100k": "0xd501438eca1b9d44"
     },
     {
       "sport": "basketball_nba_fiba",
       "steps": 100000,
-      "ns_per_step": 189.309,
-      "steps_per_sec": 5282364.3,
-      "budget_pct_120hz_single_step": 0.002272,
-      "budget_pct_120hz_two_substeps": 0.004543,
+      "ns_per_step": 195.223,
+      "steps_per_sec": 5122349.4,
+      "budget_pct_120hz_single_step": 0.002343,
+      "budget_pct_120hz_two_substeps": 0.004685,
       "hash_100k": "0xe72a27696098444a"
     },
     {
       "sport": "padel_fip",
       "steps": 100000,
-      "ns_per_step": 189.044,
-      "steps_per_sec": 5289780.8,
-      "budget_pct_120hz_single_step": 0.002269,
-      "budget_pct_120hz_two_substeps": 0.004537,
+      "ns_per_step": 187.578,
+      "steps_per_sec": 5331117.9,
+      "budget_pct_120hz_single_step": 0.002251,
+      "budget_pct_120hz_two_substeps": 0.004502,
       "hash_100k": "0xc7ff71f9d0826cd3"
     },
     {
       "sport": "table_tennis_ittf",
       "steps": 100000,
-      "ns_per_step": 186.691,
-      "steps_per_sec": 5356437.4,
-      "budget_pct_120hz_single_step": 0.002240,
-      "budget_pct_120hz_two_substeps": 0.004481,
+      "ns_per_step": 188.183,
+      "steps_per_sec": 5313978.8,
+      "budget_pct_120hz_single_step": 0.002258,
+      "budget_pct_120hz_two_substeps": 0.004516,
       "hash_100k": "0x73790a87ee6bdcf1"
     },
     {
       "sport": "volleyball_fivb",
       "steps": 100000,
-      "ns_per_step": 451.509,
-      "steps_per_sec": 2214796.5,
-      "budget_pct_120hz_single_step": 0.005418,
-      "budget_pct_120hz_two_substeps": 0.010836,
+      "ns_per_step": 447.405,
+      "steps_per_sec": 2235113.5,
+      "budget_pct_120hz_single_step": 0.005369,
+      "budget_pct_120hz_two_substeps": 0.010738,
       "hash_100k": "0x26e4c421d0f4ad41"
+    },
+    {
+      "sport": "badminton_bwf",
+      "steps": 100000,
+      "ns_per_step": 322.806,
+      "steps_per_sec": 3097833.5,
+      "budget_pct_120hz_single_step": 0.003874,
+      "budget_pct_120hz_two_substeps": 0.007747,
+      "hash_100k": "0x5fd4b8324f6fb818"
+    },
+    {
+      "sport": "baseball_mlb",
+      "steps": 100000,
+      "ns_per_step": 370.294,
+      "steps_per_sec": 2700555.6,
+      "budget_pct_120hz_single_step": 0.004444,
+      "budget_pct_120hz_two_substeps": 0.008887,
+      "hash_100k": "0x579e1ae1e9f312ec"
+    },
+    {
+      "sport": "golf_usga",
+      "steps": 100000,
+      "ns_per_step": 255.016,
+      "steps_per_sec": 3921318.7,
+      "budget_pct_120hz_single_step": 0.003060,
+      "budget_pct_120hz_two_substeps": 0.006120,
+      "hash_100k": "0xda49a63ce11ba189"
     }
   ]
 }

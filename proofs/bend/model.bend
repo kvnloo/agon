@@ -863,3 +863,161 @@ def step_volleyball(st: VBState, ev: VBEvent) -> VBState:
               VBState{VBLive{}, sa, sb, srv, flip_team(active), 0n}
             case VBRallyWon{w}:
               vb_award_point(w, sa, sb)
+
+# --- 10. Community Sports Pack #2: Badminton (BWF), Baseball (MLB), Golf (USGA) (A-09) ---
+
+# 10a. Badminton (BWF — 21-pt Win-by-2, Hard 30-pt Cap, Service Let)
+
+type BdmPhase is Data:
+  BdmLive{}
+  BdmOver{winner: Team}
+
+type BdmState is Data:
+  BdmState{phase: BdmPhase, score_a: Nat, score_b: Nat, server: Team}
+
+type BdmEvent is Data:
+  BdmPoint{winner: Team}
+  BdmServiceLet{}
+
+def bdm_game_won(+my: Nat, +opp: Nat) -> Bool:
+  Bool.or(
+    Nat.is_ge(my, 30n),
+    Bool.and(Nat.is_ge(my, 21n), Nat.is_ge(Nat.sub(my, opp), 2n))
+  )
+
+def bdm_finish(won: Bool, +w: Team, +sa: Nat, +sb: Nat) -> BdmState:
+  match won:
+    case True{}:
+      BdmState{BdmOver{w}, sa, sb, w}
+    case False{}:
+      BdmState{BdmLive{}, sa, sb, w}
+
+def bdm_apply_point(w: Team, +sa: Nat, +sb: Nat) -> BdmState:
+  match w:
+    case A{}:
+      bdm_finish(bdm_game_won(1n+sa, sb), A{}, 1n+sa, sb)
+    case B{}:
+      bdm_finish(bdm_game_won(1n+sb, sa), B{}, sa, 1n+sb)
+
+def step_badminton(st: BdmState, ev: BdmEvent) -> BdmState:
+  match st:
+    case BdmState{phase, +sa, +sb, +srv}:
+      match phase:
+        case BdmOver{w}:
+          BdmState{BdmOver{w}, sa, sb, srv}
+        case BdmLive{}:
+          match ev:
+            case BdmServiceLet{}:
+              BdmState{BdmLive{}, sa, sb, srv}
+            case BdmPoint{w}:
+              bdm_apply_point(w, sa, sb)
+
+# 10b. Baseball (MLB — 3-Strike Strikeout, 2-Strike Foul Protection, 4-Ball Walk)
+
+type BsbCount is Data:
+  BsbCount{balls: Nat, strikes: Nat, outs: Nat, walks: Nat}
+
+type BsbEvent is Data:
+  BsbBall{}
+  BsbStrike{}
+  BsbFoul{}
+
+def bsb_step_ball(balls: Nat, strikes: Nat, outs: Nat, walks: Nat) -> BsbCount:
+  match balls:
+    case 0n:
+      BsbCount{1n, strikes, outs, walks}
+    case 1n:
+      BsbCount{2n, strikes, outs, walks}
+    case 2n:
+      BsbCount{3n, strikes, outs, walks}
+    case 3n+_:
+      BsbCount{0n, 0n, outs, 1n+walks}
+
+def bsb_step_strike(balls: Nat, strikes: Nat, outs: Nat, walks: Nat) -> BsbCount:
+  match strikes:
+    case 0n:
+      BsbCount{balls, 1n, outs, walks}
+    case 1n:
+      BsbCount{balls, 2n, outs, walks}
+    case 2n+_:
+      BsbCount{0n, 0n, 1n+outs, walks}
+
+def bsb_step_foul(balls: Nat, strikes: Nat, outs: Nat, walks: Nat) -> BsbCount:
+  match strikes:
+    case 0n:
+      BsbCount{balls, 1n, outs, walks}
+    case 1n:
+      BsbCount{balls, 2n, outs, walks}
+    case 2n+_:
+      BsbCount{balls, 2n, outs, walks}
+
+def step_baseball(st: BsbCount, ev: BsbEvent) -> BsbCount:
+  match st:
+    case BsbCount{balls, strikes, outs, walks}:
+      match ev:
+        case BsbBall{}:
+          bsb_step_ball(balls, strikes, outs, walks)
+        case BsbStrike{}:
+          bsb_step_strike(balls, strikes, outs, walks)
+        case BsbFoul{}:
+          bsb_step_foul(balls, strikes, outs, walks)
+
+# 10c. Golf (USGA & R&A — Match Play Early Clinch & Penalty Monotonicity)
+
+type GolfPhase is Data:
+  GolfLive{}
+  GolfOver{winner: Team}
+
+type GolfMatchState is Data:
+  GolfMatchState{phase: GolfPhase, lead_team: Team, lead_holes: Nat, holes_rem: Nat}
+
+type GolfMatchEvent is Data:
+  GolfHoleWon{winner: Team}
+  GolfHoleHalved{}
+
+def golf_clinch_check(clinched: Bool, +leader: Team, lead: Nat, rem: Nat) -> GolfMatchState:
+  match clinched:
+    case True{}:
+      GolfMatchState{GolfOver{leader}, leader, lead, rem}
+    case False{}:
+      GolfMatchState{GolfLive{}, leader, lead, rem}
+
+def golf_step_opponent_win(+w: Team, +lt: Team, +lead: Nat, +rem: Nat) -> GolfMatchState:
+  match lead:
+    case 0n:
+      golf_clinch_check(Nat.is_ge(1n, 1n+rem), w, 1n, rem)
+    case 1n+lp:
+      golf_clinch_check(Nat.is_ge(lp, 1n+rem), lt, lp, rem)
+
+def golf_step_win(same_team: Bool, +w: Team, +lt: Team, +lead: Nat, +rem: Nat) -> GolfMatchState:
+  match same_team:
+    case True{}:
+      golf_clinch_check(Nat.is_ge(1n+lead, 1n+rem), lt, 1n+lead, rem)
+    case False{}:
+      golf_step_opponent_win(w, lt, lead, rem)
+
+def golf_step_live(ev: GolfMatchEvent, +lt: Team, +lead: Nat, +rem: Nat) -> GolfMatchState:
+  match ev:
+    case GolfHoleHalved{}:
+      golf_clinch_check(Nat.is_ge(lead, 1n+rem), lt, lead, rem)
+    case GolfHoleWon{+w}:
+      golf_step_win(team_eq(w, lt), w, lt, lead, rem)
+
+def nat_pred(n: Nat) -> Nat:
+  match n:
+    case 0n:
+      0n
+    case 1n+p:
+      p
+
+def step_golf_match(st: GolfMatchState, ev: GolfMatchEvent) -> GolfMatchState:
+  match st:
+    case GolfMatchState{phase, +lt, +lead, +rem}:
+      match phase:
+        case GolfOver{w}:
+          GolfMatchState{GolfOver{w}, lt, lead, rem}
+        case GolfLive{}:
+          golf_step_live(ev, lt, lead, nat_pred(rem))
+
+def golf_apply_penalty(+strokes: Nat, +pen: Nat) -> Nat:
+  Nat.add(strokes, pen)

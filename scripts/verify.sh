@@ -29,10 +29,10 @@ echo "=== 6. Zero-GC JavaScript/ESM & AgonIR multi-backend tests ==="
 node --test packages/agon-ts/test/*.test.mjs
 node tools/agon-ir/agon_ir.mjs --verify
 
-echo "=== 7. Exhaustive reachability prover (36 invariants + 10 sabotages) ==="
+echo "=== 7. Exhaustive reachability prover (45 invariants + 13 sabotages) ==="
 node proofs/invariants/verify_all_sports.mjs
 
-echo "=== 8. Bend 2.0.40 machine-checked proofs (50 laws + 12 sabotages) ==="
+echo "=== 8. Bend 2.0.40 machine-checked proofs (60 laws + 15 sabotages) ==="
 if [ ! -x ".tools/bend/bend/bin/bend" ]; then
   echo "Bend 2.0.40 not installed yet; installing via scripts/install-bend.sh..."
   bash scripts/install-bend.sh
@@ -51,7 +51,7 @@ fi
 cargo build --release -p agon --bin agon-relay-peer
 node --test services/agon-relay/test/crossplay_e2e.test.mjs
 
-echo "=== 11. Interactive 8-Sport WebAssembly Trajectory Lab (docs/lab) ==="
+echo "=== 11. Interactive 11-Sport WebAssembly Trajectory Lab (docs/lab) ==="
 node --test docs/lab/verify_lab.test.mjs
 
 echo ""

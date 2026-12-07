@@ -1,0 +1,43 @@
+[sport]
+slug = "badminton_bwf"
+name = "Badminton (BWF)"
+ruleset = "BWF Laws of Badminton (2026)"
+regulation_athletes_per_team = 1
+citations = [
+  "BWF Statutes Section 4.1 — Laws of Badminton: Law 1 (13.40m x 6.10m doubles / 5.18m singles court, 1.524m center / 1.55m post net, 0.76m band), Law 2 (4.74-5.50g feather shuttle, 58-68mm skirt)",
+  "BWF Statutes Section 4.1 — Laws 7, 9, 10, 11 & 14 (21-point rally scoring, win-by-2, hard sudden-death cap at 30, even=right / odd=left service court parity, service lets)",
+  "Cohen, C., Texier, B. D., Quere, D., & Clanet, C. (2015) — The physics of badminton, New Journal of Physics 17, 063001 (terminal velocity ~6.7 m/s, aerodynamic length L ~4.5 m, Tartaglia asymmetric trajectory, ~20-50 ms flip turnover)",
+  "Cooke, A. J. (1999) — Shuttlecock aerodynamics, Sports Engineering 2, 85-96 (wind-tunnel C_D ~0.58-0.64, turnover drag ratio)",
+  "Chen, L. M., Pan, Y. H., & Chen, Y. J. (2009) — A study of shuttlecock's trajectory in badminton, J. Sports Sci. Med. 8(4), 657-662",
+]
+
+[ball]
+mass_kg = 0.0050               # 5.0 g official BWF goose-feather shuttlecock
+radius_m = 0.032               # 64 mm skirt diameter (effective frontal cross-section pi * r^2 = 3.217e-3 m^2)
+inertia_factor = 0.50          # Conical cork-weighted shuttlecock rotational inertia proxy
+drag_cd_nose = 0.58            # Steady cork-first C_D -> terminal velocity v_T ~ 6.55 m/s, L ~ 4.38 m
+drag_cd_turnover = 1.15        # Broadside / feathers-first turnover drag coefficient (1.35x projected area)
+turnover_flip_rate_hz = 32.0   # Aerodynamic weathercock alignment rate (~31 ms flip constant)
+cl_max = 0.0                   # Axial skirt spin stabilizes flight with negligible lateral Magnus lift
+magnus_cl_scale = 0.0
+spin_decay_rate = 0.40
+aero_model = "badminton_shuttle_turnover"
+
+[surfaces.bwf_synthetic_mat]
+cor = 0.28                     # Cork + feather skirt strongly dissipates impact energy on synthetic court mat
+mu = 0.62
+athlete_max_speed_mps = 7.8
+athlete_accel_mps2 = 19.0
+athlete_decel_mps2 = 26.0
+
+[arena]
+half_length_x_m = 6.70         # 13.40 m official BWF court length
+half_width_z_m = 3.05          # 6.10 m doubles court width
+singles_half_width_z_m = 2.59  # 5.18 m singles court width
+short_service_line_x_m = 1.98  # 1.98 m short service line from net
+doubles_long_service_x_m = 5.94 # 0.76 m inside back boundary line
+net_center_height_m = 1.524    # 1.524 m (5 ft) center net top cord
+net_post_height_m = 1.550      # 1.55 m net posts at doubles sidelines
+net_bottom_height_m = 0.764    # 0.76 m official net band depth (open below 0.764 m)
+net_post_half_span_m = 3.05
+walled_enclosure = false

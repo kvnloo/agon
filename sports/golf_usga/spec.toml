@@ -1,0 +1,40 @@
+[sport]
+slug = "golf_usga"
+name = "Golf (USGA / R&A)"
+ruleset = "USGA & R&A Rules of Golf (2023-2026)"
+regulation_athletes_per_team = 1
+citations = [
+  "USGA & R&A Equipment Rules — Part 4 (Max ball weight 45.93 g / 1.620 oz, min diameter 42.67 mm / 1.680 in) & Definition of Hole (107.95 mm / 4.25 in cup diameter)",
+  "USGA & R&A Rules of Golf — Rule 3.2 (Match Play dormie / early clinch when lead > holes remaining), Rule 3.3 (Stroke Play), Rules 14.7, 17 & 18.2 (1-stroke & 2-stroke penalties)",
+  "Bearman, P. W. & Harvey, J. K. (1976) — Golf Ball Aerodynamics, Aeronautical Quarterly 27(2), 112-122 (dimple early boundary-layer trip Re_crit ~6e4, C_D drop 0.48 -> 0.225, high-backspin lift)",
+  "Quintavalla, S. J. (2002) — A generally applicable model for the aerodynamic behavior of golf balls, Science and Golf IV (USGA Research & Test Center)",
+  "Smits, A. J. & Ogg, S. (2004) — Golf Ball Aerodynamics, The Engineering of Sport 5, & TrackMan PGA Tour Launch Averages (167 mph / 10.9 deg / 2686 rpm -> ~275 yd carry)",
+]
+
+[ball]
+mass_kg = 0.04593              # 45.93 g (1.620 oz) official USGA / R&A maximum golf ball mass
+radius_m = 0.021335            # 42.67 mm (1.680 in) official USGA / R&A minimum diameter
+inertia_factor = 0.40          # Solid multilayer urethane/polybutadiene core (2/5 m r^2)
+drag_cd_subcritical = 0.48     # Laminar low-Re drag before dimple trip (Re < 4.5e4)
+drag_cd_supercritical = 0.225  # Turbulent dimple-tripped drag above Re > 9.5e4 (~3x earlier than smooth sphere)
+spin_drag_slope = 0.18         # Quintavalla (2002) spin-induced dimple drag increase
+cl_max = 0.44                  # Dimpled high-backspin lift ceiling (steep low-S slope floor 0.18)
+magnus_cl_scale = 1.0
+spin_decay_rate = 0.06         # ~30% spin decay across 6 s Tour driver flight
+aero_model = "golf_dimple_boundary_layer"
+
+[surfaces.usga_fairway_green]
+cor = 0.62                     # Firm tournament fairway / bentgrass turf normal restitution
+mu = 0.58
+athlete_max_speed_mps = 5.0
+athlete_accel_mps2 = 10.0
+athlete_decel_mps2 = 14.0
+
+[arena]
+half_length_x_m = 200.0        # 400 m par-4 hole fairway corridor
+half_width_z_m = 30.0          # 60 m fairway + rough corridor
+cup_radius_m = 0.053975        # 4.25 in (107.95 mm) official USGA hole diameter
+containment_x_m = 420.0        # Accommodates 350+ yd Tour drives + rollout cleanly
+containment_z_m = 120.0
+containment_y_m = 120.0
+walled_enclosure = false

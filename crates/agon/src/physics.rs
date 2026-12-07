@@ -352,13 +352,18 @@ impl WorldState {
     }
 
     /// Default regulation athletes per team for a sport
-    /// (`1` singles, `2` Padel doubles, `5` NBA/FIBA, `6` FIVB Volleyball, `11` FIFA/NFL).
+    /// (`1` singles, `2` Padel doubles, `5` NBA/FIBA, `6` FIVB Volleyball, `9` MLB Baseball, `11` FIFA/NFL).
     pub const fn regulation_athletes_per_team(sport: SportId) -> u8 {
         match sport {
-            SportId::TennisItf | SportId::PickleballUsapa2026 | SportId::TableTennisIttf => 1,
+            SportId::TennisItf
+            | SportId::PickleballUsapa2026
+            | SportId::TableTennisIttf
+            | SportId::BadmintonBwf
+            | SportId::GolfUsga => 1,
             SportId::PadelFip => 2,
             SportId::BasketballNbaFiba => 5,
             SportId::VolleyballFivb => 6,
+            SportId::BaseballMlb => 9,
             SportId::SoccerFifa | SportId::FootballNfl => 11,
         }
     }
@@ -474,6 +479,15 @@ impl WorldState {
             self.ball.orientation = Vec3Fixed::UNIT_X;
         }
         self.ball.in_flight = true;
+    }
+
+    /// Explicitly set the ball/shuttle/seam orientation unit vector (`ball.orientation`),
+    /// e.g. feathers-first Badminton turnover or tilted 2-seam Baseball Seam-Shifted Wake.
+    pub fn set_ball_orientation(&mut self, ori: Vec3Fixed) {
+        let n = ori.norm();
+        if n > Fixed64::EPSILON {
+            self.ball.orientation = ori.div_scalar(n);
+        }
     }
 
     /// Assign clean ball possession (dribble/carry) to active athlete `athlete_idx`.
@@ -941,6 +955,32 @@ fn build_team_formation(spec: &SportSpec, per_team: usize) -> [AthleteState; MAX
             spawn(&mut athletes, 1, 0, Fixed64::from_f64(-3.2), Fixed64::from_f64(2.2));
             spawn(&mut athletes, 2, 1, Fixed64::from_f64(7.8), Fixed64::from_f64(2.2));
             spawn(&mut athletes, 3, 1, Fixed64::from_f64(3.2), Fixed64::from_f64(-2.2));
+        }
+        (SportId::BadmintonBwf, 2) => {
+            // Regulation BWF 2v2 Badminton front-back doubles alignment inside 6.70m x 3.05m half-court.
+            spawn(&mut athletes, 0, 0, Fixed64::from_f64(-4.6), Fixed64::from_f64(-1.1));
+            spawn(&mut athletes, 1, 0, Fixed64::from_f64(-2.2), Fixed64::from_f64(1.1));
+            spawn(&mut athletes, 2, 1, Fixed64::from_f64(4.6), Fixed64::from_f64(1.1));
+            spawn(&mut athletes, 3, 1, Fixed64::from_f64(2.2), Fixed64::from_f64(-1.1));
+        }
+        (SportId::BaseballMlb, 9) => {
+            // Regulation MLB 9-man defensive diamond alignment (P, C, 1B, 2B, 3B, SS, LF, CF, RF)
+            // mirrored across the 61.0m x 50.0m arena for symmetric deterministic 9v9 matchups.
+            const MLB_9: [(f64, f64); 9] = [
+                (-18.44, 0.0),  // Pitcher (60 ft 6 in rubber)
+                (-2.0, 0.0),    // Catcher (behind home plate)
+                (-20.0, 18.0),  // 1B
+                (-31.0, 9.0),   // 2B
+                (-20.0, -18.0), // 3B
+                (-31.0, -9.0),  // SS
+                (-50.0, -28.0), // LF
+                (-56.0, 0.0),   // CF
+                (-50.0, 28.0),  // RF
+            ];
+            for (i, &(x, z)) in MLB_9.iter().enumerate() {
+                spawn(&mut athletes, i, 0, Fixed64::from_f64(x), Fixed64::from_f64(z));
+                spawn(&mut athletes, 9 + i, 1, Fixed64::from_f64(-x), Fixed64::from_f64(-z));
+            }
         }
         (SportId::VolleyballFivb, 6) => {
             // Regulation FIVB 6v6 indoor rotation (3 front-row attackers/blockers + 3 back-row defenders)
@@ -2148,16 +2188,29 @@ const PROLATE_ALIGN_RATE: Fixed64 = Fixed64::from_raw(13_743_895_347); // round(
 const PROLATE_PRECESS_RATE: Fixed64 = Fixed64::from_raw(6_012_954_214); // round(1.4 * 2^32)
 const RE_LOW_FIXED: Fixed64 = Fixed64::from_int(130_000);
 const INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(42_950); // round(2^32 / 100_000)
+const SHUTTLE_FLIP_RATE: Fixed64 = Fixed64::from_int(32);
+const SHUTTLE_ANTI_ALIGN_THRESH: Fixed64 = Fixed64::from_raw(-4_080_218_931); // round(-0.95 * 2^32)
+const SHUTTLE_KICK_RATE: Fixed64 = Fixed64::from_int(12);
+const BASEBALL_SPIN_DRAG_NORM: Fixed64 = Fixed64::from_raw(10_737_418_240); // exact 2.5 * 2^32
+const BASEBALL_SSW_COEFF: Fixed64 = Fixed64::from_raw(365_072_220); // round(0.085 * 2^32)
+const BASEBALL_SSW_SPIN_HALF: Fixed64 = Fixed64::from_int(60);
+const GOLF_RE_LOW_FIXED: Fixed64 = Fixed64::from_int(45_000);
+const GOLF_INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(85_899); // round(2^32 / 50_000)
+const GOLF_SPIN_DRAG_SLOPE: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
+const GOLF_MAGNUS_FLOOR: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
 
 /// 4th-order Runge-Kutta ball integrator over `world.dt`, specialized by aerodynamic regime
 /// so the hot standard-sphere path (Tennis, Pickleball, Basketball, Padel, Table Tennis)
-/// stays ~2 KB in L1i with zero prolate/knuckleball register spill.
+/// stays ~2 KB in L1i with zero prolate/knuckleball/shuttle/SSW/dimple register spill.
 #[inline]
 fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
     match world.spec.ball.aero_model {
         AeroModel::StandardSphere | AeroModel::PerforatedPickleball => rk4_standard_sphere(world),
         AeroModel::SoccerDragCrisis => rk4_drag_crisis(world),
         AeroModel::FootballProlate => rk4_football_prolate(world),
+        AeroModel::BadmintonShuttle => rk4_badminton_shuttle(world),
+        AeroModel::BaseballSeamWake => rk4_baseball_seam_wake(world),
+        AeroModel::GolfDimple => rk4_golf_dimple(world),
     }
 }
 
@@ -2499,6 +2552,263 @@ fn rk4_football_prolate(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed,
         o0
     };
     (v0 + dv, w_out, new_ori, dp)
+}
+
+/// Specialized RK4 integrator for `BadmintonShuttle` (BWF Badminton).
+///
+/// Captures Cohen et al. (2015) / Cooke (1999) high-drag shuttlecock flight ($v_T \approx 6.55$ m/s,
+/// characteristic length $L \approx 4.38$ m) plus rapid weathercock flip stabilization (~31 ms)
+/// and elevated broadside/feathers-first turnover drag when misaligned with velocity.
+#[inline(never)]
+fn rk4_badminton_shuttle(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let ball = &world.spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let neg_decay = -ball.spin_decay_rate;
+
+    let w_out = if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
+        Vec3Fixed::ZERO
+    } else {
+        let dw1 = w0.scale(neg_decay);
+        let w2 = w0 + dw1.scale(half_dt);
+        let dw2 = w2.scale(neg_decay);
+        let w3 = w0 + dw2.scale(half_dt);
+        let dw3 = w3.scale(neg_decay);
+        let w4 = w0 + dw3.scale(dt);
+        let dw4 = w4.scale(neg_decay);
+        let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+        w0 + dw
+    };
+
+    let eval_stage = |vel: Vec3Fixed, ori: Vec3Fixed| -> (Vec3Fixed, Vec3Fixed) {
+        let v_norm = vel.norm();
+        let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+        let mut dori = Vec3Fixed::ZERO;
+        if v_norm > Fixed64::EPSILON {
+            let inv_v = Fixed64::ONE / v_norm;
+            let v_hat = vel.scale(inv_v);
+            let align = ori.dot(v_hat).clamp(Fixed64::NEG_ONE, Fixed64::ONE);
+            let misalign = (Fixed64::ONE - align).clamp(Fixed64::ZERO, Fixed64::ONE);
+            let drag_k = ball.drag_k_base.lerp(ball.drag_k_broadside, misalign);
+            let drag_scalar = drag_k * v_norm;
+            accel = accel - vel.scale(drag_scalar);
+            dori = (v_hat - ori).scale(SHUTTLE_FLIP_RATE);
+            if align < SHUTTLE_ANTI_ALIGN_THRESH {
+                let perp = Vec3Fixed::new(v_hat.z, Fixed64::ZERO, -v_hat.x);
+                let kick_dir = if perp.norm() > Fixed64::EPSILON {
+                    perp.normalized()
+                } else {
+                    Vec3Fixed::UNIT_X
+                };
+                dori = dori + kick_dir.scale(SHUTTLE_KICK_RATE);
+            }
+        }
+        (accel, dori)
+    };
+
+    let (a1, do1) = eval_stage(v0, o0);
+    let v2 = v0 + a1.scale(half_dt);
+    let o2 = (o0 + do1.scale(half_dt)).normalized();
+    let (a2, do2) = eval_stage(v2, o2);
+    let v3 = v0 + a2.scale(half_dt);
+    let o3 = (o0 + do2.scale(half_dt)).normalized();
+    let (a3, do3) = eval_stage(v3, o3);
+    let v4 = v0 + a3.scale(dt);
+    let o4 = (o0 + do3.scale(dt)).normalized();
+    let (a4, do4) = eval_stage(v4, o4);
+
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    let do_ = (do1 + (do2 + do3).scale_two() + do4).scale(sixth_dt);
+    let next = o0 + do_;
+    let n = next.norm();
+    let new_ori = if n > Fixed64::EPSILON {
+        next.div_scalar(n)
+    } else {
+        o0
+    };
+    (v0 + dv, w_out, new_ori, dp)
+}
+
+/// Specialized RK4 integrator for `BaseballSeamWake` (MLB Baseball).
+///
+/// Captures Nathan (2008) spin-dependent 108-seam drag & Statcast Magnus lift alongside
+/// Barton Smith (2020/2021) Seam-Shifted Wake (SSW) non-Magnus transverse deflection when
+/// the ball's seam orientation pole (`orientation`) is tilted obliquely to velocity.
+#[inline(never)]
+fn rk4_baseball_seam_wake(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let ball = &world.spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let neg_decay = -ball.spin_decay_rate;
+
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) =
+        if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
+            (
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+            )
+        } else {
+            let dw1 = w0.scale(neg_decay);
+            let w2 = w0 + dw1.scale(half_dt);
+            let dw2 = w2.scale(neg_decay);
+            let w3 = w0 + dw2.scale(half_dt);
+            let dw3 = w3.scale(neg_decay);
+            let w4 = w0 + dw3.scale(dt);
+            let dw4 = w4.scale(neg_decay);
+            let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+            let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+                w0.norm_sq_q64_64(),
+                w2.norm_sq_q64_64(),
+                w3.norm_sq_q64_64(),
+                w4.norm_sq_q64_64(),
+            ]);
+            (w2, w3, w4, w0 + dw, wn[0], wn[1], wn[2], wn[3])
+        };
+
+    let ssw_k = ball.half_rho_area_inv_mass * BASEBALL_SSW_COEFF;
+
+    let eval_stage = |vel: Vec3Fixed, omega: Vec3Fixed, w_norm: Fixed64| -> Vec3Fixed {
+        let v_norm = vel.norm();
+        let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+        if v_norm > Fixed64::EPSILON {
+            let inv_v = Fixed64::ONE / v_norm;
+            let s_t = if w_norm > Fixed64::EPSILON {
+                ((ball.radius_m * w_norm) * inv_v * BASEBALL_SPIN_DRAG_NORM)
+                    .clamp(Fixed64::ZERO, Fixed64::ONE)
+            } else {
+                Fixed64::ZERO
+            };
+            let cd = ball.cd_base.lerp(ball.cd_broadside, s_t);
+            let drag_scalar = ball.half_rho_area_inv_mass * cd * v_norm;
+            accel = accel - vel.scale(drag_scalar);
+            if w_norm > Fixed64::EPSILON {
+                let denom = ball.radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+                let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+                accel = accel + omega.cross(vel).scale(magnus_coeff);
+
+                // Seam-Shifted Wake transverse force peaking at 45 deg seam tilt (`2 (o . v_hat) o_perp`).
+                let v_hat = vel.scale(inv_v);
+                let o_dot_v = o0.dot(v_hat);
+                let o_perp = o0 - v_hat.scale(o_dot_v);
+                let spin_gate = w_norm / (w_norm + BASEBALL_SSW_SPIN_HALF);
+                let ssw_amp = ((ssw_k * v_norm) * v_norm) * (o_dot_v.mul_two() * spin_gate);
+                accel = accel + o_perp.scale(ssw_amp);
+            }
+        }
+        accel
+    };
+
+    let a1 = eval_stage(v0, w0, wn1);
+    let v2 = v0 + a1.scale(half_dt);
+    let a2 = eval_stage(v2, w2, wn2);
+    let v3 = v0 + a2.scale(half_dt);
+    let a3 = eval_stage(v3, w3, wn3);
+    let v4 = v0 + a3.scale(dt);
+    let a4 = eval_stage(v4, w4, wn4);
+
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    (v0 + dv, w_out, o0, dp)
+}
+
+/// Specialized RK4 integrator for `GolfDimple` (USGA / R&A Golf).
+///
+/// Captures Bearman & Harvey (1976) & Quintavalla (2002) dimple-tripped early turbulent
+/// drag crisis ($Re \in [4.5 \times 10^4, 9.5 \times 10^4]$, $C_D: 0.48 \to 0.225$),
+/// spin-induced drag growth, and high-backspin dimple Magnus lift (`floor = 0.18`).
+#[inline(never)]
+fn rk4_golf_dimple(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let ball = &world.spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let neg_decay = -ball.spin_decay_rate;
+
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) =
+        if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
+            (
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+            )
+        } else {
+            let dw1 = w0.scale(neg_decay);
+            let w2 = w0 + dw1.scale(half_dt);
+            let dw2 = w2.scale(neg_decay);
+            let w3 = w0 + dw2.scale(half_dt);
+            let dw3 = w3.scale(neg_decay);
+            let w4 = w0 + dw3.scale(dt);
+            let dw4 = w4.scale(neg_decay);
+            let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+            let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+                w0.norm_sq_q64_64(),
+                w2.norm_sq_q64_64(),
+                w3.norm_sq_q64_64(),
+                w4.norm_sq_q64_64(),
+            ]);
+            (w2, w3, w4, w0 + dw, wn[0], wn[1], wn[2], wn[3])
+        };
+
+    let eval_stage = |vel: Vec3Fixed, omega: Vec3Fixed, w_norm: Fixed64| -> Vec3Fixed {
+        let v_norm = vel.norm();
+        let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+        if v_norm > Fixed64::EPSILON {
+            let re = v_norm * ball.re_factor;
+            let t = ((re - GOLF_RE_LOW_FIXED) * GOLF_INV_RE_SPAN_FIXED)
+                .clamp(Fixed64::ZERO, Fixed64::ONE);
+            let smooth = t * t * (Fixed64::THREE - t.mul_two());
+            let cd_re = ball.cd_base.lerp(ball.cd_broadside, smooth);
+            let cd = if w_norm > Fixed64::EPSILON {
+                let spin_ratio = (ball.radius_m * w_norm) / v_norm;
+                cd_re + GOLF_SPIN_DRAG_SLOPE * spin_ratio.min(Fixed64::HALF)
+            } else {
+                cd_re
+            };
+            let drag_scalar = ball.half_rho_area_inv_mass * cd * v_norm;
+            accel = accel - vel.scale(drag_scalar);
+            if w_norm > Fixed64::EPSILON {
+                let denom = ball.radius_m * w_norm + GOLF_MAGNUS_FLOOR * v_norm;
+                let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+                accel = accel + omega.cross(vel).scale(magnus_coeff);
+            }
+        }
+        accel
+    };
+
+    let a1 = eval_stage(v0, w0, wn1);
+    let v2 = v0 + a1.scale(half_dt);
+    let a2 = eval_stage(v2, w2, wn2);
+    let v3 = v0 + a2.scale(half_dt);
+    let a3 = eval_stage(v3, w3, wn3);
+    let v4 = v0 + a3.scale(dt);
+    let a4 = eval_stage(v4, w4, wn4);
+
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    (v0 + dv, w_out, o0, dp)
 }
 
 #[derive(Copy, Clone)]

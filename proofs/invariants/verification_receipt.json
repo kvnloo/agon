@@ -1,11 +1,11 @@
 {
-  "verifiedAt": "2026-12-07T11:19:14.631Z",
+  "verifiedAt": "2026-12-07T18:08:38.304Z",
   "summary": {
-    "sportsAndPhysicsSuites": 10,
-    "totalInvariantsProven": 36,
-    "totalReachableStates": 218012,
-    "totalTransitionsChecked": 2355096,
-    "sabotageControlsRefuted": 10
+    "sportsAndPhysicsSuites": 13,
+    "totalInvariantsProven": 45,
+    "totalReachableStates": 229145,
+    "totalTransitionsChecked": 2395791,
+    "sabotageControlsRefuted": 13
   },
   "leanCertificate": "proofs/invariants/lean/AgonLaws.lean",
   "machines": [
@@ -14,7 +14,7 @@
       "reachableStates": 30237,
       "transitionsChecked": 60154,
       "maxDepth": 82,
-      "elapsedMs": 30.75,
+      "elapsedMs": 27.81,
       "allProven": true,
       "results": [
         {
@@ -26,7 +26,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 30.75,
+          "elapsedMs": 27.81,
           "counterexample": null
         },
         {
@@ -38,7 +38,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 30.75,
+          "elapsedMs": 27.81,
           "counterexample": null
         },
         {
@@ -50,7 +50,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 30.75,
+          "elapsedMs": 27.81,
           "counterexample": null
         },
         {
@@ -62,7 +62,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 30.75,
+          "elapsedMs": 27.81,
           "counterexample": null
         },
         {
@@ -74,7 +74,7 @@
           "reachableStates": 30237,
           "transitionsChecked": 60154,
           "maxDepth": 82,
-          "elapsedMs": 30.75,
+          "elapsedMs": 27.81,
           "counterexample": null
         }
       ]
@@ -84,7 +84,7 @@
       "reachableStates": 33311,
       "transitionsChecked": 66532,
       "maxDepth": 144,
-      "elapsedMs": 26.61,
+      "elapsedMs": 25.86,
       "allProven": true,
       "results": [
         {
@@ -96,7 +96,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 26.61,
+          "elapsedMs": 25.86,
           "counterexample": null
         },
         {
@@ -108,7 +108,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 26.61,
+          "elapsedMs": 25.86,
           "counterexample": null
         },
         {
@@ -120,7 +120,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 26.61,
+          "elapsedMs": 25.86,
           "counterexample": null
         },
         {
@@ -132,7 +132,7 @@
           "reachableStates": 33311,
           "transitionsChecked": 66532,
           "maxDepth": 144,
-          "elapsedMs": 26.61,
+          "elapsedMs": 25.86,
           "counterexample": null
         }
       ]
@@ -188,7 +188,7 @@
       "reachableStates": 13230,
       "transitionsChecked": 85680,
       "maxDepth": 22,
-      "elapsedMs": 15.48,
+      "elapsedMs": 15.02,
       "allProven": true,
       "results": [
         {
@@ -200,7 +200,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 15.48,
+          "elapsedMs": 15.02,
           "counterexample": null
         },
         {
@@ -212,7 +212,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 15.48,
+          "elapsedMs": 15.02,
           "counterexample": null
         },
         {
@@ -224,7 +224,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 15.48,
+          "elapsedMs": 15.02,
           "counterexample": null
         },
         {
@@ -236,7 +236,7 @@
           "reachableStates": 13230,
           "transitionsChecked": 85680,
           "maxDepth": 22,
-          "elapsedMs": 15.48,
+          "elapsedMs": 15.02,
           "counterexample": null
         }
       ]
@@ -246,7 +246,7 @@
       "reachableStates": 8112,
       "transitionsChecked": 44928,
       "maxDepth": 21,
-      "elapsedMs": 8.73,
+      "elapsedMs": 8.61,
       "allProven": true,
       "results": [
         {
@@ -258,7 +258,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 8.73,
+          "elapsedMs": 8.61,
           "counterexample": null
         },
         {
@@ -270,7 +270,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 8.73,
+          "elapsedMs": 8.61,
           "counterexample": null
         },
         {
@@ -282,7 +282,7 @@
           "reachableStates": 8112,
           "transitionsChecked": 44928,
           "maxDepth": 21,
-          "elapsedMs": 8.73,
+          "elapsedMs": 8.61,
           "counterexample": null
         }
       ]
@@ -292,7 +292,7 @@
       "reachableStates": 65428,
       "transitionsChecked": 1831984,
       "maxDepth": 25,
-      "elapsedMs": 349.34,
+      "elapsedMs": 373.08,
       "allProven": true,
       "results": [
         {
@@ -304,7 +304,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 349.34,
+          "elapsedMs": 373.08,
           "counterexample": null
         },
         {
@@ -316,7 +316,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 349.34,
+          "elapsedMs": 373.08,
           "counterexample": null
         },
         {
@@ -328,7 +328,7 @@
           "reachableStates": 65428,
           "transitionsChecked": 1831984,
           "maxDepth": 25,
-          "elapsedMs": 349.34,
+          "elapsedMs": 373.08,
           "counterexample": null
         }
       ]
@@ -338,7 +338,7 @@
       "reachableStates": 480,
       "transitionsChecked": 6720,
       "maxDepth": 9,
-      "elapsedMs": 1.75,
+      "elapsedMs": 1.85,
       "allProven": true,
       "results": [
         {
@@ -350,7 +350,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.75,
+          "elapsedMs": 1.85,
           "counterexample": null
         },
         {
@@ -362,7 +362,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.75,
+          "elapsedMs": 1.85,
           "counterexample": null
         },
         {
@@ -374,7 +374,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.75,
+          "elapsedMs": 1.85,
           "counterexample": null
         },
         {
@@ -386,7 +386,7 @@
           "reachableStates": 480,
           "transitionsChecked": 6720,
           "maxDepth": 9,
-          "elapsedMs": 1.75,
+          "elapsedMs": 1.85,
           "counterexample": null
         }
       ]
@@ -396,7 +396,7 @@
       "reachableStates": 1048,
       "transitionsChecked": 6288,
       "maxDepth": 18,
-      "elapsedMs": 2.19,
+      "elapsedMs": 2.15,
       "allProven": true,
       "results": [
         {
@@ -408,7 +408,7 @@
           "reachableStates": 1048,
           "transitionsChecked": 6288,
           "maxDepth": 18,
-          "elapsedMs": 2.19,
+          "elapsedMs": 2.15,
           "counterexample": null
         },
         {
@@ -420,7 +420,7 @@
           "reachableStates": 1048,
           "transitionsChecked": 6288,
           "maxDepth": 18,
-          "elapsedMs": 2.19,
+          "elapsedMs": 2.15,
           "counterexample": null
         },
         {
@@ -432,7 +432,7 @@
           "reachableStates": 1048,
           "transitionsChecked": 6288,
           "maxDepth": 18,
-          "elapsedMs": 2.19,
+          "elapsedMs": 2.15,
           "counterexample": null
         }
       ]
@@ -442,7 +442,7 @@
       "reachableStates": 5252,
       "transitionsChecked": 15676,
       "maxDepth": 63,
-      "elapsedMs": 4.48,
+      "elapsedMs": 3.97,
       "allProven": true,
       "results": [
         {
@@ -454,7 +454,7 @@
           "reachableStates": 5252,
           "transitionsChecked": 15676,
           "maxDepth": 63,
-          "elapsedMs": 4.48,
+          "elapsedMs": 3.97,
           "counterexample": null
         },
         {
@@ -466,7 +466,7 @@
           "reachableStates": 5252,
           "transitionsChecked": 15676,
           "maxDepth": 63,
-          "elapsedMs": 4.48,
+          "elapsedMs": 3.97,
           "counterexample": null
         },
         {
@@ -478,7 +478,7 @@
           "reachableStates": 5252,
           "transitionsChecked": 15676,
           "maxDepth": 63,
-          "elapsedMs": 4.48,
+          "elapsedMs": 3.97,
           "counterexample": null
         }
       ]
@@ -488,7 +488,7 @@
       "reachableStates": 60518,
       "transitionsChecked": 236066,
       "maxDepth": 52,
-      "elapsedMs": 75.46,
+      "elapsedMs": 85.81,
       "allProven": true,
       "results": [
         {
@@ -500,7 +500,7 @@
           "reachableStates": 60518,
           "transitionsChecked": 236066,
           "maxDepth": 52,
-          "elapsedMs": 75.46,
+          "elapsedMs": 85.81,
           "counterexample": null
         },
         {
@@ -512,7 +512,7 @@
           "reachableStates": 60518,
           "transitionsChecked": 236066,
           "maxDepth": 52,
-          "elapsedMs": 75.46,
+          "elapsedMs": 85.81,
           "counterexample": null
         },
         {
@@ -524,7 +524,7 @@
           "reachableStates": 60518,
           "transitionsChecked": 236066,
           "maxDepth": 52,
-          "elapsedMs": 75.46,
+          "elapsedMs": 85.81,
           "counterexample": null
         },
         {
@@ -536,7 +536,145 @@
           "reachableStates": 60518,
           "transitionsChecked": 236066,
           "maxDepth": 52,
-          "elapsedMs": 75.46,
+          "elapsedMs": 85.81,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "BadmintonBWF",
+      "reachableStates": 1449,
+      "transitionsChecked": 4347,
+      "maxDepth": 43,
+      "elapsedMs": 1.31,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "badminton_cap_30_and_win_by_two_bounds",
+          "description": "BWF Law 7.5: live scores never exceed 29 (30-29 immediately ends game), and completed games satisfy either 30-29 cap or >=21 by 2",
+          "kind": "state",
+          "machineName": "BadmintonBWF",
+          "reachableStates": 1449,
+          "transitionsChecked": 4347,
+          "maxDepth": 43,
+          "elapsedMs": 1.31,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "badminton_service_court_parity_matches_server_score",
+          "description": "BWF Law 10/11: server always serves from Right on even score and Left on odd score; ServiceLet preserves state",
+          "kind": "transition",
+          "machineName": "BadmintonBWF",
+          "reachableStates": 1449,
+          "transitionsChecked": 4347,
+          "maxDepth": 43,
+          "elapsedMs": 1.31,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "badminton_terminal_absorption",
+          "description": "Once Badminton match reaches Over, all further points and lets are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "BadmintonBWF",
+          "reachableStates": 1449,
+          "transitionsChecked": 4347,
+          "maxDepth": 43,
+          "elapsedMs": 1.31,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "BaseballMLB",
+      "reachableStates": 9558,
+      "transitionsChecked": 35873,
+      "maxDepth": 74,
+      "elapsedMs": 8.39,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "baseball_two_strike_foul_never_strikes_out",
+          "description": "MLB Rule 5.09(a): standard foul ball at 2 strikes never records an out or resets the count",
+          "kind": "transition",
+          "machineName": "BaseballMLB",
+          "reachableStates": 9558,
+          "transitionsChecked": 35873,
+          "maxDepth": 74,
+          "elapsedMs": 8.39,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "baseball_count_and_out_bounds_plus_walkoff_winner",
+          "description": "MLB Rules 5.05 & 7.01: balls in 0..3, strikes in 0..2, outs in 0..2, and Over winner strictly leads in runs",
+          "kind": "state",
+          "machineName": "BaseballMLB",
+          "reachableStates": 9558,
+          "transitionsChecked": 35873,
+          "maxDepth": 74,
+          "elapsedMs": 8.39,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "baseball_terminal_absorption",
+          "description": "Once Baseball game reaches Over (regulation end or walk-off), all further events are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "BaseballMLB",
+          "reachableStates": 9558,
+          "transitionsChecked": 35873,
+          "maxDepth": 74,
+          "elapsedMs": 8.39,
+          "counterexample": null
+        }
+      ]
+    },
+    {
+      "machineName": "GolfUSGA",
+      "reachableStates": 126,
+      "transitionsChecked": 475,
+      "maxDepth": 10,
+      "elapsedMs": 0.23,
+      "allProven": true,
+      "results": [
+        {
+          "proven": true,
+          "invariantName": "golf_match_play_early_clinch_never_plays_dead_holes",
+          "description": "USGA Rule 3.2a(3): a Live match never has |lead| > holes remaining (e.g., 3 & 2 ends immediately)",
+          "kind": "state",
+          "machineName": "GolfUSGA",
+          "reachableStates": 126,
+          "transitionsChecked": 475,
+          "maxDepth": 10,
+          "elapsedMs": 0.23,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "golf_penalty_strictly_monotonic",
+          "description": "USGA Rules 14.7/17/18: penalty strokes strictly increase player stroke count",
+          "kind": "transition",
+          "machineName": "GolfUSGA",
+          "reachableStates": 126,
+          "transitionsChecked": 475,
+          "maxDepth": 10,
+          "elapsedMs": 0.23,
+          "counterexample": null
+        },
+        {
+          "proven": true,
+          "invariantName": "golf_terminal_absorption",
+          "description": "Once Golf Match Play clinches or finishes, all further events are absorbing no-ops",
+          "kind": "transition",
+          "machineName": "GolfUSGA",
+          "reachableStates": 126,
+          "transitionsChecked": 475,
+          "maxDepth": 10,
+          "elapsedMs": 0.23,
           "counterexample": null
         }
       ]
@@ -549,7 +687,7 @@
       "description": "Pickleball set win drops win-by-2 margin check (margin-violation sabotage)",
       "invariantName": "pickleball_over_requires_target_and_margin",
       "refuted": true,
-      "elapsedMs": 17.03,
+      "elapsedMs": 17.6,
       "reachableBeforeRefutation": 24069,
       "counterexample": {
         "stepCount": 32,
@@ -2010,7 +2148,7 @@
       "description": "Tennis (ITF) opponent winning from Ad loses set/game instead of returning to Deuce",
       "invariantName": "tennis_deuce_ad_symmetry",
       "refuted": true,
-      "elapsedMs": 26.39,
+      "elapsedMs": 26.87,
       "reachableBeforeRefutation": 33311,
       "counterexample": {
         "stepCount": 8,
@@ -2397,7 +2535,7 @@
       "description": "Soccer FullTime fails to absorb GoalA event",
       "invariantName": "soccer_fulltime_absorption",
       "refuted": true,
-      "elapsedMs": 0.31,
+      "elapsedMs": 0.34,
       "reachableBeforeRefutation": 396,
       "counterexample": {
         "stepCount": 11,
@@ -2646,7 +2784,7 @@
       "description": "American Football 4th-down short of line-to-gain fails to flip possession",
       "invariantName": "football_fourth_down_turnover_flips_possession",
       "refuted": true,
-      "elapsedMs": 10.3,
+      "elapsedMs": 11,
       "reachableBeforeRefutation": 8805,
       "counterexample": {
         "stepCount": 4,
@@ -2759,7 +2897,7 @@
       "description": "Basketball shot-clock expiration resets 24s without flipping possession",
       "invariantName": "basketball_shot_clock_expiry_flips_and_resets",
       "refuted": true,
-      "elapsedMs": 4.35,
+      "elapsedMs": 3.69,
       "reachableBeforeRefutation": 5208,
       "counterexample": {
         "stepCount": 2,
@@ -2824,7 +2962,7 @@
       "description": "FIFA Law 11 offside detector erroneously flags attacker standing in own half",
       "invariantName": "soccer_offside_requires_all_three_fifa_law11_clauses",
       "refuted": true,
-      "elapsedMs": 1.57,
+      "elapsedMs": 1.3,
       "reachableBeforeRefutation": 480,
       "counterexample": {
         "stepCount": 1,
@@ -2900,7 +3038,7 @@
       "description": "Basketball defensive rebound erroneously fails to flip possession to defending team",
       "invariantName": "basketball_rebound_and_screen_possession_laws",
       "refuted": true,
-      "elapsedMs": 1.11,
+      "elapsedMs": 1.1,
       "reachableBeforeRefutation": 480,
       "counterexample": {
         "stepCount": 1,
@@ -2973,7 +3111,7 @@
       "description": "Padel FIP direct wall hit before ground bounce erroneously stays live without faulting",
       "invariantName": "padel_direct_wall_always_faults",
       "refuted": true,
-      "elapsedMs": 1.47,
+      "elapsedMs": 1.89,
       "reachableBeforeRefutation": 1104,
       "counterexample": {
         "stepCount": 1,
@@ -3046,7 +3184,7 @@
       "description": "Table Tennis ITTF 10-10 deuce erroneously keeps 2-serve rotation instead of flipping every point",
       "invariantName": "table_tennis_server_rotation_two_normal_one_deuce",
       "refuted": true,
-      "elapsedMs": 3.43,
+      "elapsedMs": 3.4,
       "reachableBeforeRefutation": 5252,
       "counterexample": {
         "stepCount": 21,
@@ -3780,7 +3918,7 @@
       "description": "Volleyball FIVB erroneously permits a 4th consecutive team touch without calling FourHits",
       "invariantName": "volleyball_touches_never_exceed_three",
       "refuted": true,
-      "elapsedMs": 88.8,
+      "elapsedMs": 94.51,
       "reachableBeforeRefutation": 76746,
       "counterexample": {
         "stepCount": 4,
@@ -3979,6 +4117,388 @@
           "touches": 4,
           "lastWasBlock": false,
           "lastFault": "None"
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "BadmintonBWF",
+      "name": "badminton-ignore-30-point-cap",
+      "description": "Badminton BWF Law 7.5 30-point sudden-death cap erroneously dropped, allowing 30-29 Live state",
+      "invariantName": "badminton_cap_30_and_win_by_two_bounds",
+      "refuted": true,
+      "elapsedMs": 1.27,
+      "reachableBeforeRefutation": 1873,
+      "counterexample": {
+        "stepCount": 3,
+        "initialState": {
+          "phase": "Live",
+          "winner": null,
+          "gamesToWin": 2,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 28,
+          "ptsB": 28,
+          "server": "A",
+          "serviceCourt": "R",
+          "lastWinPts": 0,
+          "lastLosePts": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 28,
+              "ptsB": 28,
+              "server": "A",
+              "serviceCourt": "R",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 29,
+              "ptsB": 28,
+              "server": "A",
+              "serviceCourt": "L",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Point",
+              "scorer": "B"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 29,
+              "ptsB": 28,
+              "server": "A",
+              "serviceCourt": "L",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 29,
+              "ptsB": 29,
+              "server": "B",
+              "serviceCourt": "L",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "Point",
+              "scorer": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 29,
+              "ptsB": 29,
+              "server": "B",
+              "serviceCourt": "L",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "gamesToWin": 2,
+              "gamesA": 0,
+              "gamesB": 0,
+              "ptsA": 30,
+              "ptsB": 29,
+              "server": "A",
+              "serviceCourt": "R",
+              "lastWinPts": 0,
+              "lastLosePts": 0
+            }
+          }
+        ],
+        "failingState": {
+          "phase": "Live",
+          "winner": null,
+          "gamesToWin": 2,
+          "gamesA": 0,
+          "gamesB": 0,
+          "ptsA": 30,
+          "ptsB": 29,
+          "server": "A",
+          "serviceCourt": "R",
+          "lastWinPts": 0,
+          "lastLosePts": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "BaseballMLB",
+      "name": "baseball-two-strike-foul-strikes-out",
+      "description": "Baseball MLB Rule 5.09(a) two-strike foul ball erroneously triggers a 3rd strikeout",
+      "invariantName": "baseball_two_strike_foul_never_strikes_out",
+      "refuted": true,
+      "elapsedMs": 7.32,
+      "reachableBeforeRefutation": 9558,
+      "counterexample": {
+        "stepCount": 3,
+        "initialState": {
+          "phase": "Live",
+          "winner": null,
+          "inning": 1,
+          "isBottom": false,
+          "outs": 0,
+          "balls": 0,
+          "strikes": 0,
+          "runners": 0,
+          "runsAway": 0,
+          "runsHome": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "Strike"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 0,
+              "balls": 0,
+              "strikes": 0,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 0,
+              "balls": 0,
+              "strikes": 1,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "Strike"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 0,
+              "balls": 0,
+              "strikes": 1,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 0,
+              "balls": 0,
+              "strikes": 2,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "Foul"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 0,
+              "balls": 0,
+              "strikes": 2,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "inning": 1,
+              "isBottom": false,
+              "outs": 1,
+              "balls": 0,
+              "strikes": 0,
+              "runners": 0,
+              "runsAway": 0,
+              "runsHome": 0
+            }
+          }
+        ],
+        "failingState": {
+          "phase": "Live",
+          "winner": null,
+          "inning": 1,
+          "isBottom": false,
+          "outs": 1,
+          "balls": 0,
+          "strikes": 0,
+          "runners": 0,
+          "runsAway": 0,
+          "runsHome": 0
+        },
+        "reason": "Predicate returned false"
+      }
+    },
+    {
+      "sport": "GolfUSGA",
+      "name": "golf-ignore-early-match-clinch",
+      "description": "Golf USGA Rule 3.2a(3) erroneously plays dead holes when lead exceeds holes remaining",
+      "invariantName": "golf_match_play_early_clinch_never_plays_dead_holes",
+      "refuted": true,
+      "elapsedMs": 0.16,
+      "reachableBeforeRefutation": 162,
+      "counterexample": {
+        "stepCount": 4,
+        "initialState": {
+          "phase": "Live",
+          "winner": null,
+          "hole": 1,
+          "diff": 0,
+          "penaltiesApplied": 0
+        },
+        "trace": [
+          {
+            "step": 1,
+            "action": {
+              "type": "HoleWin",
+              "winner": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 1,
+              "diff": 0,
+              "penaltiesApplied": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 2,
+              "diff": 1,
+              "penaltiesApplied": 0
+            }
+          },
+          {
+            "step": 2,
+            "action": {
+              "type": "HoleWin",
+              "winner": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 2,
+              "diff": 1,
+              "penaltiesApplied": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 3,
+              "diff": 2,
+              "penaltiesApplied": 0
+            }
+          },
+          {
+            "step": 3,
+            "action": {
+              "type": "HoleWin",
+              "winner": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 3,
+              "diff": 2,
+              "penaltiesApplied": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 4,
+              "diff": 3,
+              "penaltiesApplied": 0
+            }
+          },
+          {
+            "step": 4,
+            "action": {
+              "type": "HoleWin",
+              "winner": "A"
+            },
+            "fromState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 4,
+              "diff": 3,
+              "penaltiesApplied": 0
+            },
+            "toState": {
+              "phase": "Live",
+              "winner": null,
+              "hole": 5,
+              "diff": 4,
+              "penaltiesApplied": 0
+            }
+          }
+        ],
+        "failingState": {
+          "phase": "Live",
+          "winner": null,
+          "hole": 5,
+          "diff": 4,
+          "penaltiesApplied": 0
         },
         "reason": "Predicate returned false"
       }
