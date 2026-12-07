@@ -22,6 +22,7 @@ pub mod hardware;
 pub mod physics;
 pub mod rollback;
 pub mod rules;
+pub mod simd_q32;
 pub mod sports;
 
 pub use batch::{BallSoaView, WorldBatch};
@@ -50,6 +51,10 @@ pub use rules::{
     TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent, TennisRuleProfile,
     TennisServeOutcome, TennisState, VolleyballConfig, VolleyballEvent, VolleyballRuleProfile,
     VolleyballState,
+};
+pub use simd_q32::{
+    Fixed64x4, Vec3Fixedx4, active_simd_q32_backend, div_x4_raw, sqrt_q64_64_x4_raw, step_4_q32,
+    step_4_slice_q32,
 };
 pub use sports::{
     AeroModel, ArenaBounds, BallSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId,

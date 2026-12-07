@@ -116,24 +116,30 @@ impl Fixed64 {
     }
 
     /// Fixed-point Q32.32 multiplication via rounded 128-bit intermediate.
+    ///
+    /// Uses a single branchless rounding bias `((prod >> 127) << 32) | (1 << 31)` which equals
+    /// `+(1 << 31)` for `prod >= 0` and `-(1 << 31)` for `prod < 0`, plus a single-instruction
+    /// sign-extension overflow check `(r as i128) == rounded`. Bit-identical for all `2^128` pairs.
     #[inline(always)]
     pub const fn mul(self, rhs: Self) -> Self {
         let prod = (self.0 as i128) * (rhs.0 as i128);
-        // Round half away from zero to minimize drift across 240 Hz RK4 substeps.
-        let rounded = if prod >= 0 {
-            (prod + (1_i128 << 31)) >> Self::FRAC_BITS
+        let sign = prod >> 127; // 0 if prod >= 0, -1 if prod < 0
+        let bias = (sign << Self::FRAC_BITS) | (1_i128 << 31);
+        let rounded = (prod + bias) >> Self::FRAC_BITS;
+        let r = rounded as i64;
+        if (r as i128) == rounded {
+            Self(r)
         } else {
-            (prod - (1_i128 << 31)) >> Self::FRAC_BITS
-        };
-        Self(clamp_i128_to_i64(rounded))
+            Self(i64::MAX ^ ((rounded >> 127) as i64))
+        }
     }
 
     /// Fixed-point Q32.32 division via exact hardware-seeded integer quotient verification.
     ///
-    /// Uses an `f64` reciprocal seed followed by exact 128-bit integer bracket verification
+    /// Uses an `f64` reciprocal seed followed by exact `u64 * u64 -> u128` bracket verification
     /// (`q * d <= num < (q + 1) * d`) so the result is **bit-for-bit identical** to
-    /// `((self.0 as i128) << 32) / (rhs.0 as i128)` on every architecture while avoiding slow
-    /// 128-bit software `__divti3` libcalls on the hot path.
+    /// `((self.0 as i128) << 32) / (rhs.0 as i128)` on every architecture while eliminating
+    /// software `__divti3` and `__fixunsdfti` libcalls on the hot path.
     #[inline(always)]
     pub fn div(self, rhs: Self) -> Self {
         if rhs.0 == 0 {
@@ -145,38 +151,54 @@ impl Fixed64 {
                 Self::ZERO
             };
         }
-        let neg = (self.0 < 0) ^ (rhs.0 < 0);
+        let neg = (self.0 ^ rhs.0) < 0;
         let ua = self.0.unsigned_abs();
         let ub = rhs.0.unsigned_abs();
 
         // Fast 64-bit hardware UDIV path when `ua < 2^32` (`|self| < 1.0`)
         if ua < (1_u64 << 32) {
             let q = (ua << 32) / ub;
-            let signed = if neg { -(q as i128) } else { q as i128 };
-            return Self(clamp_i128_to_i64(signed));
+            return Self(signed_clamp_u64(q, neg));
         }
 
-        // Fast hardware FDIV-seeded + exact 128-bit multiply bracket check (zero __divti3!)
+        // Fast hardware FDIV-seeded + exact u64*u64->u128 bracket check (zero __divti3 / __fixunsdfti!)
         let est_f = (ua as f64) * 4_294_967_296.0_f64 / (ub as f64);
         if est_f < 1_125_899_906_842_624.0_f64 {
             // Exact quotient < 2^50 (covers |q| < 262,144 in Q32.32 — 100% of physical sports math)
             let num = (ua as u128) << 32;
             let d = ub as u128;
-            let mut q = est_f as u128;
-            let mut prod = q * d;
-            while prod > num {
-                q -= 1;
-                prod -= d;
+            let mut q = est_f as u64;
+            let mut prod = (q as u128) * d;
+            if prod > num {
+                loop {
+                    q -= 1;
+                    prod -= d;
+                    if prod <= num {
+                        break;
+                    }
+                }
+            } else {
+                while num - prod >= d {
+                    q += 1;
+                    prod += d;
+                }
             }
-            while num - prod >= d {
-                q += 1;
-                prod += d;
-            }
-            let signed = if neg { -(q as i128) } else { q as i128 };
-            return Self(clamp_i128_to_i64(signed));
+            let qi = q as i64;
+            return Self(if neg { -qi } else { qi });
         }
 
-        self.div_const(rhs)
+        div_cold(self, rhs)
+    }
+
+    /// Bit-exact Q32.32 multiplication by `Fixed64::TWO` without a 128-bit multiply.
+    ///
+    /// Matches `self.mul(Fixed64::TWO)` across all `2^64` values of `i64` (including the
+    /// negative half-away-from-zero shift bias where `(-1 * 2.0) == -3` ULPs).
+    #[inline(always)]
+    pub const fn mul_two(self) -> Self {
+        let doubled = self.0.saturating_add(self.0);
+        let neg_bias = self.0 >> 63; // 0 if >= 0, -1 if < 0
+        Self(doubled.saturating_add(neg_bias))
     }
 
     /// Const-compatible reference 128-bit Q32.32 division.
@@ -232,7 +254,7 @@ impl Fixed64 {
             return Self::ZERO;
         }
         let root = fast_isqrt_u128(val_q64_64 as u128);
-        Self(clamp_u128_to_i64(root))
+        Self(root.min(i64::MAX as u64) as i64)
     }
 
     /// Absolute value (saturates `i64::MIN`).
@@ -302,20 +324,21 @@ impl Fixed64 {
     }
 
     /// Reduce radians to `(quadrant_0_to_3, signed_offset_in_neg_pi4_to_pos_pi4)`.
-    #[inline]
+    /// Uses native 64-bit integer remainder/division (zero 128-bit `__divti3` libcalls).
+    #[inline(always)]
     fn reduce_quadrant(self) -> (u8, Self) {
-        let tau = Self::TAU.0 as i128;
-        let half_pi = Self::HALF_PI.0 as i128;
-        let mut x = (self.0 as i128) % tau;
+        let tau = Self::TAU.0;
+        let half_pi = Self::HALF_PI.0;
+        let quarter_pi = Self::QUARTER_PI.0;
+        let mut x = self.0 % tau;
         if x < 0 {
             x += tau;
         }
-        // Nearest quadrant: add pi/4 before dividing by pi/2 so offset lies in [-pi/4, pi/4].
-        let quarter_pi = Self::QUARTER_PI.0 as i128;
+        // Nearest quadrant: 0 <= x < TAU (~2.7e10), so x + QUARTER_PI fits cleanly in i64
+        // and q_raw is strictly in 0..=4.
         let q_raw = (x + quarter_pi) / half_pi;
-        let center = q_raw * half_pi;
-        let r = x - center;
-        ((q_raw & 3) as u8, Self(r as i64))
+        let r = x - q_raw * half_pi;
+        ((q_raw & 3) as u8, Self(r))
     }
 }
 
@@ -342,29 +365,73 @@ fn cos_core(x: Fixed64) -> Fixed64 {
     c8.mul(x2).add(c6).mul(x2).add(c4).mul(x2).add(c2).mul(x2).add(Fixed64::ONE)
 }
 
-/// Hardware-seeded exact `floor(sqrt(n))` for `u128`.
+#[cold]
+#[inline(never)]
+fn div_cold(a: Fixed64, b: Fixed64) -> Fixed64 {
+    a.div_const(b)
+}
+
+#[cold]
+#[inline(never)]
+fn isqrt_u128_cold(n: u128) -> u64 {
+    n.isqrt() as u64
+}
+
+/// Hardware-seeded exact `floor(sqrt(n))` for `u128` returning exact `u64`.
 ///
-/// For `n < 2^104` (covering vectors up to `|v| < 2^20 m/s` in Q64.64), seeds with a single
-/// hardware `f64::sqrt` instruction and enforces the unique mathematical bracket
-/// `r^2 <= n < (r + 1)^2` using exact integer arithmetic — guaranteeing bit-for-bit identity
-/// with `u128::isqrt()` across all CPUs at ~10x lower latency.
+/// For `n < 2^104` (covering vectors up to `|v| < 2^20 m/s` in Q64.64), converts `n` to `f64`
+/// via two native `u64 -> f64` ops (zero `__floatuntidf` libcall), seeds with a single hardware
+/// `FSQRT`/`SQRTSD` into `u64` (zero `__fixunsdfti` libcall), and enforces the unique bracket
+/// `r^2 <= n < (r + 1)^2` using one widening `u64 * u64 -> u128` plus incremental `2r ± 1` steps —
+/// guaranteeing bit-for-bit identity with `u128::isqrt()` across all CPUs.
 #[inline(always)]
-fn fast_isqrt_u128(n: u128) -> u128 {
+pub(crate) fn fast_isqrt_u128(n: u128) -> u64 {
     if n == 0 {
         return 0;
     }
-    if n < (1_u128 << 104) {
-        let mut r = (n as f64).sqrt() as u128;
-        // Enforce unique exact mathematical floor(sqrt(n)): r^2 <= n < (r + 1)^2
-        while (r + 1) * (r + 1) <= n {
-            r += 1;
-        }
-        while r * r > n {
-            r -= 1;
+    let hi = (n >> 64) as u64;
+    if hi < (1_u64 << 40) {
+        let lo = n as u64;
+        let nf = (hi as f64) * 18_446_744_073_709_551_616.0_f64 + (lo as f64);
+        let mut r = nf.sqrt() as u64;
+        let mut sq = (r as u128) * (r as u128);
+        if sq > n {
+            loop {
+                sq -= ((r as u128) << 1) - 1;
+                r -= 1;
+                if sq <= n {
+                    break;
+                }
+            }
+        } else {
+            loop {
+                let next_delta = ((r as u128) << 1) + 1;
+                if n - sq >= next_delta {
+                    sq += next_delta;
+                    r += 1;
+                } else {
+                    break;
+                }
+            }
         }
         return r;
     }
-    n.isqrt()
+    isqrt_u128_cold(n)
+}
+
+#[inline(always)]
+const fn signed_clamp_u64(q: u64, neg: bool) -> i64 {
+    if neg {
+        if q >= (1_u64 << 63) {
+            i64::MIN
+        } else {
+            -(q as i64)
+        }
+    } else if q > (i64::MAX as u64) {
+        i64::MAX
+    } else {
+        q as i64
+    }
 }
 
 #[inline(always)]
@@ -373,15 +440,6 @@ const fn clamp_i128_to_i64(v: i128) -> i64 {
         i64::MAX
     } else if v < (i64::MIN as i128) {
         i64::MIN
-    } else {
-        v as i64
-    }
-}
-
-#[inline(always)]
-const fn clamp_u128_to_i64(v: u128) -> i64 {
-    if v > (i64::MAX as u128) {
-        i64::MAX
     } else {
         v as i64
     }
@@ -571,9 +629,29 @@ impl Vec3Fixed {
     }
 
     /// Squared Euclidean norm in Q64.64 (`i128`).
+    /// Each squared term lies in `[0, 2^126]`, so `px + py <= 2^127` never overflows `u128`,
+    /// saving a signed 128-bit saturation branch compared to general `dot_q64_64`.
     #[inline(always)]
     pub const fn norm_sq_q64_64(self) -> i128 {
-        self.dot_q64_64(self)
+        let px = ((self.x.0 as i128) * (self.x.0 as i128)) as u128;
+        let py = ((self.y.0 as i128) * (self.y.0 as i128)) as u128;
+        let pz = ((self.z.0 as i128) * (self.z.0 as i128)) as u128;
+        let total = (px + py).saturating_add(pz);
+        if total > (i128::MAX as u128) {
+            i128::MAX
+        } else {
+            total as i128
+        }
+    }
+
+    /// Bit-exact `self.scale(Fixed64::TWO)` without 128-bit multiplication.
+    #[inline(always)]
+    pub const fn scale_two(self) -> Self {
+        Self {
+            x: self.x.mul_two(),
+            y: self.y.mul_two(),
+            z: self.z.mul_two(),
+        }
     }
 
     #[inline(always)]

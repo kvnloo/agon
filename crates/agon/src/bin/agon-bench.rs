@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use agon::{
     AthleteInput, Fixed64, HardwareProfile, MAX_ATHLETES, SportId, Vec3Fixed, WorkloadRequest,
-    WorldBatch, WorldState, select_execution_plan, step_world, world_state_hash,
+    WorldBatch, WorldState, active_simd_q32_backend, select_execution_plan, step_world,
+    world_state_hash,
 };
 
 const STEPS_PER_SPORT: usize = 100_000;
@@ -59,9 +60,10 @@ fn initial_launch_for_sport(sport: SportId) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed)
 fn run_abab_route_benchmark(hw: &HardwareProfile) {
     println!("\nAgon — Hardware-Agnostic ABAB Paired-Block Route Benchmark");
     println!(
-        "Host HardwareProfile: arch={} | simd={} | accel={} | unified_mem={} | cores={} | cache_line={}B | tile={}",
+        "Host HardwareProfile: arch={} | simd={} | simd_q32={} | accel={} | unified_mem={} | cores={} | cache_line={}B | tile={}",
         hw.arch_slug(),
         hw.simd_tier.slug(),
+        active_simd_q32_backend(),
         hw.accelerator.slug(),
         hw.unified_memory,
         hw.logical_cores,
@@ -71,7 +73,7 @@ fn run_abab_route_benchmark(hw: &HardwareProfile) {
     println!("{:-<108}", "");
     println!(
         "{:<10} | {:<18} | {:>13} | {:>13} | {:>13} | {:>9} | {:>14}",
-        "Worlds", "Router Choice", "Scalar ns/ws", "Tiled ns/ws", "ParSoA ns/ws", "Speedup", "Bit-Exact"
+        "Worlds", "Router Choice", "Scalar ns/ws", "Simd4 ns/ws", "ParSoA ns/ws", "Speedup", "Bit-Exact"
     );
     println!("{:-<108}", "");
 

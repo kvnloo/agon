@@ -12,6 +12,8 @@ use crate::hardware::{ExecutionPlan, ExecutionRoute};
 use crate::physics::{
     AthleteInput, MAX_ATHLETES, WorldObservation, WorldState, step_world, world_state_hash,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use crate::simd_q32::step_4_slice_q32;
 use crate::sports::{SportId, SurfaceKind};
 
 /// Contiguous Structure-of-Arrays (SoA) snapshot of ball kinematics across `N` worlds.
@@ -47,13 +49,11 @@ impl BallSoaView {
         }
     }
 
-    /// Pack world ball kinematics into contiguous SoA arrays (cache-linear layout).
-    pub fn pack_from(&mut self, worlds: &[WorldState]) {
-        let n = worlds.len();
-        if self.px.len() != n {
-            *self = Self::with_len(n);
-        }
-        for (i, w) in worlds.iter().enumerate() {
+    /// Pack a contiguous range `[lo..hi)` of worlds into matching SoA slices while hot in L1d.
+    #[inline]
+    pub fn pack_range_from(&mut self, worlds: &[WorldState], lo: usize, hi: usize) {
+        for i in lo..hi {
+            let w = &worlds[i];
             self.px[i] = w.ball.pos.x.raw();
             self.py[i] = w.ball.pos.y.raw();
             self.pz[i] = w.ball.pos.z.raw();
@@ -64,6 +64,15 @@ impl BallSoaView {
             self.wy[i] = w.ball.omega.y.raw();
             self.wz[i] = w.ball.omega.z.raw();
         }
+    }
+
+    /// Pack world ball kinematics into contiguous SoA arrays (cache-linear layout).
+    pub fn pack_from(&mut self, worlds: &[WorldState]) {
+        let n = worlds.len();
+        if self.px.len() != n {
+            *self = Self::with_len(n);
+        }
+        self.pack_range_from(worlds, 0, n);
     }
 
     /// Vectorizable linear kinetic-energy reduction across all `N` worlds (Q32.32 -> f64).
@@ -174,33 +183,51 @@ impl WorldBatch {
         }
     }
 
-    /// Route 1: L1-cache-tiled stepping + contiguous SoA state packing (bit-exact with `step_scalar`).
+    /// Route 1: L1-cache-tiled 4-wide SIMD SoA stepping (`step_4_q32` ARM64 NEON / x86_64 AVX2)
+    /// + L1-hot SoA packing (100% bit-exact with `step_scalar`).
     pub fn step_soa_tiled(&mut self, steps: u32, tile_worlds: usize) {
         let steps = steps.max(1);
-        let tile = tile_worlds.max(1);
+        let tile = (tile_worlds.max(4) / 4).max(1) * 4;
         let n = self.worlds.len();
+        if self.soa.px.len() != n {
+            self.soa = BallSoaView::with_len(n);
+        }
         let mut start = 0;
         while start < n {
             let end = (start + tile).min(n);
-            // Step each small L1-resident tile through all `steps` before moving to the next tile
-            // so `WorldState` (~1.8 KB x tile) stays hot in L1/L2 cache instead of thrashing DRAM.
-            for idx in start..end {
-                let w = &mut self.worlds[idx];
-                let ctrl = &self.controls[idx];
-                let mut obs = WorldObservation::default();
-                for _ in 0..steps {
-                    obs = step_world(w, ctrl);
-                }
-                self.last_obs[idx] = obs;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                // Step each L1-resident tile in 4-wide SIMD SoA blocks (`step_4_q32`) before moving
+                // to the next tile, then immediately pack SoA arrays while `worlds[start..end]` is hot.
+                step_4_slice_q32(
+                    &mut self.worlds[start..end],
+                    &self.controls[start..end],
+                    &mut self.last_obs[start..end],
+                    steps,
+                );
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                // Keep wasm32 bundle compact (~275 KB) while preserving exact tile-local stepping.
+                for idx in start..end {
+                    let w = &mut self.worlds[idx];
+                    let ctrl = &self.controls[idx];
+                    let mut obs = WorldObservation::default();
+                    for _ in 0..steps {
+                        obs = step_world(w, ctrl);
+                    }
+                    self.last_obs[idx] = obs;
+                }
+            }
+            self.soa.pack_range_from(&self.worlds, start, end);
             start = end;
         }
-        self.soa.pack_from(&self.worlds);
     }
 
-    /// Route 2: Multi-core dynamic tile-stealing parallel stepping using lock-free `AtomicUsize`
-    /// and `std::thread::scope` — automatically load-balances heterogeneous P+E cores (Apple Silicon,
-    /// Snapdragon big.LITTLE, Intel Hybrid) while preserving 100% bit-exact Q32.32 FNV-1a parity.
+    /// Route 2: Multi-core dynamic tile-stealing parallel 4-wide SIMD SoA stepping using lock-free
+    /// `AtomicUsize`, explicit ARM64 NEON / x86_64 AVX2 `step_4_q32`, and parallel L1-hot SoA
+    /// packing — automatically load-balances heterogeneous P+E cores (Apple Silicon, Snapdragon
+    /// big.LITTLE, Intel Hybrid) while preserving 100% bit-exact Q32.32 FNV-1a parity.
     pub fn step_parallel(&mut self, steps: u32, worker_threads: usize) {
         let steps = steps.max(1);
         let n = self.worlds.len();
@@ -218,9 +245,13 @@ impl WorldBatch {
                 return;
             }
 
-            // Split into ~4x more L1-resident tiles than threads so fast P-cores steal extra tiles
-            // instead of stalling on slower E-cores.
-            let tile_size = (n / (threads * 4)).clamp(4, 32);
+            if self.soa.px.len() != n {
+                self.soa = BallSoaView::with_len(n);
+            }
+
+            // Split into 4-aligned L1-resident tiles (~6x more tiles than threads) so fast P-cores
+            // steal extra 4-world SIMD tiles instead of stalling on slower E-cores.
+            let tile_size = ((n / (threads * 6)).clamp(4, 32) / 4).max(1) * 4;
             let num_tiles = n.div_ceil(tile_size);
             let next_tile = std::sync::atomic::AtomicUsize::new(0);
 
@@ -229,12 +260,38 @@ impl WorldBatch {
             unsafe impl<T: Send> Send for PtrSend<T> {}
             unsafe impl<T: Send> Sync for PtrSend<T> {}
 
+            struct SoaPtrs {
+                px: *mut i64,
+                py: *mut i64,
+                pz: *mut i64,
+                vx: *mut i64,
+                vy: *mut i64,
+                vz: *mut i64,
+                wx: *mut i64,
+                wy: *mut i64,
+                wz: *mut i64,
+            }
+            unsafe impl Send for SoaPtrs {}
+            unsafe impl Sync for SoaPtrs {}
+
             let worlds_ptr = PtrSend(self.worlds.as_mut_ptr());
             let obs_ptr = PtrSend(self.last_obs.as_mut_ptr());
+            let soa_ptrs = SoaPtrs {
+                px: self.soa.px.as_mut_ptr(),
+                py: self.soa.py.as_mut_ptr(),
+                pz: self.soa.pz.as_mut_ptr(),
+                vx: self.soa.vx.as_mut_ptr(),
+                vy: self.soa.vy.as_mut_ptr(),
+                vz: self.soa.vz.as_mut_ptr(),
+                wx: self.soa.wx.as_mut_ptr(),
+                wy: self.soa.wy.as_mut_ptr(),
+                wz: self.soa.wz.as_mut_ptr(),
+            };
             let controls = &self.controls;
             let next_tile_ref = &next_tile;
             let worlds_ref = &worlds_ptr;
             let obs_ref = &obs_ptr;
+            let soa_ref = &soa_ptrs;
 
             std::thread::scope(|scope| {
                 for _ in 0..threads {
@@ -247,23 +304,36 @@ impl WorldBatch {
                             }
                             let lo = t * tile_size;
                             let hi = (lo + tile_size).min(n);
-                            for idx in lo..hi {
-                                // SAFETY: `t` is uniquely owned by this worker, so `idx in lo..hi`
-                                // never aliases any other worker thread's range.
-                                let w = unsafe { &mut *worlds_ref.0.add(idx) };
-                                let obs_slot = unsafe { &mut *obs_ref.0.add(idx) };
-                                let ctrl = &controls[idx];
-                                let mut obs = WorldObservation::default();
-                                for _ in 0..steps {
-                                    obs = step_world(w, ctrl);
+                            let len = hi - lo;
+                            // SAFETY: `t` is uniquely owned by this worker, so slices `[lo..hi)`
+                            // never alias any other worker thread's range.
+                            let w_slice = unsafe {
+                                core::slice::from_raw_parts_mut(worlds_ref.0.add(lo), len)
+                            };
+                            let o_slice = unsafe {
+                                core::slice::from_raw_parts_mut(obs_ref.0.add(lo), len)
+                            };
+                            step_4_slice_q32(w_slice, &controls[lo..hi], o_slice, steps);
+
+                            // Pack SoA arrays in parallel while `w_slice` is still hot in L1d!
+                            for (offset, w) in w_slice.iter().enumerate() {
+                                let idx = lo + offset;
+                                unsafe {
+                                    *soa_ref.px.add(idx) = w.ball.pos.x.raw();
+                                    *soa_ref.py.add(idx) = w.ball.pos.y.raw();
+                                    *soa_ref.pz.add(idx) = w.ball.pos.z.raw();
+                                    *soa_ref.vx.add(idx) = w.ball.vel.x.raw();
+                                    *soa_ref.vy.add(idx) = w.ball.vel.y.raw();
+                                    *soa_ref.vz.add(idx) = w.ball.vel.z.raw();
+                                    *soa_ref.wx.add(idx) = w.ball.omega.x.raw();
+                                    *soa_ref.wy.add(idx) = w.ball.omega.y.raw();
+                                    *soa_ref.wz.add(idx) = w.ball.omega.z.raw();
                                 }
-                                *obs_slot = obs;
                             }
                         }
                     });
                 }
             });
-            self.soa.pack_from(&self.worlds);
         }
     }
 

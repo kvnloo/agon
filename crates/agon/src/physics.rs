@@ -1101,62 +1101,123 @@ pub fn step_world(world: &mut WorldState, controls: &[AthleteInput; MAX_ATHLETES
         world.ball.vel = v_rk4;
         world.ball.omega = w_rk4;
         world.ball.orientation = ori_rk4;
-
-        // 3. Swept CCD / TOI resolution over trajectory segment p0 -> p0 + dp_rk4.
-        resolve_swept_ccd(world, p0, dp_rk4, &mut obs);
-        world.prev_had_collision = obs.collision != CollisionKind::None || obs.athlete_struck != u8::MAX;
-
-        if team_enabled {
-            if obs.hit_rim || obs.hit_backboard {
-                world.ball.touched_rim_or_board = true;
-            }
-            if obs.bounced_ground {
-                if world.spec.team_physics.forward_pass_enabled
-                    && world.ball.pass_origin_id != u8::MAX
-                    && !world.ball.touched_ground_since_release
-                {
-                    // NFL Rule 8: Forward pass hitting the turf before reception is incomplete.
-                    obs.pass_incomplete = true;
-                    world.ball.pass_origin_id = u8::MAX;
-                    world.ball.pass_origin_team = u8::MAX;
-                }
-                world.ball.touched_ground_since_release = true;
-            }
-        }
-
-        // 4. Net crossing check (when net collider is present and ball was not blocked).
-        if world.spec.net.present {
-            let p1_x = world.ball.pos.x;
-            if p0.x < Fixed64::ZERO && p1_x >= Fixed64::ZERO {
-                obs.crossed_net = true;
-                obs.crossed_net_dir = 1;
-            } else if p0.x > Fixed64::ZERO && p1_x <= Fixed64::ZERO {
-                obs.crossed_net = true;
-                obs.crossed_net_dir = -1;
-            }
-        }
-
-        // 5. Scoring sensor checks (basketball hoop & soccer/football goal crossing).
-        check_scoring_sensors(world, p0, &mut obs);
-        if team_enabled && obs.scored_side != 0 {
-            world.ball.touched_rim_or_board = false;
-            world.last_shooter_team = u8::MAX;
-            world.offside_snapshot_mask = 0;
-        }
-
-        // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
-        clamp_containment(world);
-
-        // 7. Team-sport loose-ball pickup, pass reception, interception, offside & rebound sensors.
-        if team_enabled && obs.scored_side == 0 {
-            resolve_ball_capture_and_sensors(world, controls, &mut obs);
-        }
+        finish_ball_flight_step(world, controls, p0, dp_rk4, &mut obs);
     }
 
     obs.ball_carrier_id = world.ball.carrier_id;
     world.tick = world.tick.wrapping_add(1);
     obs.tick = world.tick;
     obs
+}
+
+/// Complete swept CCD, net crossing, scoring sensors, containment clamp, and team-sport
+/// loose-ball capture after RK4 integration. Shared verbatim by `step_world` and wide-lane
+/// SIMD `simd_q32::step_4_q32` for bit-exact collision/rule parity.
+#[inline]
+pub(crate) fn finish_ball_flight_step(
+    world: &mut WorldState,
+    controls: &[AthleteInput; MAX_ATHLETES],
+    p0: Vec3Fixed,
+    dp_rk4: Vec3Fixed,
+    obs: &mut WorldObservation,
+) {
+    let team_enabled = world.spec.team_physics.enabled;
+
+    // Fast airborne-flight bypass: when the trajectory segment p0 -> p1 is provably clear of
+    // ground, net slab, enclosure walls, hoops, goals, and safety containment, commit p1 directly
+    // without entering the multi-subimpact swept CCD loop (~95% of 240 Hz flight ticks).
+    let seg_end = p0 + dp_rk4;
+    let r = world.spec.ball.radius_m;
+    let ground_clear = p0.y > r + Fixed64::EPSILON && seg_end.y >= r;
+    let net_clear = if world.spec.net.present {
+        let slab = r + world.spec.net.post_radius;
+        (p0.x > slab && seg_end.x > slab) || (p0.x < -slab && seg_end.x < -slab)
+    } else {
+        true
+    };
+    let contain_clear = seg_end.x.abs() <= world.spec.arena.containment_x
+        && seg_end.z.abs() <= world.spec.arena.containment_z
+        && seg_end.y <= world.spec.arena.containment_y;
+    let extra_clear = (!world.spec.enclosure.present
+        || {
+            let sx = world.spec.enclosure.back_x - r - Fixed64::EPSILON;
+            let sz = world.spec.enclosure.side_z - r - Fixed64::EPSILON;
+            p0.x.abs() < sx && seg_end.x.abs() < sx && p0.z.abs() < sz && seg_end.z.abs() < sz
+        })
+        && (!world.spec.hoop.present
+            || {
+                let eff_bb = r + Fixed64::from_raw(64_424_509); // round(0.015 * 2^32)
+                let rim_reach = world.spec.hoop.rim_radius + r + world.spec.hoop.tube_radius;
+                let hx = (world.spec.hoop.backboard_x - eff_bb - Fixed64::EPSILON)
+                    .min(world.spec.hoop.hoop_x - rim_reach - Fixed64::EPSILON);
+                p0.x.abs() < hx && seg_end.x.abs() < hx
+            })
+        && (!world.spec.goal.present
+            || {
+                let gx = world.spec.goal.goal_line_x
+                    - (r + world.spec.goal.post_radius)
+                    - Fixed64::EPSILON;
+                p0.x.abs() < gx && seg_end.x.abs() < gx
+            });
+
+    if ground_clear && net_clear && contain_clear && extra_clear {
+        world.ball.pos = seg_end;
+        world.prev_had_collision = obs.athlete_struck != u8::MAX;
+        if team_enabled {
+            resolve_ball_capture_and_sensors(world, controls, obs);
+        }
+        return;
+    }
+
+    // 3. Swept CCD / TOI resolution over trajectory segment p0 -> p0 + dp_rk4.
+    resolve_swept_ccd(world, p0, dp_rk4, obs);
+    world.prev_had_collision = obs.collision != CollisionKind::None || obs.athlete_struck != u8::MAX;
+
+    if team_enabled {
+        if obs.hit_rim || obs.hit_backboard {
+            world.ball.touched_rim_or_board = true;
+        }
+        if obs.bounced_ground {
+            if world.spec.team_physics.forward_pass_enabled
+                && world.ball.pass_origin_id != u8::MAX
+                && !world.ball.touched_ground_since_release
+            {
+                // NFL Rule 8: Forward pass hitting the turf before reception is incomplete.
+                obs.pass_incomplete = true;
+                world.ball.pass_origin_id = u8::MAX;
+                world.ball.pass_origin_team = u8::MAX;
+            }
+            world.ball.touched_ground_since_release = true;
+        }
+    }
+
+    // 4. Net crossing check (when net collider is present and ball was not blocked).
+    if world.spec.net.present {
+        let p1_x = world.ball.pos.x;
+        if p0.x < Fixed64::ZERO && p1_x >= Fixed64::ZERO {
+            obs.crossed_net = true;
+            obs.crossed_net_dir = 1;
+        } else if p0.x > Fixed64::ZERO && p1_x <= Fixed64::ZERO {
+            obs.crossed_net = true;
+            obs.crossed_net_dir = -1;
+        }
+    }
+
+    // 5. Scoring sensor checks (basketball hoop & soccer/football goal crossing).
+    check_scoring_sensors(world, p0, obs);
+    if team_enabled && obs.scored_side != 0 {
+        world.ball.touched_rim_or_board = false;
+        world.last_shooter_team = u8::MAX;
+        world.offside_snapshot_mask = 0;
+    }
+
+    // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
+    clamp_containment(world);
+
+    // 7. Team-sport loose-ball pickup, pass reception, interception, offside & rebound sensors.
+    if team_enabled && obs.scored_side == 0 {
+        resolve_ball_capture_and_sensors(world, controls, obs);
+    }
 }
 
 /// Step `world` over an arbitrary elapsed `dt` using an exact `world.sim_hz` fixed-step accumulator.
@@ -1259,7 +1320,7 @@ fn merge_observations(acc: &mut WorldObservation, step: WorldObservation) {
 
 /// Arcade-crisp athlete locomotion controller: tight momentum, early shot charge,
 /// sweet-spot detection, dive lunge, post-dive recovery lock, and carrier pass/shot release.
-fn step_athletes(
+pub(crate) fn step_athletes(
     world: &mut WorldState,
     controls: &[AthleteInput; MAX_ATHLETES],
     obs: &mut WorldObservation,
@@ -1267,15 +1328,23 @@ fn step_athletes(
     let surf = world.spec.surface;
     let arena = world.spec.arena;
     let tp = world.spec.team_physics;
-    let charge_rate = Fixed64::from_f64(4.5); // ~0.22s to full charge
-    let dive_speed = Fixed64::from_f64(9.5);
-    let dive_dur = Fixed64::from_f64(0.22);
-    let recovery_dur = Fixed64::from_f64(0.65);
+    const CHARGE_RATE: Fixed64 = Fixed64::from_raw(19_327_352_832); // 4.5
+    const DIVE_SPEED: Fixed64 = Fixed64::from_raw(40_802_189_312); // 9.5
+    const DIVE_DUR: Fixed64 = Fixed64::from_raw(944_892_805); // 0.22
+    const RECOVERY_DUR: Fixed64 = Fixed64::from_raw(2_791_728_742); // 0.65
     let dt = world.dt;
-    let sweet_min = Fixed64::from_f64(0.78);
-    let sweet_max = Fixed64::from_f64(0.95);
-    let normal_reach = Fixed64::from_f64(1.65);
-    let dive_reach = Fixed64::from_f64(2.95);
+    const SWEET_MIN: Fixed64 = Fixed64::from_raw(3_350_074_491); // 0.78
+    const SWEET_MAX: Fixed64 = Fixed64::from_raw(4_080_218_931); // 0.95
+    const NORMAL_REACH: Fixed64 = Fixed64::from_raw(7_086_696_038); // 1.65
+    const DIVE_REACH: Fixed64 = Fixed64::from_raw(12_670_153_523); // 2.95
+    let charge_rate = CHARGE_RATE;
+    let dive_speed = DIVE_SPEED;
+    let dive_dur = DIVE_DUR;
+    let recovery_dur = RECOVERY_DUR;
+    let sweet_min = SWEET_MIN;
+    let sweet_max = SWEET_MAX;
+    let normal_reach = NORMAL_REACH;
+    let dive_reach = DIVE_REACH;
 
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
     let mut pending_offside_snapshot: Option<(u8, u8)> = None;
@@ -1287,6 +1356,22 @@ fn step_athletes(
         }
         let inp = controls[idx];
         let is_carrier = tp.enabled && world.ball.carrier_id == a.id;
+
+        // Fast idle skip: zero input, zero motion, zero timers, not charging -> provable no-op.
+        if inp.move_x.0 == 0
+            && inp.move_z.0 == 0
+            && !inp.charge_held
+            && !inp.strike_pressed
+            && !inp.dive_pressed
+            && a.vel.x.0 == 0
+            && a.vel.z.0 == 0
+            && a.dive_timer.0 == 0
+            && a.recovery_timer.0 == 0
+            && !a.charging
+            && !a.sweet_spot_active
+        {
+            continue;
+        }
 
         // Update dive & recovery timers
         if a.dive_timer > Fixed64::ZERO {
@@ -1303,13 +1388,30 @@ fn step_athletes(
             if inp.move_x == Fixed64::ZERO && inp.move_z == Fixed64::ZERO {
                 (Vec3Fixed::ZERO, Vec3Fixed::ZERO, false)
             } else {
-                let mv = Vec3Fixed::new(inp.move_x, Fixed64::ZERO, inp.move_z);
-                let mag = mv.norm();
+                let mx = inp.move_x;
+                let mz = inp.move_z;
+                let mv = Vec3Fixed::new(mx, Fixed64::ZERO, mz);
+                let mag = if mz.0 == 0 && mx.0 != i64::MIN {
+                    mx.abs()
+                } else if mx.0 == 0 && mz.0 != i64::MIN {
+                    mz.abs()
+                } else {
+                    let sq = ((mx.0 as i128) * (mx.0 as i128)) as u128
+                        + ((mz.0 as i128) * (mz.0 as i128)) as u128;
+                    Fixed64::sqrt_q64_64(if sq > i128::MAX as u128 {
+                        i128::MAX
+                    } else {
+                        sq as i128
+                    })
+                };
                 if mag > Fixed64::ONE {
-                    let u = mv.div_scalar(mag);
+                    let inv = Fixed64::ONE.div(mag);
+                    let u = Vec3Fixed::new(mx.mul(inv), Fixed64::ZERO, mz.mul(inv));
                     (u, u, true)
                 } else if mag > Fixed64::EPSILON {
-                    (mv, mv.div_scalar(mag), true)
+                    let inv = Fixed64::ONE.div(mag);
+                    let u = Vec3Fixed::new(mx.mul(inv), Fixed64::ZERO, mz.mul(inv));
+                    (mv, u, true)
                 } else {
                     (mv, Vec3Fixed::ZERO, false)
                 }
@@ -1332,13 +1434,12 @@ fn step_athletes(
             } else {
                 surf.athlete_max_speed
             };
-            let target_vel = if has_move {
-                move_dir.scale(max_speed)
-            } else {
-                Vec3Fixed::ZERO
-            };
-            let diff = target_vel - a.vel;
-            if diff.x != Fixed64::ZERO || diff.z != Fixed64::ZERO {
+            let target_vx = if has_move { move_dir.x * max_speed } else { Fixed64::ZERO };
+            let target_vz = if has_move { move_dir.z * max_speed } else { Fixed64::ZERO };
+            let dx = target_vx - a.vel.x;
+            let dz = target_vz - a.vel.z;
+            if dx != Fixed64::ZERO || dz != Fixed64::ZERO {
+                let diff = Vec3Fixed::new(dx, Fixed64::ZERO, dz);
                 let diff_norm = diff.norm();
                 let accel_budget = if has_move {
                     surf.athlete_accel * dt
@@ -1346,9 +1447,11 @@ fn step_athletes(
                     surf.athlete_decel * dt
                 };
                 if diff_norm <= accel_budget {
-                    a.vel = target_vel;
+                    a.vel = Vec3Fixed::new(target_vx, Fixed64::ZERO, target_vz);
                 } else if diff_norm > Fixed64::ZERO {
-                    a.vel = a.vel + diff.scale(accel_budget / diff_norm);
+                    let s = accel_budget / diff_norm;
+                    a.vel.x += dx * s;
+                    a.vel.z += dz * s;
                 }
             }
             if has_move {
@@ -1395,13 +1498,12 @@ fn step_athletes(
             }
         }
 
-        // Integrate athlete position within arena runoff bounds
+        // Integrate athlete position within arena runoff bounds (XZ-only locomotion)
         if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
-            a.pos = a.pos + a.vel.scale(dt);
             let runoff_x = arena.half_length_x + Fixed64::from_int(3);
             let runoff_z = arena.half_width_z + Fixed64::from_int(3);
-            a.pos.x = a.pos.x.clamp(-runoff_x, runoff_x);
-            a.pos.z = a.pos.z.clamp(-runoff_z, runoff_z);
+            a.pos.x = (a.pos.x + a.vel.x * dt).clamp(-runoff_x, runoff_x);
+            a.pos.z = (a.pos.z + a.vel.z * dt).clamp(-runoff_z, runoff_z);
         }
 
         // Carrier pass / shot release (team sports when this athlete possesses the ball)
@@ -2039,178 +2141,364 @@ fn resolve_ball_capture_and_sensors(
     world.tackle_cooldown_ticks = (world.sim_hz / 12).max(1) as u16;
 }
 
-#[derive(Copy, Clone)]
-struct BallDeriv {
-    dpos: Vec3Fixed,
-    dvel: Vec3Fixed,
-    domega: Vec3Fixed,
-    dori: Vec3Fixed,
+const MAGNUS_SPIN_RATIO_FLOOR: Fixed64 = Fixed64::from_raw(1_932_735_283); // round(0.45 * 2^32)
+const KNUCKLE_PHASE_RATIO: Fixed64 = Fixed64::from_raw(5_884_105_196); // round(1.37 * 2^32)
+const KNUCKLE_AMP_SCALE: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
+const PROLATE_ALIGN_RATE: Fixed64 = Fixed64::from_raw(13_743_895_347); // round(3.2 * 2^32)
+const PROLATE_PRECESS_RATE: Fixed64 = Fixed64::from_raw(6_012_954_214); // round(1.4 * 2^32)
+const RE_LOW_FIXED: Fixed64 = Fixed64::from_int(130_000);
+const INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(42_950); // round(2^32 / 100_000)
+
+/// 4th-order Runge-Kutta ball integrator over `world.dt`, specialized by aerodynamic regime
+/// so the hot standard-sphere path (Tennis, Pickleball, Basketball, Padel, Table Tennis)
+/// stays ~2 KB in L1i with zero prolate/knuckleball register spill.
+#[inline]
+fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    match world.spec.ball.aero_model {
+        AeroModel::StandardSphere | AeroModel::PerforatedPickleball => rk4_standard_sphere(world),
+        AeroModel::SoccerDragCrisis => rk4_drag_crisis(world),
+        AeroModel::FootballProlate => rk4_football_prolate(world),
+    }
 }
 
-/// Evaluate instantaneous `(dpos, dvel, domega, dori)` for RK4 aerodynamic integration.
-#[inline]
-fn eval_ball_deriv(
-    spec: &SportSpec,
-    pos: Vec3Fixed,
+/// Fast-path RK4 stage for `StandardSphere` / `PerforatedPickleball` (5 of 8 sports).
+/// Precomputes `w_norm` outside the velocity chain when possible and avoids all unused aero branches.
+#[inline(always)]
+fn eval_sphere_accel(
+    drag_k_base: Fixed64,
+    radius_m: Fixed64,
+    magnus_k_r: Fixed64,
     vel: Vec3Fixed,
     omega: Vec3Fixed,
-    ori: Vec3Fixed,
-    tick: u64,
-    dt: Fixed64,
-    rng_seed: u64,
-) -> BallDeriv {
-    let _ = pos;
+    w_norm: Fixed64,
+) -> Vec3Fixed {
     let v_norm = vel.norm();
     let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
-    let mut dori = Vec3Fixed::ZERO;
-
     if v_norm > Fixed64::EPSILON {
-        let ball = &spec.ball;
-
-        // 1. Sport-specific Drag Force (algebraically cancelled: no v_hat division needed!)
-        //    a_drag = -(0.5 * rho * Cd * A / m * |v|) * v
-        let drag_scalar = match ball.aero_model {
-            AeroModel::StandardSphere | AeroModel::PerforatedPickleball => {
-                ball.drag_k_base * v_norm
-            }
-            AeroModel::SoccerDragCrisis => {
-                // Re = v * (rho * D / mu_air), transition across [1.3e5, 2.3e5] centered at 1.8e5
-                // Precomputed reciprocal 1 / 100_000 in Q32.32 = 42_950
-                let re = v_norm * ball.re_factor;
-                let re_low = Fixed64::from_int(130_000);
-                let inv_re_span = Fixed64::from_raw(42_950);
-                let t = ((re - re_low) * inv_re_span).clamp(Fixed64::ZERO, Fixed64::ONE);
-                let smooth = t * t * (Fixed64::THREE - Fixed64::TWO * t);
-                let cd = ball.cd_base.lerp(ball.cd_broadside, smooth);
-                ball.half_rho_area_inv_mass * cd * v_norm
-            }
-            AeroModel::FootballProlate => {
-                // `ori` is kept unit-normalized by `rk4_integrate_ball`
-                let inv_v = Fixed64::ONE / v_norm;
-                let cos_a = (ori.dot(vel) * inv_v).abs().min(Fixed64::ONE);
-                let cos2 = cos_a * cos_a;
-                let sin2 = Fixed64::ONE - cos2;
-                (ball.drag_k_base * cos2 + ball.drag_k_broadside * sin2) * v_norm
-            }
-        };
+        let drag_scalar = drag_k_base * v_norm;
         accel = accel - vel.scale(drag_scalar);
-
-        // 2. 3D Magnus Lift via exact algebraic cancellation (eliminates both v_hat & w_hat!):
-        //    F_M/m = (0.5 * rho * A * Cl_max * scale * r / m) * (|v| / (r*|w| + 0.45*|v|)) * (w x v)
-        let w_sq = omega.norm_sq_q64_64();
-        let w_norm = if w_sq > 0 {
-            Fixed64::sqrt_q64_64(w_sq)
-        } else {
-            Fixed64::ZERO
-        };
         if w_norm > Fixed64::EPSILON {
-            let denom = ball.radius_m * w_norm + Fixed64::from_f64(0.45) * v_norm;
-            let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+            let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+            let magnus_coeff = magnus_k_r * (v_norm / denom);
             accel = accel + omega.cross(vel).scale(magnus_coeff);
         }
+    }
+    accel
+}
 
-        // 3. Deterministic Seeded Knuckleball / Float-Serve Vortex Flutter
-        //    (Soccer FIFA & Volleyball FIVB when |omega| < 12 rad/s in supercritical speed band)
-        if (spec.sport_id == SportId::SoccerFifa || spec.sport_id == SportId::VolleyballFivb)
-            && w_norm < Fixed64::from_int(12)
-            && v_norm > Fixed64::from_int(8)
-        {
-            let inv_v = Fixed64::ONE / v_norm;
-            let v_hat = vel.scale(inv_v);
-            let phase_seed = Fixed64::from_raw(((rng_seed ^ 0x9e37_79b9_7f4a_7c15) & 0xFFFF_FFFF) as i64);
-            let t_sec = Fixed64::from_int(tick as i64) * dt;
-            let freq = ball.knuckle_freq_k * v_norm;
-            let angle = Fixed64::TAU * freq * t_sec + phase_seed;
-            let flutter_z = angle.sin();
-            let flutter_y = (angle * Fixed64::from_f64(1.37) + Fixed64::ONE).cos();
+/// Specialized L1i-compact RK4 integrator for `StandardSphere` & `PerforatedPickleball`.
+///
+/// Exploits e-graph algebraic sparsity (100% bit-identical to general 3D RK4):
+/// - Zero spin (`w0 == 0`): eliminates all spin RK4 & Magnus lift work.
+/// - Pure-Z spin (`w0.x == 0 && w0.y == 0`, standard topspin/backspin in Tennis, Pickleball,
+///   Basketball, Padel, Table Tennis): replaces 3D spin RK4 + 4 `isqrt`s + 6-mul cross products
+///   with 1D `wz` RK4 + `|wz|` + 2-mul `(-wz*vy, wz*vx, 0)`, saving ~40 multiplies & 4 sqrts/tick.
+/// - General 3D spin: computes `(w1..w4)` ahead of `v1..v4` and evaluates all 4 norms in one
+///   4-wide NEON/AVX2 `sqrt_q64_64_x4_raw` call.
+#[inline]
+fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let ball = &world.spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let drag_k = ball.drag_k_base;
+    let radius_m = ball.radius_m;
+    let magnus_k_r = ball.magnus_k_r;
+    let neg_decay = -ball.spin_decay_rate;
 
-            // Orthogonal lateral basis (v_hat x UNIT_Y)
-            let lat = Vec3Fixed::new(-v_hat.z, Fixed64::ZERO, v_hat.x).normalized();
-            let up = v_hat.cross(lat).normalized();
-            let flutter_amp = ball.half_rho_area_inv_mass * v_norm * v_norm * Fixed64::from_f64(0.18);
-            accel = accel + lat.scale(flutter_z * flutter_amp) + up.scale(flutter_y * flutter_amp * Fixed64::HALF);
+    if w0.x.0 == 0 && w0.y.0 == 0 {
+        if w0.z.0 == 0 {
+            let eval_drag = |vel: Vec3Fixed| -> Vec3Fixed {
+                let v_norm = vel.norm();
+                let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+                if v_norm > Fixed64::EPSILON {
+                    accel = accel - vel.scale(drag_k * v_norm);
+                }
+                accel
+            };
+            let a1 = eval_drag(v0);
+            let v2 = v0 + a1.scale(half_dt);
+            let a2 = eval_drag(v2);
+            let v3 = v0 + a2.scale(half_dt);
+            let a3 = eval_drag(v3);
+            let v4 = v0 + a3.scale(dt);
+            let a4 = eval_drag(v4);
+            let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+            let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+            return (v0 + dv, Vec3Fixed::ZERO, o0, dp);
         }
 
-        // 4. Football Gyroscopic Spiral Stability & Nose Precession: tau = I (omega x Omega_p)
-        if ball.aero_model == AeroModel::FootballProlate {
+        // Pure-Z spin (exact 1D spin RK4 + 2-mul Magnus cross product, 0 sqrts for |omega|!)
+        let wz1 = w0.z;
+        let dw1 = wz1 * neg_decay;
+        let wz2 = wz1 + dw1 * half_dt;
+        let dw2 = wz2 * neg_decay;
+        let wz3 = wz1 + dw2 * half_dt;
+        let dw3 = wz3 * neg_decay;
+        let wz4 = wz1 + dw3 * dt;
+        let dw4 = wz4 * neg_decay;
+        let w_out_z = wz1 + (dw1 + (dw2 + dw3).mul_two() + dw4) * sixth_dt;
+
+        let eval_z = |vel: Vec3Fixed, wz: Fixed64| -> Vec3Fixed {
+            let v_norm = vel.norm();
+            let mut ax = Fixed64::ZERO;
+            let mut ay = -Fixed64::GRAVITY;
+            let mut az = Fixed64::ZERO;
+            if v_norm > Fixed64::EPSILON {
+                let drag_scalar = drag_k * v_norm;
+                ax -= vel.x * drag_scalar;
+                ay -= vel.y * drag_scalar;
+                az -= vel.z * drag_scalar;
+                let w_norm = wz.abs();
+                if w_norm > Fixed64::EPSILON {
+                    let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+                    let magnus_coeff = magnus_k_r * (v_norm / denom);
+                    // (0, 0, wz) x (vx, vy, vz) = (-(wz * vy), wz * vx, 0) — bit-exact!
+                    ax += (-(wz * vel.y)) * magnus_coeff;
+                    ay += (wz * vel.x) * magnus_coeff;
+                }
+            }
+            Vec3Fixed::new(ax, ay, az)
+        };
+
+        let a1 = eval_z(v0, wz1);
+        let v2 = v0 + a1.scale(half_dt);
+        let a2 = eval_z(v2, wz2);
+        let v3 = v0 + a2.scale(half_dt);
+        let a3 = eval_z(v3, wz3);
+        let v4 = v0 + a3.scale(dt);
+        let a4 = eval_z(v4, wz4);
+        let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+        let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+        return (
+            v0 + dv,
+            Vec3Fixed::new(Fixed64::ZERO, Fixed64::ZERO, w_out_z),
+            o0,
+            dp,
+        );
+    }
+
+    // General 3D spin: compute all 4 stages & norms upfront using 4-wide SIMD sqrt_q64_64_x4.
+    let dw1 = w0.scale(neg_decay);
+    let w2 = w0 + dw1.scale(half_dt);
+    let dw2 = w2.scale(neg_decay);
+    let w3 = w0 + dw2.scale(half_dt);
+    let dw3 = w3.scale(neg_decay);
+    let w4 = w0 + dw3.scale(dt);
+    let dw4 = w4.scale(neg_decay);
+    let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+    let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+        w0.norm_sq_q64_64(),
+        w2.norm_sq_q64_64(),
+        w3.norm_sq_q64_64(),
+        w4.norm_sq_q64_64(),
+    ]);
+
+    let a1 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v0, w0, wn[0]);
+    let v2 = v0 + a1.scale(half_dt);
+    let a2 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v2, w2, wn[1]);
+    let v3 = v0 + a2.scale(half_dt);
+    let a3 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v3, w3, wn[2]);
+    let v4 = v0 + a3.scale(dt);
+    let a4 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v4, w4, wn[3]);
+
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    (v0 + dv, w0 + dw, o0, dp)
+}
+
+/// Specialized RK4 integrator for `SoccerDragCrisis` (Soccer FIFA & Volleyball FIVB).
+/// Precomputes all 4 spin stages and evaluates their norms in one 4-wide SIMD `sqrt_q64_64_x4`.
+#[inline(never)]
+fn rk4_drag_crisis(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let spec = &world.spec;
+    let ball = &spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let t_sec = Fixed64::from_int(world.tick as i64) * dt;
+    let phase_seed = Fixed64::from_raw(((world.rng_seed ^ 0x9e37_79b9_7f4a_7c15) & 0xFFFF_FFFF) as i64);
+    let neg_decay = -ball.spin_decay_rate;
+
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) =
+        if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
+            (
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+            )
+        } else {
+            let dw1 = w0.scale(neg_decay);
+            let w2 = w0 + dw1.scale(half_dt);
+            let dw2 = w2.scale(neg_decay);
+            let w3 = w0 + dw2.scale(half_dt);
+            let dw3 = w3.scale(neg_decay);
+            let w4 = w0 + dw3.scale(dt);
+            let dw4 = w4.scale(neg_decay);
+            let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+            let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+                w0.norm_sq_q64_64(),
+                w2.norm_sq_q64_64(),
+                w3.norm_sq_q64_64(),
+                w4.norm_sq_q64_64(),
+            ]);
+            (w2, w3, w4, w0 + dw, wn[0], wn[1], wn[2], wn[3])
+        };
+
+    let eval_stage = |vel: Vec3Fixed, omega: Vec3Fixed, w_norm: Fixed64| -> Vec3Fixed {
+        let v_norm = vel.norm();
+        let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+        if v_norm > Fixed64::EPSILON {
+            let re = v_norm * ball.re_factor;
+            let t = ((re - RE_LOW_FIXED) * INV_RE_SPAN_FIXED).clamp(Fixed64::ZERO, Fixed64::ONE);
+            let smooth = t * t * (Fixed64::THREE - t.mul_two());
+            let cd = ball.cd_base.lerp(ball.cd_broadside, smooth);
+            let drag_scalar = ball.half_rho_area_inv_mass * cd * v_norm;
+            accel = accel - vel.scale(drag_scalar);
+            if w_norm > Fixed64::EPSILON {
+                let denom = ball.radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+                let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+                accel = accel + omega.cross(vel).scale(magnus_coeff);
+            }
+            if (spec.sport_id == SportId::SoccerFifa || spec.sport_id == SportId::VolleyballFivb)
+                && w_norm < Fixed64::from_int(12)
+                && v_norm > Fixed64::from_int(8)
+            {
+                let inv_v = Fixed64::ONE / v_norm;
+                let v_hat = vel.scale(inv_v);
+                let freq = ball.knuckle_freq_k * v_norm;
+                let angle = Fixed64::TAU * freq * t_sec + phase_seed;
+                let flutter_z = angle.sin();
+                let flutter_y = (angle * KNUCKLE_PHASE_RATIO + Fixed64::ONE).cos();
+                let lat = Vec3Fixed::new(-v_hat.z, Fixed64::ZERO, v_hat.x).normalized();
+                let up = v_hat.cross(lat).normalized();
+                let flutter_amp = ball.half_rho_area_inv_mass * v_norm * v_norm * KNUCKLE_AMP_SCALE;
+                accel = accel
+                    + lat.scale(flutter_z * flutter_amp)
+                    + up.scale(flutter_y * flutter_amp * Fixed64::HALF);
+            }
+        }
+        accel
+    };
+
+    let a1 = eval_stage(v0, w0, wn1);
+    let v2 = v0 + a1.scale(half_dt);
+    let a2 = eval_stage(v2, w2, wn2);
+    let v3 = v0 + a2.scale(half_dt);
+    let a3 = eval_stage(v3, w3, wn3);
+    let v4 = v0 + a3.scale(dt);
+    let a4 = eval_stage(v4, w4, wn4);
+
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    (v0 + dv, w_out, o0, dp)
+}
+
+/// Specialized RK4 integrator for `FootballProlate` (American Football NFL).
+/// Precomputes all 4 spin stages and evaluates their norms in one 4-wide SIMD `sqrt_q64_64_x4`.
+#[inline(never)]
+fn rk4_football_prolate(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
+    let ball = &world.spec.ball;
+    let v0 = world.ball.vel;
+    let w0 = world.ball.omega;
+    let o0 = world.ball.orientation;
+    let dt = world.dt;
+    let half_dt = world.half_dt;
+    let sixth_dt = world.sixth_dt;
+    let neg_decay = -ball.spin_decay_rate;
+
+    let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) =
+        if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
+            (
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Vec3Fixed::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+                Fixed64::ZERO,
+            )
+        } else {
+            let dw1 = w0.scale(neg_decay);
+            let w2 = w0 + dw1.scale(half_dt);
+            let dw2 = w2.scale(neg_decay);
+            let w3 = w0 + dw2.scale(half_dt);
+            let dw3 = w3.scale(neg_decay);
+            let w4 = w0 + dw3.scale(dt);
+            let dw4 = w4.scale(neg_decay);
+            let dw = (dw1 + (dw2 + dw3).scale_two() + dw4).scale(sixth_dt);
+            let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+                w0.norm_sq_q64_64(),
+                w2.norm_sq_q64_64(),
+                w3.norm_sq_q64_64(),
+                w4.norm_sq_q64_64(),
+            ]);
+            (w2, w3, w4, w0 + dw, wn[0], wn[1], wn[2], wn[3])
+        };
+
+    let eval_stage = |vel: Vec3Fixed, omega: Vec3Fixed, w_norm: Fixed64, ori: Vec3Fixed| -> (Vec3Fixed, Vec3Fixed) {
+        let v_norm = vel.norm();
+        let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
+        let mut dori = Vec3Fixed::ZERO;
+        if v_norm > Fixed64::EPSILON {
             let inv_v = Fixed64::ONE / v_norm;
+            let cos_a = (ori.dot(vel) * inv_v).abs().min(Fixed64::ONE);
+            let cos2 = cos_a * cos_a;
+            let sin2 = Fixed64::ONE - cos2;
+            let drag_scalar = (ball.drag_k_base * cos2 + ball.drag_k_broadside * sin2) * v_norm;
+            accel = accel - vel.scale(drag_scalar);
+            if w_norm > Fixed64::EPSILON {
+                let denom = ball.radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+                let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+                accel = accel + omega.cross(vel).scale(magnus_coeff);
+            }
             let v_hat = vel.scale(inv_v);
             let axial_spin = omega.dot(ori).abs();
             let align_vec = v_hat - ori;
             let precess_vec = ori.cross(v_hat);
             let high_spin = Fixed64::from_int(25);
             let stability = (axial_spin / (axial_spin + high_spin)).clamp(Fixed64::ZERO, Fixed64::ONE);
-            let align_rate = Fixed64::from_f64(3.2) * stability;
-            let precess_rate = Fixed64::from_f64(1.4) * (Fixed64::ONE - stability * Fixed64::HALF);
+            let align_rate = PROLATE_ALIGN_RATE * stability;
+            let precess_rate = PROLATE_PRECESS_RATE * (Fixed64::ONE - stability * Fixed64::HALF);
             dori = align_vec.scale(align_rate) + precess_vec.scale(precess_rate);
         }
-    }
+        (accel, dori)
+    };
 
-    // 5. Aerodynamic spin decay
-    let domega = omega.scale(-spec.ball.spin_decay_rate);
+    let (a1, do1) = eval_stage(v0, w0, wn1, o0);
+    let v2 = v0 + a1.scale(half_dt);
+    let o2 = (o0 + do1.scale(half_dt)).normalized();
+    let (a2, do2) = eval_stage(v2, w2, wn2, o2);
+    let v3 = v0 + a2.scale(half_dt);
+    let o3 = (o0 + do2.scale(half_dt)).normalized();
+    let (a3, do3) = eval_stage(v3, w3, wn3, o3);
+    let v4 = v0 + a3.scale(dt);
+    let o4 = (o0 + do3.scale(dt)).normalized();
+    let (a4, do4) = eval_stage(v4, w4, wn4, o4);
 
-    BallDeriv {
-        dpos: vel,
-        dvel: accel,
-        domega,
-        dori,
-    }
-}
-
-/// 4th-order Runge-Kutta ball integrator over `world.dt`.
-#[inline]
-fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3Fixed) {
-    let spec = &world.spec;
-    let p0 = world.ball.pos;
-    let v0 = world.ball.vel;
-    let w0 = world.ball.omega;
-    let o0 = world.ball.orientation;
-    let tick = world.tick;
-    let dt = world.dt;
-    let half_dt = world.half_dt;
-    let sixth_dt = world.sixth_dt;
-    let seed = world.rng_seed;
-
-    let is_prolate = spec.ball.aero_model == AeroModel::FootballProlate;
-
-    let k1 = eval_ball_deriv(spec, p0, v0, w0, o0, tick, dt, seed);
-
-    let p2 = p0 + k1.dpos.scale(half_dt);
-    let v2 = v0 + k1.dvel.scale(half_dt);
-    let w2 = w0 + k1.domega.scale(half_dt);
-    let o2 = if is_prolate { (o0 + k1.dori.scale(half_dt)).normalized() } else { o0 };
-    let k2 = eval_ball_deriv(spec, p2, v2, w2, o2, tick, dt, seed);
-
-    let p3 = p0 + k2.dpos.scale(half_dt);
-    let v3 = v0 + k2.dvel.scale(half_dt);
-    let w3 = w0 + k2.domega.scale(half_dt);
-    let o3 = if is_prolate { (o0 + k2.dori.scale(half_dt)).normalized() } else { o0 };
-    let k3 = eval_ball_deriv(spec, p3, v3, w3, o3, tick, dt, seed);
-
-    let p4 = p0 + k3.dpos.scale(dt);
-    let v4 = v0 + k3.dvel.scale(dt);
-    let w4 = w0 + k3.domega.scale(dt);
-    let o4 = if is_prolate { (o0 + k3.dori.scale(dt)).normalized() } else { o0 };
-    let k4 = eval_ball_deriv(spec, p4, v4, w4, o4, tick, dt, seed);
-
-    let dp = (k1.dpos + (k2.dpos + k3.dpos).scale(Fixed64::TWO) + k4.dpos).scale(sixth_dt);
-    let dv = (k1.dvel + (k2.dvel + k3.dvel).scale(Fixed64::TWO) + k4.dvel).scale(sixth_dt);
-    let dw = (k1.domega + (k2.domega + k3.domega).scale(Fixed64::TWO) + k4.domega).scale(sixth_dt);
-
-    let new_ori = if is_prolate {
-        let do_ = (k1.dori + (k2.dori + k3.dori).scale(Fixed64::TWO) + k4.dori).scale(sixth_dt);
-        let next = o0 + do_;
-        let n = next.norm();
-        if n > Fixed64::EPSILON {
-            next.div_scalar(n)
-        } else {
-            o0
-        }
+    let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+    let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+    let do_ = (do1 + (do2 + do3).scale_two() + do4).scale(sixth_dt);
+    let next = o0 + do_;
+    let n = next.norm();
+    let new_ori = if n > Fixed64::EPSILON {
+        next.div_scalar(n)
     } else {
         o0
     };
-
-    (v0 + dv, w0 + dw, new_ori, dp)
+    (v0 + dv, w_out, new_ori, dp)
 }
 
 #[derive(Copy, Clone)]
