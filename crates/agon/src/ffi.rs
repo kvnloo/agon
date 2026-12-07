@@ -1,8 +1,10 @@
 //! Clean C-ABI FFI surface for Swift (iOS), Kotlin/JNI (Android), C/C++, C# (Unity), and Python hosts.
 
+use crate::batch::WorldBatch;
 use crate::fixed::{Fixed64, Vec3Fixed};
 use crate::hardware::{
-    ExecutionPlan, HardwareProfile, WorkloadRequest, select_execution_plan,
+    ExecutionPlan, HardwareProfile, WorkloadRequest, negotiate_match_sim_hz,
+    select_execution_plan,
 };
 use crate::physics::{
     AthleteInput, MAX_ATHLETES, ShotType, WorldObservation, WorldState, step_world,
@@ -10,7 +12,8 @@ use crate::physics::{
 };
 use crate::rules::{
     CourtSide, FaultReason, Pickleball2026Config, Pickleball2026Event, Pickleball2026RuleProfile,
-    Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel,
+    Pickleball2026State, PickleballScoringMode, PlayerId, RuleKernel, TennisConfig, TennisEvent,
+    TennisRuleProfile,
 };
 use crate::sports::{SportId, SurfaceKind};
 
@@ -19,9 +22,37 @@ pub struct AgonWorldHandle {
     world: WorldState,
 }
 
+/// Opaque FFI handle owning a multi-world `WorldBatch` (SoA + multi-core work-stealing).
+pub struct AgonBatchHandle {
+    batch: WorldBatch,
+}
+
 /// Opaque FFI handle owning a `RuleKernel<Pickleball2026RuleProfile>`.
 pub struct AgonPickleballRuleHandle {
     kernel: RuleKernel<Pickleball2026RuleProfile>,
+}
+
+/// Opaque FFI handle owning a `RuleKernel<TennisRuleProfile>`.
+pub struct AgonTennisRuleHandle {
+    kernel: RuleKernel<TennisRuleProfile>,
+}
+
+/// C-ABI snapshot returned by `agon_rule_tennis_point`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default)]
+pub struct AgonTennisStateFfi {
+    pub phase: u8,
+    pub points_0: u8,
+    pub points_1: u8,
+    pub games_0: u8,
+    pub games_1: u8,
+    pub sets_0: u8,
+    pub sets_1: u8,
+    pub in_tiebreak: u8,
+    pub server_team: u8,
+    pub winner: u8,
+    pub state_changed: u8,
+    pub state_hash: u64,
 }
 
 /// C-ABI per-tick athlete control struct.
@@ -456,4 +487,157 @@ pub extern "C" fn agon_select_route(
     req: WorkloadRequest,
 ) -> ExecutionPlan {
     select_execution_plan(&hw, &req)
+}
+
+/// Recommend a hardware-scaled simulation rate (`240..=10_000 Hz`) for `target_display_hz`.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_recommended_sim_hz(hw: HardwareProfile, target_display_hz: u32) -> u32 {
+    hw.recommended_sim_hz(target_display_hz)
+}
+
+/// Negotiate the highest mutually-sustainable cross-play simulation rate between two peers.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_negotiate_match_sim_hz(
+    hw_a: HardwareProfile,
+    display_a_hz: u32,
+    hw_b: HardwareProfile,
+    display_b_hz: u32,
+) -> u32 {
+    negotiate_match_sim_hz(&hw_a, display_a_hz, &hw_b, display_b_hz)
+}
+
+/// Allocate a multi-world `AgonBatchHandle` for parallel RL / Monte-Carlo / twin training.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_batch_new(
+    sport_id: u8,
+    surface_id: u8,
+    world_count: u32,
+    base_seed: u64,
+) -> *mut AgonBatchHandle {
+    let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
+    let surface = SurfaceKind::from_u8(surface_id);
+    let batch = WorldBatch::new(sport, surface, world_count.max(1) as usize, base_seed);
+    Box::into_raw(Box::new(AgonBatchHandle { batch }))
+}
+
+/// Free a previously allocated `AgonBatchHandle`. Null-safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_batch_free(handle: *mut AgonBatchHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+/// Launch all worlds in `handle` with deterministic per-lane fan variations.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_batch_launch_fan(
+    handle: *mut AgonBatchHandle,
+    px: f64,
+    py: f64,
+    pz: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    wx: f64,
+    wy: f64,
+    wz: f64,
+) {
+    if handle.is_null() {
+        return;
+    }
+    unsafe {
+        (*handle).batch.launch_fan(
+            Vec3Fixed::from_f64(px, py, pz),
+            Vec3Fixed::from_f64(vx, vy, vz),
+            Vec3Fixed::from_f64(wx, wy, wz),
+        );
+    }
+}
+
+/// Step all worlds in `handle` by `steps` ticks using the hardware-selected bit-exact route.
+/// Returns the combined deterministic FNV-1a 64-bit hash across all worlds.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_batch_step_auto(handle: *mut AgonBatchHandle, steps: u32) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let batch = unsafe { &mut (*handle).batch };
+    let hw = HardwareProfile::detect();
+    let plan = select_execution_plan(
+        &hw,
+        &WorkloadRequest {
+            world_count: batch.len() as u32,
+            steps_per_call: steps.max(1),
+            require_bit_exact_rollback: true,
+            frame_budget_us: 0,
+        },
+    );
+    batch.step_with_plan(steps.max(1), &plan);
+    batch.batch_state_hash()
+}
+
+/// Read combined deterministic FNV-1a 64-bit hash of a multi-world batch.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_batch_state_hash(handle: *const AgonBatchHandle) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    unsafe { (*handle).batch.batch_state_hash() }
+}
+
+/// Create a Tennis ITF rule kernel handle (`best_of_sets`: 3 or 5; `final_set_tiebreak`: 0 or 1).
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_tennis_new(
+    best_of_sets: u8,
+    tiebreak_target: u8,
+    final_set_tiebreak: u8,
+) -> *mut AgonTennisRuleHandle {
+    let profile = TennisRuleProfile::new(TennisConfig {
+        best_of_sets: best_of_sets.max(1),
+        tiebreak_target: tiebreak_target.max(1),
+        final_set_tiebreak: final_set_tiebreak != 0,
+    });
+    let mut kernel = RuleKernel::new(profile);
+    kernel.step(&TennisEvent::StartMatch);
+    Box::into_raw(Box::new(AgonTennisRuleHandle { kernel }))
+}
+
+/// Free a Tennis rule kernel handle. Null-safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_tennis_free(handle: *mut AgonTennisRuleHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+/// Award one Tennis point to `team` (`0` or `1`) and return the updated state snapshot.
+#[unsafe(no_mangle)]
+pub extern "C" fn agon_rule_tennis_point(
+    handle: *mut AgonTennisRuleHandle,
+    team: u8,
+) -> AgonTennisStateFfi {
+    if handle.is_null() {
+        return AgonTennisStateFfi::default();
+    }
+    let kernel = unsafe { &mut (*handle).kernel };
+    let res = kernel.step(&TennisEvent::PointWon { team: team & 1 });
+    let s = &res.state;
+    AgonTennisStateFfi {
+        phase: s.phase as u8,
+        points_0: s.points[0],
+        points_1: s.points[1],
+        games_0: s.games[0],
+        games_1: s.games[1],
+        sets_0: s.sets[0],
+        sets_1: s.sets[1],
+        in_tiebreak: s.in_tiebreak as u8,
+        server_team: s.server,
+        winner: s.winner.unwrap_or(u8::MAX),
+        state_changed: res.state_changed as u8,
+        state_hash: kernel.state_hash(),
+    }
 }

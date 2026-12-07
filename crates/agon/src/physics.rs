@@ -33,9 +33,6 @@ const HALF_DT: Fixed64 = Fixed64::from_raw(8_947_849);
 /// One-sixth of `dt` in Q32.32 for RK4 combination.
 const SIXTH_DT: Fixed64 = Fixed64::from_raw(2_982_616);
 
-/// `0.5 * rho_air` where `rho_air = 1.225 kg/m^3`.
-const HALF_AIR_DENSITY: Fixed64 = Fixed64::from_raw(2_630_667_469); // 0.6125 * 2^32
-
 /// Shot type grammar shared across all 5 sports.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Hash)]
@@ -582,39 +579,55 @@ fn step_athletes(
             a.recovery_timer = (a.recovery_timer - dt).max(Fixed64::ZERO);
         }
 
-        let move_vec = Vec3Fixed::new(inp.move_x, Fixed64::ZERO, inp.move_z);
-        let move_mag = move_vec.norm();
-        let move_dir = if move_mag > Fixed64::ONE {
-            move_vec.div_scalar(move_mag)
-        } else {
-            move_vec
-        };
+        let (move_dir, move_unit, has_move) =
+            if inp.move_x == Fixed64::ZERO && inp.move_z == Fixed64::ZERO {
+                (Vec3Fixed::ZERO, Vec3Fixed::ZERO, false)
+            } else {
+                let mv = Vec3Fixed::new(inp.move_x, Fixed64::ZERO, inp.move_z);
+                let mag = mv.norm();
+                if mag > Fixed64::ONE {
+                    let u = mv.div_scalar(mag);
+                    (u, u, true)
+                } else if mag > Fixed64::EPSILON {
+                    (mv, mv.div_scalar(mag), true)
+                } else {
+                    (mv, Vec3Fixed::ZERO, false)
+                }
+            };
 
         if a.recovery_timer > Fixed64::ZERO {
             // Slide deceleration during dive recovery
-            let v_mag = a.vel.norm();
-            let drop = surf.athlete_decel * dt;
-            if v_mag <= drop {
-                a.vel = Vec3Fixed::ZERO;
-            } else {
-                a.vel = a.vel.scale((v_mag - drop) / v_mag);
+            if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
+                let v_mag = a.vel.norm();
+                let drop = surf.athlete_decel * dt;
+                if v_mag <= drop {
+                    a.vel = Vec3Fixed::ZERO;
+                } else {
+                    a.vel = a.vel.scale((v_mag - drop) / v_mag);
+                }
             }
         } else {
-            let target_vel = move_dir.scale(surf.athlete_max_speed);
-            let diff = target_vel - a.vel;
-            let diff_norm = diff.norm();
-            let accel_budget = if move_mag > Fixed64::EPSILON {
-                surf.athlete_accel * dt
+            let target_vel = if has_move {
+                move_dir.scale(surf.athlete_max_speed)
             } else {
-                surf.athlete_decel * dt
+                Vec3Fixed::ZERO
             };
-            if diff_norm <= accel_budget {
-                a.vel = target_vel;
-            } else if diff_norm > Fixed64::ZERO {
-                a.vel = a.vel + diff.scale(accel_budget / diff_norm);
+            let diff = target_vel - a.vel;
+            if diff.x != Fixed64::ZERO || diff.z != Fixed64::ZERO {
+                let diff_norm = diff.norm();
+                let accel_budget = if has_move {
+                    surf.athlete_accel * dt
+                } else {
+                    surf.athlete_decel * dt
+                };
+                if diff_norm <= accel_budget {
+                    a.vel = target_vel;
+                } else if diff_norm > Fixed64::ZERO {
+                    a.vel = a.vel + diff.scale(accel_budget / diff_norm);
+                }
             }
-            if move_mag > Fixed64::EPSILON {
-                a.facing = move_dir.normalized();
+            if has_move {
+                a.facing = move_unit;
             }
         }
 
@@ -628,37 +641,42 @@ fn step_athletes(
             a.sweet_spot_active = false;
         }
 
-        // Check ball distance for dive trigger & strike contact
-        let to_ball = world.ball.pos - a.pos;
-        let dist_xz = Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).norm();
+        // Fast-path: skip ball-distance norm() unless strike or dive was requested
+        let mut dist_xz = Fixed64::MAX;
+        if inp.dive_pressed || inp.strike_pressed {
+            let to_ball = world.ball.pos - a.pos;
+            dist_xz = Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).norm();
 
-        let should_dive = inp.dive_pressed
-            || (inp.strike_pressed
-                && dist_xz > normal_reach
-                && dist_xz <= dive_reach
-                && a.recovery_timer == Fixed64::ZERO);
+            let should_dive = inp.dive_pressed
+                || (inp.strike_pressed
+                    && dist_xz > normal_reach
+                    && dist_xz <= dive_reach
+                    && a.recovery_timer == Fixed64::ZERO);
 
-        if should_dive && !a.diving && a.recovery_timer == Fixed64::ZERO {
-            let dir = if dist_xz > Fixed64::EPSILON {
-                Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).normalized()
-            } else if move_mag > Fixed64::EPSILON {
-                move_dir.normalized()
-            } else {
-                a.facing
-            };
-            a.vel = dir.scale(dive_speed);
-            a.facing = dir;
-            a.diving = true;
-            a.dive_timer = dive_dur;
-            a.recovery_timer = recovery_dur;
+            if should_dive && !a.diving && a.recovery_timer == Fixed64::ZERO {
+                let dir = if dist_xz > Fixed64::EPSILON {
+                    Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).div_scalar(dist_xz)
+                } else if has_move {
+                    move_unit
+                } else {
+                    a.facing
+                };
+                a.vel = dir.scale(dive_speed);
+                a.facing = dir;
+                a.diving = true;
+                a.dive_timer = dive_dur;
+                a.recovery_timer = recovery_dur;
+            }
         }
 
         // Integrate athlete position within arena runoff bounds
-        a.pos = a.pos + a.vel.scale(dt);
-        let runoff_x = arena.half_length_x + Fixed64::from_int(3);
-        let runoff_z = arena.half_width_z + Fixed64::from_int(3);
-        a.pos.x = a.pos.x.clamp(-runoff_x, runoff_x);
-        a.pos.z = a.pos.z.clamp(-runoff_z, runoff_z);
+        if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
+            a.pos = a.pos + a.vel.scale(dt);
+            let runoff_x = arena.half_length_x + Fixed64::from_int(3);
+            let runoff_z = arena.half_width_z + Fixed64::from_int(3);
+            a.pos.x = a.pos.x.clamp(-runoff_x, runoff_x);
+            a.pos.z = a.pos.z.clamp(-runoff_z, runoff_z);
+        }
 
         // Strike contact execution
         let reach_limit = if a.diving { dive_reach } else { normal_reach };
@@ -728,52 +746,52 @@ fn eval_ball_deriv(
 ) -> BallDeriv {
     let _ = pos;
     let v_norm = vel.norm();
-    let inv_mass = Fixed64::ONE / spec.ball.mass_kg;
     let mut accel = Vec3Fixed::new(Fixed64::ZERO, -Fixed64::GRAVITY, Fixed64::ZERO);
     let mut dori = Vec3Fixed::ZERO;
 
     if v_norm > Fixed64::EPSILON {
-        let v_hat = vel.div_scalar(v_norm);
-        let q_dyn = HALF_AIR_DENSITY * v_norm * v_norm;
+        let ball = &spec.ball;
 
-        // 1. Sport-specific Drag Force
-        let drag_cd_area = match spec.ball.aero_model {
+        // 1. Sport-specific Drag Force (algebraically cancelled: no v_hat division needed!)
+        //    a_drag = -(0.5 * rho * Cd * A / m * |v|) * v
+        let drag_scalar = match ball.aero_model {
             AeroModel::StandardSphere | AeroModel::PerforatedPickleball => {
-                spec.ball.cd_base * spec.ball.area_m2
+                ball.drag_k_base * v_norm
             }
             AeroModel::SoccerDragCrisis => {
                 // Re = v * (rho * D / mu_air), transition across [1.3e5, 2.3e5] centered at 1.8e5
-                let re = v_norm * spec.ball.re_factor;
+                // Precomputed reciprocal 1 / 100_000 in Q32.32 = 42_950
+                let re = v_norm * ball.re_factor;
                 let re_low = Fixed64::from_int(130_000);
-                let re_span = Fixed64::from_int(100_000);
-                let t = ((re - re_low) / re_span).clamp(Fixed64::ZERO, Fixed64::ONE);
+                let inv_re_span = Fixed64::from_raw(42_950);
+                let t = ((re - re_low) * inv_re_span).clamp(Fixed64::ZERO, Fixed64::ONE);
                 let smooth = t * t * (Fixed64::THREE - Fixed64::TWO * t);
-                let cd = spec.ball.cd_base.lerp(spec.ball.cd_broadside, smooth);
-                cd * spec.ball.area_m2
+                let cd = ball.cd_base.lerp(ball.cd_broadside, smooth);
+                ball.half_rho_area_inv_mass * cd * v_norm
             }
             AeroModel::FootballProlate => {
-                let ori_n = ori.normalized();
-                let cos_a = ori_n.dot(v_hat).abs().min(Fixed64::ONE);
+                // `ori` is kept unit-normalized by `rk4_integrate_ball`
+                let inv_v = Fixed64::ONE / v_norm;
+                let cos_a = (ori.dot(vel) * inv_v).abs().min(Fixed64::ONE);
                 let cos2 = cos_a * cos_a;
                 let sin2 = Fixed64::ONE - cos2;
-                let nose = spec.ball.cd_base * spec.ball.area_m2;
-                let broad = spec.ball.cd_broadside * spec.ball.broadside_area_m2;
-                nose * cos2 + broad * sin2
+                (ball.drag_k_base * cos2 + ball.drag_k_broadside * sin2) * v_norm
             }
         };
-        let drag_mag = q_dyn * drag_cd_area * inv_mass;
-        accel = accel - v_hat.scale(drag_mag);
+        accel = accel - vel.scale(drag_scalar);
 
-        // 2. 3D Magnus Lift: F_M = 0.5 * C_L * rho * A * v^2 * (omega_hat x v_hat)
-        let w_norm = omega.norm();
+        // 2. 3D Magnus Lift via exact algebraic cancellation (eliminates both v_hat & w_hat!):
+        //    F_M/m = (0.5 * rho * A * Cl_max * scale * r / m) * (|v| / (r*|w| + 0.45*|v|)) * (w x v)
+        let w_sq = omega.norm_sq_q64_64();
+        let w_norm = if w_sq > 0 {
+            Fixed64::sqrt_q64_64(w_sq)
+        } else {
+            Fixed64::ZERO
+        };
         if w_norm > Fixed64::EPSILON {
-            let w_hat = omega.div_scalar(w_norm);
-            let spin_ratio = (spec.ball.radius_m * w_norm) / v_norm;
-            let cl_sat = spin_ratio / (spin_ratio + Fixed64::from_f64(0.45));
-            let cl = spec.ball.cl_max * cl_sat * spec.ball.magnus_scale;
-            let magnus_dir = w_hat.cross(v_hat);
-            let magnus_mag = q_dyn * spec.ball.area_m2 * cl * inv_mass;
-            accel = accel + magnus_dir.scale(magnus_mag);
+            let denom = ball.radius_m * w_norm + Fixed64::from_f64(0.45) * v_norm;
+            let magnus_coeff = ball.magnus_k_r * (v_norm / denom);
+            accel = accel + omega.cross(vel).scale(magnus_coeff);
         }
 
         // 3. Deterministic Seeded Knuckleball Vortex Flutter (Soccer when |omega| < 12 rad/s)
@@ -781,10 +799,11 @@ fn eval_ball_deriv(
             && w_norm < Fixed64::from_int(12)
             && v_norm > Fixed64::from_int(8)
         {
-            // Strouhal vortex shedding phase from tick, seed, and speed
+            let inv_v = Fixed64::ONE / v_norm;
+            let v_hat = vel.scale(inv_v);
             let phase_seed = Fixed64::from_raw(((rng_seed ^ 0x9e37_79b9_7f4a_7c15) & 0xFFFF_FFFF) as i64);
             let t_sec = Fixed64::from_int(tick as i64) * dt;
-            let freq = Fixed64::from_f64(0.21) * v_norm / (spec.ball.radius_m * Fixed64::TWO);
+            let freq = ball.knuckle_freq_k * v_norm;
             let angle = Fixed64::TAU * freq * t_sec + phase_seed;
             let flutter_z = angle.sin();
             let flutter_y = (angle * Fixed64::from_f64(1.37) + Fixed64::ONE).cos();
@@ -792,18 +811,17 @@ fn eval_ball_deriv(
             // Orthogonal lateral basis (v_hat x UNIT_Y)
             let lat = Vec3Fixed::new(-v_hat.z, Fixed64::ZERO, v_hat.x).normalized();
             let up = v_hat.cross(lat).normalized();
-            let flutter_amp = q_dyn * spec.ball.area_m2 * Fixed64::from_f64(0.18) * inv_mass;
+            let flutter_amp = ball.half_rho_area_inv_mass * v_norm * v_norm * Fixed64::from_f64(0.18);
             accel = accel + lat.scale(flutter_z * flutter_amp) + up.scale(flutter_y * flutter_amp * Fixed64::HALF);
         }
 
         // 4. Football Gyroscopic Spiral Stability & Nose Precession: tau = I (omega x Omega_p)
-        if spec.ball.aero_model == AeroModel::FootballProlate {
-            let ori_n = ori.normalized();
-            let axial_spin = omega.dot(ori_n).abs();
-            // Aerodynamic pitch-alignment torque proportional to q_dyn; gyroscopic stabilization
-            // causes nose precession around v_hat and smooth alignment along trajectory arc.
-            let align_vec = v_hat - ori_n;
-            let precess_vec = ori_n.cross(v_hat);
+        if ball.aero_model == AeroModel::FootballProlate {
+            let inv_v = Fixed64::ONE / v_norm;
+            let v_hat = vel.scale(inv_v);
+            let axial_spin = omega.dot(ori).abs();
+            let align_vec = v_hat - ori;
+            let precess_vec = ori.cross(v_hat);
             let high_spin = Fixed64::from_int(25);
             let stability = (axial_spin / (axial_spin + high_spin)).clamp(Fixed64::ZERO, Fixed64::ONE);
             let align_rate = Fixed64::from_f64(3.2) * stability;
@@ -837,32 +855,34 @@ fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, V
     let sixth_dt = world.sixth_dt;
     let seed = world.rng_seed;
 
+    let is_prolate = spec.ball.aero_model == AeroModel::FootballProlate;
+
     let k1 = eval_ball_deriv(spec, p0, v0, w0, o0, tick, dt, seed);
 
     let p2 = p0 + k1.dpos.scale(half_dt);
     let v2 = v0 + k1.dvel.scale(half_dt);
     let w2 = w0 + k1.domega.scale(half_dt);
-    let o2 = (o0 + k1.dori.scale(half_dt)).normalized();
+    let o2 = if is_prolate { (o0 + k1.dori.scale(half_dt)).normalized() } else { o0 };
     let k2 = eval_ball_deriv(spec, p2, v2, w2, o2, tick, dt, seed);
 
     let p3 = p0 + k2.dpos.scale(half_dt);
     let v3 = v0 + k2.dvel.scale(half_dt);
     let w3 = w0 + k2.domega.scale(half_dt);
-    let o3 = (o0 + k2.dori.scale(half_dt)).normalized();
+    let o3 = if is_prolate { (o0 + k2.dori.scale(half_dt)).normalized() } else { o0 };
     let k3 = eval_ball_deriv(spec, p3, v3, w3, o3, tick, dt, seed);
 
     let p4 = p0 + k3.dpos.scale(dt);
     let v4 = v0 + k3.dvel.scale(dt);
     let w4 = w0 + k3.domega.scale(dt);
-    let o4 = (o0 + k3.dori.scale(dt)).normalized();
+    let o4 = if is_prolate { (o0 + k3.dori.scale(dt)).normalized() } else { o0 };
     let k4 = eval_ball_deriv(spec, p4, v4, w4, o4, tick, dt, seed);
 
     let dp = (k1.dpos + (k2.dpos + k3.dpos).scale(Fixed64::TWO) + k4.dpos).scale(sixth_dt);
     let dv = (k1.dvel + (k2.dvel + k3.dvel).scale(Fixed64::TWO) + k4.dvel).scale(sixth_dt);
     let dw = (k1.domega + (k2.domega + k3.domega).scale(Fixed64::TWO) + k4.domega).scale(sixth_dt);
-    let do_ = (k1.dori + (k2.dori + k3.dori).scale(Fixed64::TWO) + k4.dori).scale(sixth_dt);
 
-    let new_ori = if spec.ball.aero_model == AeroModel::FootballProlate {
+    let new_ori = if is_prolate {
+        let do_ = (k1.dori + (k2.dori + k3.dori).scale(Fixed64::TWO) + k4.dori).scale(sixth_dt);
         let next = o0 + do_;
         let n = next.norm();
         if n > Fixed64::EPSILON {
@@ -1075,6 +1095,10 @@ fn swept_net_plane(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixe
 fn swept_net_posts(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) -> Option<ImpactHit> {
     let net = spec.net;
     let r_sum = spec.ball.radius_m + net.post_radius;
+    // Broad-phase slab reject: skip both post cylinder solvers when segment is away from x=0
+    if (p0.x > r_sum && p1.x > r_sum) || (p0.x < -r_sum && p1.x < -r_sum) {
+        return None;
+    }
     let max_y = net.post_height + spec.ball.radius_m;
     let mut best: Option<ImpactHit> = None;
 
@@ -1266,6 +1290,12 @@ fn swept_goal_posts_and_crossbar(
 ) -> Option<ImpactHit> {
     let goal = spec.goal;
     let r_sum = spec.ball.radius_m + goal.post_radius;
+    // Broad-phase slab reject: skip all 6 cylinder solvers when ball is away from either goal line
+    let min_abs_x = p0.x.abs().min(p1.x.abs());
+    let max_abs_x = p0.x.abs().max(p1.x.abs());
+    if max_abs_x < goal.goal_line_x - r_sum || min_abs_x > goal.goal_line_x + r_sum {
+        return None;
+    }
     let mut best: Option<ImpactHit> = None;
 
     for x_sign in [Fixed64::NEG_ONE, Fixed64::ONE] {

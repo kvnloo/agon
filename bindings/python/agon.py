@@ -1,0 +1,230 @@
+"""Zero-dependency Python ctypes binding to Agon's native Rust C-ABI (`libagon`).
+
+Enables Python sports-analytics, video-to-twin CV fitting, and RL/Monte-Carlo rollouts
+to run Agon's deterministic Q32.32 physics & 45M+ steps/sec multi-core work-stealing batches
+directly from Python with zero PyO3 wheel compilation overhead.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import platform
+from pathlib import Path
+from typing import Tuple
+
+SPORT_TENNIS_ITF = 0
+SPORT_PICKLEBALL_2026 = 1
+SPORT_SOCCER_FIFA = 2
+SPORT_FOOTBALL_NFL = 3
+SPORT_BASKETBALL_NBA_FIBA = 4
+
+SURFACE_DEFAULT = 255
+SURFACE_TENNIS_HARD = 0
+SURFACE_TENNIS_CLAY = 1
+SURFACE_TENNIS_GRASS = 2
+
+
+class AgonStepSummary(ctypes.Structure):
+    _fields_ = [
+        ("tick", ctypes.c_uint64),
+        ("state_hash", ctypes.c_uint64),
+        ("ball_pos", ctypes.c_double * 3),
+        ("ball_vel", ctypes.c_double * 3),
+        ("collision_kind", ctypes.c_uint8),
+        ("bounced_ground", ctypes.c_uint8),
+        ("bounce_in_bounds", ctypes.c_uint8),
+        ("crossed_net", ctypes.c_uint8),
+        ("scored_side", ctypes.c_int8),
+        ("shot_points", ctypes.c_uint8),
+        ("athlete_struck", ctypes.c_uint8),
+        ("sweet_spot_strike", ctypes.c_uint8),
+    ]
+
+
+class AgonHardwareProfile(ctypes.Structure):
+    _fields_ = [
+        ("arch_id", ctypes.c_uint8),
+        ("simd_tier", ctypes.c_uint8),
+        ("accelerator", ctypes.c_uint8),
+        ("unified_memory", ctypes.c_uint8),
+        ("logical_cores", ctypes.c_uint16),
+        ("cache_line_bytes", ctypes.c_uint16),
+        ("preferred_soa_tile", ctypes.c_uint16),
+    ]
+
+
+class AgonTennisState(ctypes.Structure):
+    _fields_ = [
+        ("phase", ctypes.c_uint8),
+        ("points_0", ctypes.c_uint8),
+        ("points_1", ctypes.c_uint8),
+        ("games_0", ctypes.c_uint8),
+        ("games_1", ctypes.c_uint8),
+        ("sets_0", ctypes.c_uint8),
+        ("sets_1", ctypes.c_uint8),
+        ("in_tiebreak", ctypes.c_uint8),
+        ("server_team", ctypes.c_uint8),
+        ("winner", ctypes.c_uint8),
+        ("state_changed", ctypes.c_uint8),
+        ("state_hash", ctypes.c_uint64),
+    ]
+
+
+def _default_lib_name() -> str:
+    sys_name = platform.system()
+    if sys_name == "Darwin":
+        return "libagon.dylib"
+    if sys_name == "Windows":
+        return "agon.dll"
+    return "libagon.so"
+
+
+def find_libagon(explicit_path: str | None = None) -> Path:
+    if explicit_path:
+        return Path(explicit_path)
+    env_path = os.environ.get("AGON_LIB_PATH")
+    if env_path:
+        return Path(env_path)
+    lib_name = _default_lib_name()
+    repo_root = Path(__file__).resolve().parents[2]
+    candidates = [
+        repo_root / "target" / "release" / lib_name,
+        repo_root / "target" / "debug" / lib_name,
+    ]
+    cargo_target = os.environ.get("CARGO_TARGET_DIR")
+    if cargo_target:
+        candidates.insert(0, Path(cargo_target) / "release" / lib_name)
+    for c in candidates:
+        if c.exists():
+            return c
+    raise FileNotFoundError(
+        f"Could not find {lib_name}. Build with `cargo build --release -p agon` or set AGON_LIB_PATH."
+    )
+
+
+class AgonLib:
+    def __init__(self, lib_path: str | None = None) -> None:
+        path = find_libagon(lib_path)
+        self._lib = ctypes.CDLL(str(path))
+        self._bind()
+
+    def _bind(self) -> None:
+        L = self._lib
+        L.agon_world_new_with_hz.argtypes = [ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint64, ctypes.c_uint32]
+        L.agon_world_new_with_hz.restype = ctypes.c_void_p
+        L.agon_world_free.argtypes = [ctypes.c_void_p]
+        L.agon_world_launch_ball.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
+        L.agon_world_step.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        L.agon_world_step.restype = AgonStepSummary
+        L.agon_world_eval_continuous.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_double,
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.POINTER(ctypes.c_double),
+        ]
+        L.agon_hardware_detect.argtypes = []
+        L.agon_hardware_detect.restype = AgonHardwareProfile
+        L.agon_recommended_sim_hz.argtypes = [AgonHardwareProfile, ctypes.c_uint32]
+        L.agon_recommended_sim_hz.restype = ctypes.c_uint32
+
+        L.agon_batch_new.argtypes = [ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint32, ctypes.c_uint64]
+        L.agon_batch_new.restype = ctypes.c_void_p
+        L.agon_batch_free.argtypes = [ctypes.c_void_p]
+        L.agon_batch_launch_fan.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
+        L.agon_batch_step_auto.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        L.agon_batch_step_auto.restype = ctypes.c_uint64
+
+        L.agon_rule_tennis_new.argtypes = [ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint8]
+        L.agon_rule_tennis_new.restype = ctypes.c_void_p
+        L.agon_rule_tennis_free.argtypes = [ctypes.c_void_p]
+        L.agon_rule_tennis_point.argtypes = [ctypes.c_void_p, ctypes.c_uint8]
+        L.agon_rule_tennis_point.restype = AgonTennisState
+
+    def hardware_detect(self) -> AgonHardwareProfile:
+        return self._lib.agon_hardware_detect()
+
+    def recommended_sim_hz(self, hw: AgonHardwareProfile, display_hz: int) -> int:
+        return int(self._lib.agon_recommended_sim_hz(hw, display_hz))
+
+    def world(self, sport: int = SPORT_TENNIS_ITF, surface: int = SURFACE_DEFAULT, seed: int = 1, sim_hz: int = 240) -> "AgonWorld":
+        return AgonWorld(self._lib, sport, surface, seed, sim_hz)
+
+    def batch(self, sport: int = SPORT_TENNIS_ITF, count: int = 1024, surface: int = SURFACE_DEFAULT, seed: int = 1) -> "AgonBatch":
+        return AgonBatch(self._lib, sport, surface, count, seed)
+
+    def tennis_rules(self, best_of_sets: int = 3, tiebreak_target: int = 7, final_set_tiebreak: bool = True) -> "AgonTennisRules":
+        return AgonTennisRules(self._lib, best_of_sets, tiebreak_target, final_set_tiebreak)
+
+
+class AgonWorld:
+    def __init__(self, lib: ctypes.CDLL, sport: int, surface: int, seed: int, sim_hz: int) -> None:
+        self._lib = lib
+        self._ptr = lib.agon_world_new_with_hz(sport, surface, seed, sim_hz)
+
+    def launch(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
+        self._lib.agon_world_launch_ball(self._ptr, *pos, *vel, *omega)
+
+    def step(self, steps: int = 1) -> AgonStepSummary:
+        return self._lib.agon_world_step(self._ptr, steps)
+
+    def eval_continuous(self, alpha: float) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
+        p = (ctypes.c_double * 3)()
+        v = (ctypes.c_double * 3)()
+        self._lib.agon_world_eval_continuous(self._ptr, alpha, p, v)
+        return (p[0], p[1], p[2]), (v[0], v[1], v[2])
+
+    def close(self) -> None:
+        if self._ptr:
+            self._lib.agon_world_free(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> "AgonWorld":
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+
+class AgonBatch:
+    def __init__(self, lib: ctypes.CDLL, sport: int, surface: int, count: int, seed: int) -> None:
+        self._lib = lib
+        self._ptr = lib.agon_batch_new(sport, surface, count, seed)
+        self.count = count
+
+    def launch_fan(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
+        self._lib.agon_batch_launch_fan(self._ptr, *pos, *vel, *omega)
+
+    def step_auto(self, steps: int = 240) -> int:
+        return int(self._lib.agon_batch_step_auto(self._ptr, steps))
+
+    def close(self) -> None:
+        if self._ptr:
+            self._lib.agon_batch_free(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> "AgonBatch":
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+
+class AgonTennisRules:
+    def __init__(self, lib: ctypes.CDLL, best_of_sets: int, tiebreak_target: int, final_set_tiebreak: bool) -> None:
+        self._lib = lib
+        self._ptr = lib.agon_rule_tennis_new(best_of_sets, tiebreak_target, 1 if final_set_tiebreak else 0)
+
+    def point_won(self, team: int) -> AgonTennisState:
+        return self._lib.agon_rule_tennis_point(self._ptr, team)
+
+    def close(self) -> None:
+        if self._ptr:
+            self._lib.agon_rule_tennis_free(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> "AgonTennisRules":
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()

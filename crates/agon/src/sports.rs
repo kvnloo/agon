@@ -151,7 +151,64 @@ pub struct BallSpec {
     pub spin_decay_rate: Fixed64,
     /// Precomputed `rho * D / mu_air` so `Re = v * re_factor` without small floats.
     pub re_factor: Fixed64,
+    /// Precomputed `1 / mass_kg` `(1/kg)` to eliminate per-RK4-stage divisions.
+    pub inv_mass: Fixed64,
+    /// Precomputed `0.5 * rho * area_m2 / mass_kg` `(1/m)`.
+    pub half_rho_area_inv_mass: Fixed64,
+    /// Precomputed `0.5 * rho * cd_base * area_m2 / mass_kg` `(1/m)` for zero-div drag.
+    pub drag_k_base: Fixed64,
+    /// Precomputed `0.5 * rho * cd_broadside * broadside_area_m2 / mass_kg` `(1/m)` for prolate drag.
+    pub drag_k_broadside: Fixed64,
+    /// Precomputed `0.5 * rho * area_m2 * cl_max * magnus_scale * radius_m / mass_kg` for algebraic Magnus.
+    pub magnus_k_r: Fixed64,
+    /// Precomputed `0.21 / (2 * radius_m)` for zero-div knuckleball Strouhal frequency.
+    pub knuckle_freq_k: Fixed64,
     pub aero_model: AeroModel,
+}
+
+impl BallSpec {
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        mass_kg: f64,
+        radius_m: f64,
+        semi_major_m: f64,
+        semi_minor_m: f64,
+        area_m2: f64,
+        broadside_area_m2: f64,
+        inertia_factor: f64,
+        cd_base: f64,
+        cd_broadside: f64,
+        cl_max: f64,
+        magnus_scale: f64,
+        spin_decay_rate: f64,
+        aero_model: AeroModel,
+    ) -> Self {
+        let inv_m = 1.0 / mass_kg;
+        let half_rho = 0.5 * AIR_DENSITY_KG_M3;
+        let half_rho_area_inv_m = half_rho * area_m2 * inv_m;
+        Self {
+            mass_kg: Fixed64::from_f64(mass_kg),
+            radius_m: Fixed64::from_f64(radius_m),
+            semi_major_m: Fixed64::from_f64(semi_major_m),
+            semi_minor_m: Fixed64::from_f64(semi_minor_m),
+            area_m2: Fixed64::from_f64(area_m2),
+            broadside_area_m2: Fixed64::from_f64(broadside_area_m2),
+            inertia_factor: Fixed64::from_f64(inertia_factor),
+            cd_base: Fixed64::from_f64(cd_base),
+            cd_broadside: Fixed64::from_f64(cd_broadside),
+            cl_max: Fixed64::from_f64(cl_max),
+            magnus_scale: Fixed64::from_f64(magnus_scale),
+            spin_decay_rate: Fixed64::from_f64(spin_decay_rate),
+            re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * radius_m) / AIR_VISCOSITY_PA_S),
+            inv_mass: Fixed64::from_f64(inv_m),
+            half_rho_area_inv_mass: Fixed64::from_f64(half_rho_area_inv_m),
+            drag_k_base: Fixed64::from_f64(half_rho_area_inv_m * cd_base),
+            drag_k_broadside: Fixed64::from_f64(half_rho * broadside_area_m2 * cd_broadside * inv_m),
+            magnus_k_r: Fixed64::from_f64(half_rho_area_inv_m * cl_max * magnus_scale * radius_m),
+            knuckle_freq_k: Fixed64::from_f64(0.21 / (2.0 * radius_m)),
+            aero_model,
+        }
+    }
 }
 
 /// Court / field geometry bounds (origin `(0, 0, 0)` at center of play).
@@ -316,22 +373,10 @@ impl SportSpec {
                 Self {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface_kind),
-                    ball: BallSpec {
-                        mass_kg: Fixed64::from_f64(0.0577),
-                        radius_m: Fixed64::from_f64(r),
-                        semi_major_m: Fixed64::from_f64(r),
-                        semi_minor_m: Fixed64::from_f64(r),
-                        area_m2: Fixed64::from_f64(area),
-                        broadside_area_m2: Fixed64::from_f64(area),
-                        inertia_factor: Fixed64::from_f64(0.6666667),
-                        cd_base: Fixed64::from_f64(0.55),
-                        cd_broadside: Fixed64::from_f64(0.55),
-                        cl_max: Fixed64::from_f64(0.45),
-                        magnus_scale: Fixed64::from_f64(1.0),
-                        spin_decay_rate: Fixed64::from_f64(0.18),
-                        re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * r) / AIR_VISCOSITY_PA_S),
-                        aero_model: AeroModel::StandardSphere,
-                    },
+                    ball: BallSpec::build(
+                        0.0577, r, r, r, area, area, 0.6666667, 0.55, 0.55, 0.45, 1.0, 0.18,
+                        AeroModel::StandardSphere,
+                    ),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(11.885),
                         half_width_z: Fixed64::from_f64(5.485),
@@ -364,22 +409,10 @@ impl SportSpec {
                 Self {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface_kind),
-                    ball: BallSpec {
-                        mass_kg: Fixed64::from_f64(0.026),
-                        radius_m: Fixed64::from_f64(r),
-                        semi_major_m: Fixed64::from_f64(r),
-                        semi_minor_m: Fixed64::from_f64(r),
-                        area_m2: Fixed64::from_f64(area),
-                        broadside_area_m2: Fixed64::from_f64(area),
-                        inertia_factor: Fixed64::from_f64(0.6666667),
-                        cd_base: Fixed64::from_f64(0.45),
-                        cd_broadside: Fixed64::from_f64(0.45),
-                        cl_max: Fixed64::from_f64(0.22),
-                        magnus_scale: Fixed64::from_f64(0.35),
-                        spin_decay_rate: Fixed64::from_f64(0.32),
-                        re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * r) / AIR_VISCOSITY_PA_S),
-                        aero_model: AeroModel::PerforatedPickleball,
-                    },
+                    ball: BallSpec::build(
+                        0.026, r, r, r, area, area, 0.6666667, 0.45, 0.45, 0.22, 0.35, 0.32,
+                        AeroModel::PerforatedPickleball,
+                    ),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(6.705),
                         half_width_z: Fixed64::from_f64(3.05),
@@ -412,22 +445,10 @@ impl SportSpec {
                 Self {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface_kind),
-                    ball: BallSpec {
-                        mass_kg: Fixed64::from_f64(0.430),
-                        radius_m: Fixed64::from_f64(r),
-                        semi_major_m: Fixed64::from_f64(r),
-                        semi_minor_m: Fixed64::from_f64(r),
-                        area_m2: Fixed64::from_f64(area),
-                        broadside_area_m2: Fixed64::from_f64(area),
-                        inertia_factor: Fixed64::from_f64(0.6666667),
-                        cd_base: Fixed64::from_f64(0.47),
-                        cd_broadside: Fixed64::from_f64(0.21),
-                        cl_max: Fixed64::from_f64(0.40),
-                        magnus_scale: Fixed64::from_f64(1.0),
-                        spin_decay_rate: Fixed64::from_f64(0.12),
-                        re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * r) / AIR_VISCOSITY_PA_S),
-                        aero_model: AeroModel::SoccerDragCrisis,
-                    },
+                    ball: BallSpec::build(
+                        0.430, r, r, r, area, area, 0.6666667, 0.47, 0.21, 0.40, 1.0, 0.12,
+                        AeroModel::SoccerDragCrisis,
+                    ),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(52.5),
                         half_width_z: Fixed64::from_f64(34.0),
@@ -461,22 +482,10 @@ impl SportSpec {
                 Self {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface_kind),
-                    ball: BallSpec {
-                        mass_kg: Fixed64::from_f64(0.415),
-                        radius_m: Fixed64::from_f64(b),
-                        semi_major_m: Fixed64::from_f64(a),
-                        semi_minor_m: Fixed64::from_f64(b),
-                        area_m2: Fixed64::from_f64(nose_area),
-                        broadside_area_m2: Fixed64::from_f64(broad_area),
-                        inertia_factor: Fixed64::from_f64(0.42),
-                        cd_base: Fixed64::from_f64(0.14),
-                        cd_broadside: Fixed64::from_f64(0.58),
-                        cl_max: Fixed64::from_f64(0.20),
-                        magnus_scale: Fixed64::from_f64(0.45),
-                        spin_decay_rate: Fixed64::from_f64(0.08),
-                        re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * b) / AIR_VISCOSITY_PA_S),
-                        aero_model: AeroModel::FootballProlate,
-                    },
+                    ball: BallSpec::build(
+                        0.415, b, a, b, nose_area, broad_area, 0.42, 0.14, 0.58, 0.20, 0.45, 0.08,
+                        AeroModel::FootballProlate,
+                    ),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(54.865),
                         half_width_z: Fixed64::from_f64(24.38),
@@ -508,22 +517,10 @@ impl SportSpec {
                 Self {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface_kind),
-                    ball: BallSpec {
-                        mass_kg: Fixed64::from_f64(0.624),
-                        radius_m: Fixed64::from_f64(r),
-                        semi_major_m: Fixed64::from_f64(r),
-                        semi_minor_m: Fixed64::from_f64(r),
-                        area_m2: Fixed64::from_f64(area),
-                        broadside_area_m2: Fixed64::from_f64(area),
-                        inertia_factor: Fixed64::from_f64(0.6666667),
-                        cd_base: Fixed64::from_f64(0.47),
-                        cd_broadside: Fixed64::from_f64(0.47),
-                        cl_max: Fixed64::from_f64(0.28),
-                        magnus_scale: Fixed64::from_f64(0.65),
-                        spin_decay_rate: Fixed64::from_f64(0.14),
-                        re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * r) / AIR_VISCOSITY_PA_S),
-                        aero_model: AeroModel::StandardSphere,
-                    },
+                    ball: BallSpec::build(
+                        0.624, r, r, r, area, area, 0.6666667, 0.47, 0.47, 0.28, 0.65, 0.14,
+                        AeroModel::StandardSphere,
+                    ),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(14.325),
                         half_width_z: Fixed64::from_f64(7.62),

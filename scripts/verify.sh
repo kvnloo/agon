@@ -13,9 +13,13 @@ bash scripts/setup.sh --check
 echo "=== 3. Rust unit, invariant, FFI, and empirical physics tests ==="
 cargo test --release
 
-echo "=== 4. C-ABI header strict syntax check ==="
+echo "=== 4. C-ABI, Godot C++17, Unreal C++17 & Python native bindings check ==="
+cargo build --release -p agon
 cc -fsyntax-only -Wall -Wextra -Werror -x c crates/agon/include/agon.h
-echo "crates/agon/include/agon.h: ok"
+c++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror -x c++ bindings/godot/agon_gdextension_bridge.h
+c++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror -x c++ bindings/unreal/AgonWorldSubsystem.h
+python3 bindings/python/test_agon.py
+echo "C-ABI + Godot/Unreal C++17 + Python ctypes bindings: ok"
 
 echo "=== 5. Zero-GC JavaScript/ESM & AgonIR multi-backend tests ==="
 node --test packages/agon-ts/test/*.test.mjs

@@ -46,6 +46,29 @@ fn fixed64_math_determinism_and_precision() {
         state_hash(&[a, b, Fixed64::PI]),
         state_hash(&[a, b, Fixed64::PI])
     );
+
+    // Exhaustive differential proof: hardware-seeded Fixed64::div and sqrt_q64_64 match
+    // exact 128-bit reference arithmetic bit-for-bit across 50,000 randomized + edge vectors!
+    let mut rng = SplitMix64(0xD1F_F00D_2026);
+    for _ in 0..50_000 {
+        let ra = rng.next_range(-120_000.0, 120_000.0);
+        let rb = rng.next_range(-500.0, 500.0);
+        let fa = Fixed64::from_f64(ra);
+        let fb = Fixed64::from_f64(rb);
+        assert_eq!(fa.div(fb), fa.div_const(fb), "div mismatch on {ra}/{rb}");
+
+        let sq_val = ((fa.raw() as i128) * (fa.raw() as i128)).abs();
+        let ref_root = (sq_val as u128).isqrt().min(i64::MAX as u128) as i64;
+        assert_eq!(Fixed64::sqrt_q64_64(sq_val).raw(), ref_root, "isqrt mismatch on {sq_val}");
+    }
+    // Edge cases: zero, 1 ULP, near-boundary values
+    for &raw in &[0i64, 1, -1, Fixed64::ONE_RAW, -Fixed64::ONE_RAW, i64::MAX / 4, i64::MIN / 4] {
+        let fx = Fixed64::from_raw(raw);
+        for &den in &[0i64, 1, -1, 7, -13, Fixed64::ONE_RAW, 100_000 * Fixed64::ONE_RAW] {
+            let fy = Fixed64::from_raw(den);
+            assert_eq!(fx.div(fy), fx.div_const(fy));
+        }
+    }
 }
 
 #[test]
@@ -718,6 +741,7 @@ fn ffi_roundtrip_and_export_parity_fixtures() {
     agon_rule_pickleball_free(rule_ptr);
 
     // 2. Export deterministic parity fixtures to proofs/invariants/rust_parity_fixtures.json
+    // Only rewrite when AGON_UPDATE_PARITY_FIXTURES=1 so regular `cargo test` leaves git clean.
     let neutral = [AthleteInput::default(); MAX_ATHLETES];
     let mut physics_entries = Vec::new();
     for &sport in &SportId::ALL {

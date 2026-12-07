@@ -3,7 +3,7 @@
 **Agon** (*ἀγών* — the contest, the arena) is a deterministic, zero-allocation, **rate-agnostic (240 Hz – 10 kHz + frameless Cubic Hermite rendering) multi-sport physics and formally verified rule kernel** built for competitive games, sports analytics, and sim2real robotics.
 
 - **Zero runtime dependencies** in Rust (`crates/agon`, Q32.32 `Fixed64` arithmetic + FNV-1a state hashing) and JavaScript/TypeScript (`packages/agon-ts`, zero-GC typed arrays).
-- **Renderer-agnostic, rate-agnostic & hardware-aware**: embed directly in Rust, Godot 4.7 (GDExtension), Unreal (C++), Unity (C# P/Invoke), Swift (iOS), Kotlin/JNI (Android), or headless RL loops via [`agon.h`](crates/agon/include/agon.h). Supports hardware-negotiated simulation clocks (`WorldState::with_sim_hz`, `240–10,000 Hz` — `1,000 Hz` uses `0.076%` of a `1 ms` frame on Apple M5 Max), **frameless Cubic Hermite `C¹` continuous render evaluation** (`evaluate_continuous`, `0.115 mm` max error on a 150 mph serve at 1,000 Hz), live CPU ISA fingerprinting, a **Dual-Brain Router** (`hardware.rs`), bit-exact multi-core SoA batching (**12.92M steps/sec**), and our tinygrad-inspired **AgonIR** 5-target prototype (`tools/agon-ir/agon_ir.mjs`). See [`docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md`](docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md).
+- **Renderer-agnostic, rate-agnostic & hardware-aware**: embed directly in Rust, Godot 4.7 (GDExtension), Unreal 5 (C++), Unity (C# P/Invoke), iOS Swift (Metal 4), Android Kotlin (JNI), or Python (`ctypes`, `34M+ steps/sec`, zero wheel build) via [`agon.h`](crates/agon/include/agon.h) and [`bindings/`](bindings/README.md). Supports hardware-negotiated simulation clocks (`WorldState::with_sim_hz`, `240–10,000 Hz`), **frameless Cubic Hermite `C¹` render evaluation** (`evaluate_continuous`, `0.115 mm` max error on a 150 mph serve at 1,000 Hz), live CPU ISA fingerprinting, a **Dual-Brain Router** (`hardware.rs`), lock-free heterogeneous work-stealing SoA batching (**38.3M median / 45.2M peak bit-exact steps/sec** on Apple M5 Max), and our tinygrad-inspired **AgonIR** 5-target prototype (`tools/agon-ir/agon_ir.mjs`). See [`docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md`](docs/HARDWARE-AGNOSTIC-ARCHITECTURE.md).
 - **Formally verified rules & physics**: machine-checked in **Bend 2.0.40** (`24/24` laws), exhaustively proved across **150,714 reachable states & 2,090,346 transitions** (`22/22` invariants, Lean 4 certificate emitted), and tested with intentional sabotage negative controls that must fail.
 - **Empirically validated**: verified against published sports-science regimes (ITF Court Pace Rating, Brody/Cross/Lindsey tennis Magnus & bounce, Goff/Carré soccer drag crisis, Rae football spiral stability, Okubo/Hubbard basketball rim gear-effect).
 - **Built to grow**: add a new sport (Padel, Table Tennis, Badminton, Squash, Baseball, Golf, Volleyball, Cricket) in one pull request via [`sports/_template/`](sports/_template/).
@@ -14,11 +14,11 @@
 
 | Sport | Official Ruleset | Core Physics Model | 240 Hz Cost (Apple M5 Max) | 120 Hz Frame Share (2 substeps) |
 |---|---|---|---:|---:|
-| **Tennis** | ITF (1975–2026 Era Rules + 42-frame SI racket database) | 3D Magnus spin + Hard/Clay/Grass Coulomb friction + swept net CCD | `1,027 ns/step` | `0.025%` |
-| **Pickleball** | USAPA 2026 (Side-Out & Rally, explicit `PlayerId`, ATP vs net post, Best-of-N) | Perforated ball drag + NVZ & net-post CCD | `1,026 ns/step` | `0.025%` |
-| **Soccer** | FIFA Laws of the Game | Reynolds drag crisis (`Cd` drop) + Magnus curve + knuckleball vortex flutter | `771 ns/step` | `0.018%` |
-| **American Football** | NFL (4 downs, TD +6, PAT +1/+2, FG +3, Safety +2) | Prolate spheroid gyroscopic spiral vs broadside tumble + oblong bounce | `1,282 ns/step` | `0.031%` |
-| **Basketball** | NBA / FIBA (2pt/3pt/FT, 24s shot clock) | Rim torus backspin gear-effect + glass backboard CCD | `948 ns/step` | `0.023%` |
+| **Tennis** | ITF (1975–2026 Era Rules + 42-frame SI racket database) | 3D Magnus spin + Hard/Clay/Grass Coulomb friction + swept net CCD | `340 ns/step` | `0.008%` |
+| **Pickleball** | USAPA 2026 (Side-Out & Rally, explicit `PlayerId`, ATP vs net post, Best-of-N) | Perforated ball drag + NVZ & net-post CCD | `348 ns/step` | `0.008%` |
+| **Soccer** | FIFA Laws of the Game | Reynolds drag crisis (`Cd` drop) + Magnus curve + knuckleball vortex flutter | `387 ns/step` | `0.009%` |
+| **American Football** | NFL (4 downs, TD +6, PAT +1/+2, FG +3, Safety +2) | Prolate spheroid gyroscopic spiral vs broadside tumble + oblong bounce | `621 ns/step` | `0.015%` |
+| **Basketball** | NBA / FIBA (2pt/3pt/FT, 24s shot clock) | Rim torus backspin gear-effect + glass backboard CCD | `387 ns/step` | `0.009%` |
 
 See [`benches/LEADERBOARD.md`](benches/LEADERBOARD.md) for deterministic 100k-step hashes and open SIMD optimization targets.
 

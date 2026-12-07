@@ -32,7 +32,9 @@ extern "C" {
 #define AGON_PHASE_TERMINAL            2
 
 typedef struct AgonWorldHandle AgonWorldHandle;
+typedef struct AgonBatchHandle AgonBatchHandle;
 typedef struct AgonPickleballRuleHandle AgonPickleballRuleHandle;
+typedef struct AgonTennisRuleHandle AgonTennisRuleHandle;
 
 typedef struct AgonAthleteInputFfi {
     double move_x;
@@ -168,8 +170,45 @@ typedef struct AgonExecutionPlan {
     uint8_t bit_exact_guaranteed;
 } AgonExecutionPlan;
 
+typedef struct AgonTennisStateFfi {
+    uint8_t phase;
+    uint8_t points_0;
+    uint8_t points_1;
+    uint8_t games_0;
+    uint8_t games_1;
+    uint8_t sets_0;
+    uint8_t sets_1;
+    uint8_t in_tiebreak;
+    uint8_t server_team;
+    uint8_t winner;
+    uint8_t state_changed;
+    uint64_t state_hash;
+} AgonTennisStateFfi;
+
 AgonHardwareProfile agon_hardware_detect(void);
 AgonExecutionPlan agon_select_route(AgonHardwareProfile hw, AgonWorkloadRequest req);
+uint32_t agon_recommended_sim_hz(AgonHardwareProfile hw, uint32_t target_display_hz);
+uint32_t agon_negotiate_match_sim_hz(
+    AgonHardwareProfile hw_a, uint32_t display_a_hz,
+    AgonHardwareProfile hw_b, uint32_t display_b_hz
+);
+
+/* Multi-World Parallel SoA Batch C-ABI */
+AgonBatchHandle* agon_batch_new(uint8_t sport_id, uint8_t surface_id, uint32_t world_count, uint64_t base_seed);
+void agon_batch_free(AgonBatchHandle* handle);
+void agon_batch_launch_fan(
+    AgonBatchHandle* handle,
+    double px, double py, double pz,
+    double vx, double vy, double vz,
+    double wx, double wy, double wz
+);
+uint64_t agon_batch_step_auto(AgonBatchHandle* handle, uint32_t steps);
+uint64_t agon_batch_state_hash(const AgonBatchHandle* handle);
+
+/* Tennis ITF RuleKernel C-ABI */
+AgonTennisRuleHandle* agon_rule_tennis_new(uint8_t best_of_sets, uint8_t tiebreak_target, uint8_t final_set_tiebreak);
+void agon_rule_tennis_free(AgonTennisRuleHandle* handle);
+AgonTennisStateFfi agon_rule_tennis_point(AgonTennisRuleHandle* handle, uint8_t team);
 
 #ifdef __cplusplus
 }
