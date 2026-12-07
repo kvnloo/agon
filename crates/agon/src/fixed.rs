@@ -103,35 +103,43 @@ impl Fixed64 {
         self.0 >> Self::FRAC_BITS
     }
 
-    /// Saturating fixed-point addition.
+    /// Saturating fixed-point addition (off-path cold saturation keeps `adds` 1-cycle on hot path).
     #[inline(always)]
     pub const fn add(self, rhs: Self) -> Self {
-        Self(self.0.saturating_add(rhs.0))
+        let (res, ovf) = self.0.overflowing_add(rhs.0);
+        if ovf {
+            add_sub_sat_cold(res)
+        } else {
+            Self(res)
+        }
     }
 
-    /// Saturating fixed-point subtraction.
+    /// Saturating fixed-point subtraction (off-path cold saturation keeps `subs` 1-cycle on hot path).
     #[inline(always)]
     pub const fn sub(self, rhs: Self) -> Self {
-        Self(self.0.saturating_sub(rhs.0))
+        let (res, ovf) = self.0.overflowing_sub(rhs.0);
+        if ovf {
+            add_sub_sat_cold(res)
+        } else {
+            Self(res)
+        }
     }
 
     /// Fixed-point Q32.32 multiplication via rounded 128-bit intermediate.
     ///
-    /// Uses a single branchless rounding bias `((prod >> 127) << 32) | (1 << 31)` which equals
-    /// `+(1 << 31)` for `prod >= 0` and `-(1 << 31)` for `prod < 0`, plus a single-instruction
-    /// sign-extension overflow check `(r as i128) == rounded`. Bit-identical for all `2^128` pairs.
+    /// Bit-identical for all `2^128` pairs; uses single-instruction `i32` sign-extension check on
+    /// `hi_sum` with cold out-of-line saturation so `extr` feeds dependent ops with zero `csel` latency.
     #[inline(always)]
     pub const fn mul(self, rhs: Self) -> Self {
         let prod = (self.0 as i128) * (rhs.0 as i128);
         let sign = prod >> 127; // 0 if prod >= 0, -1 if prod < 0
         let bias = (sign << Self::FRAC_BITS) | (1_i128 << 31);
-        let rounded = (prod + bias) >> Self::FRAC_BITS;
-        let r = rounded as i64;
-        if (r as i128) == rounded {
-            Self(r)
-        } else {
-            Self(i64::MAX ^ ((rounded >> 127) as i64))
+        let rounded_sum = prod + bias;
+        let hi_sum = (rounded_sum >> 64) as i64;
+        if (hi_sum as i32 as i64) != hi_sum {
+            return mul_sat_cold(hi_sum);
         }
+        Self((rounded_sum >> Self::FRAC_BITS) as i64)
     }
 
     /// Fixed-point Q32.32 division via exact hardware-seeded integer quotient verification.
@@ -161,33 +169,39 @@ impl Fixed64 {
             return Self(signed_clamp_u64(q, neg));
         }
 
-        // Fast hardware FDIV-seeded + exact u64*u64->u128 bracket check (zero __divti3 / __fixunsdfti!)
-        let est_f = (ua as f64) * 4_294_967_296.0_f64 / (ub as f64);
-        if est_f < 1_125_899_906_842_624.0_f64 {
-            // Exact quotient < 2^50 (covers |q| < 262,144 in Q32.32 — 100% of physical sports math)
-            let num = (ua as u128) << 32;
-            let d = ub as u128;
-            let mut q = est_f as u64;
-            let mut prod = (q as u128) * d;
-            if prod > num {
-                loop {
-                    q -= 1;
-                    prod -= d;
-                    if prod <= num {
-                        break;
-                    }
+        // Fast hardware FDIV-seeded path with exact 64-bit wrapping residual (zero umulh, zero loops!).
+        // When ua, ub < 2^53, both f64 casts and * 2^32 are exact, so IEEE-754 monotonicity guarantees
+        // q = floor(RN(ua*2^32 / ub)) is strictly in {q_exact, q_exact + 1} for est_f < 2^50.
+        // Thus (ua*2^32 - q*ub) lies in [-ub, ub) with |rem| < 2^53 < 2^63, recoverable in 64 bits.
+        if (ua | ub) < (1_u64 << 53) {
+            let est_f = (ua as f64) * 4_294_967_296.0_f64 / (ub as f64);
+            if est_f < 1_125_899_906_842_624.0_f64 {
+                let q = est_f as u64;
+                let rem = (ua << 32).wrapping_sub(q.wrapping_mul(ub)) as i64;
+                if rem < 0 {
+                    return div_dec_cold(q, neg);
                 }
-            } else {
-                while num - prod >= d {
-                    q += 1;
-                    prod += d;
-                }
+                let qi = q as i64;
+                return Self(if neg { -qi } else { qi });
             }
-            let qi = q as i64;
-            return Self(if neg { -qi } else { qi });
         }
 
-        div_cold(self, rhs)
+        div_u128_cold(self, rhs, ua, ub, neg)
+    }
+
+    /// Bit-exact Q32.32 reciprocal: identical to `Fixed64::ONE.div(self)` for all `2^64` inputs.
+    ///
+    /// Uses a single 64-bit hardware `UDIV` of `u64::MAX` plus `is_power_of_two()` carry (`2^64`
+    /// divides `ub` iff `ub` is a power of two). Zero `u128`, zero `f64`, zero `MSUB`.
+    #[inline(always)]
+    pub const fn recip_exact(self) -> Self {
+        let ub = self.0.unsigned_abs();
+        if ub <= 2 {
+            return if self.0 < 0 { Self::MIN } else { Self::MAX };
+        }
+        let q = (u64::MAX / ub) + (ub.is_power_of_two() as u64);
+        let qi = q as i64;
+        Self(if self.0 < 0 { -qi } else { qi })
     }
 
     /// Bit-exact Q32.32 multiplication by `Fixed64::TWO` without a 128-bit multiply.
@@ -250,10 +264,14 @@ impl Fixed64 {
     /// (`r^2 <= n < (r + 1)^2`) so results are **bit-for-bit identical** to `u128::isqrt()`.
     #[inline(always)]
     pub fn sqrt_q64_64(val_q64_64: i128) -> Self {
+        let u = val_q64_64 as u128;
+        if (u >> 100) == 0 {
+            return Self(isqrt_lt100(u) as i64);
+        }
         if val_q64_64 <= 0 {
             return Self::ZERO;
         }
-        let root = fast_isqrt_u128(val_q64_64 as u128);
+        let root = fast_isqrt_u128(u);
         Self(root.min(i64::MAX as u64) as i64)
     }
 
@@ -367,8 +385,72 @@ fn cos_core(x: Fixed64) -> Fixed64 {
 
 #[cold]
 #[inline(never)]
-fn div_cold(a: Fixed64, b: Fixed64) -> Fixed64 {
+const fn add_sub_sat_cold(wrapped: i64) -> Fixed64 {
+    Fixed64((wrapped >> 63) ^ i64::MIN)
+}
+
+#[cold]
+#[inline(never)]
+const fn mul_sat_cold(hi_sum: i64) -> Fixed64 {
+    Fixed64(i64::MAX ^ (hi_sum >> 63))
+}
+
+#[cold]
+#[inline(never)]
+const fn div_dec_cold(q: u64, neg: bool) -> Fixed64 {
+    let qi = (q - 1) as i64;
+    Fixed64(if neg { -qi } else { qi })
+}
+
+#[cold]
+#[inline(never)]
+fn div_u128_cold(a: Fixed64, b: Fixed64, ua: u64, ub: u64, neg: bool) -> Fixed64 {
+    let est_f = (ua as f64) * 4_294_967_296.0_f64 / (ub as f64);
+    if est_f < 1_125_899_906_842_624.0_f64 {
+        let num = (ua as u128) << 32;
+        let d = ub as u128;
+        let mut q = est_f as u64;
+        let mut prod = (q as u128) * d;
+        if prod > num {
+            loop {
+                q -= 1;
+                prod -= d;
+                if prod <= num {
+                    break;
+                }
+            }
+        } else {
+            while num - prod >= d {
+                q += 1;
+                prod += d;
+            }
+        }
+        let qi = q as i64;
+        return Fixed64(if neg { -qi } else { qi });
+    }
     a.div_const(b)
+}
+
+#[cold]
+#[inline(never)]
+fn isqrt_fix_cold(n: u128, r0: u64) -> u64 {
+    let sq = (r0 as u128) * (r0 as u128);
+    if sq > n { r0 - 1 } else { r0 + 1 }
+}
+
+/// Fast exact `floor(sqrt(n))` for `n < 2^100` using a single 64-bit wrapping residual check
+/// (`lo - r^2` exact in `i64` since `|n - r^2| < 2^52`), zero `umulh`, zero inline loops.
+#[inline(always)]
+pub(crate) fn isqrt_lt100(n: u128) -> u64 {
+    let lo = n as u64;
+    let hi = (n >> 64) as u64;
+    let nf = (hi as f64) * 18_446_744_073_709_551_616.0_f64 + (lo as f64);
+    let r = nf.sqrt() as u64;
+    let d = lo.wrapping_sub(r.wrapping_mul(r));
+    if d > (r << 1) {
+        return isqrt_fix_cold(n, r);
+    }
+    r
 }
 
 #[cold]
@@ -595,7 +677,7 @@ impl Vec3Fixed {
 
     #[inline(always)]
     pub fn div_scalar(self, s: Fixed64) -> Self {
-        let inv = Fixed64::ONE.div(s);
+        let inv = s.recip_exact();
         self.scale(inv)
     }
 
@@ -661,6 +743,13 @@ impl Vec3Fixed {
 
     #[inline(always)]
     pub fn norm(self) -> Fixed64 {
+        let px = ((self.x.0 as i128) * (self.x.0 as i128)) as u128;
+        let py = ((self.y.0 as i128) * (self.y.0 as i128)) as u128;
+        let pz = ((self.z.0 as i128) * (self.z.0 as i128)) as u128;
+        let n = px + py + pz;
+        if (n >> 100) == 0 {
+            return Fixed64(isqrt_lt100(n) as i64);
+        }
         Fixed64::sqrt_q64_64(self.norm_sq_q64_64())
     }
 

@@ -1388,6 +1388,9 @@ pub(crate) fn step_athletes(
 
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
     let mut pending_offside_snapshot: Option<(u8, u8)> = None;
+    let runoff_x = arena.half_length_x + Fixed64::from_int(3);
+    let runoff_z = arena.half_width_z + Fixed64::from_int(3);
+    let dt_nonneg = dt.0 >= 0;
 
     for idx in 0..active_n {
         let a = &mut world.athletes[idx];
@@ -1444,14 +1447,10 @@ pub(crate) fn step_athletes(
                         sq as i128
                     })
                 };
-                if mag > Fixed64::ONE {
-                    let inv = Fixed64::ONE.div(mag);
+                if mag > Fixed64::EPSILON {
+                    let inv = mag.recip_exact();
                     let u = Vec3Fixed::new(mx.mul(inv), Fixed64::ZERO, mz.mul(inv));
-                    (u, u, true)
-                } else if mag > Fixed64::EPSILON {
-                    let inv = Fixed64::ONE.div(mag);
-                    let u = Vec3Fixed::new(mx.mul(inv), Fixed64::ZERO, mz.mul(inv));
-                    (mv, u, true)
+                    (if mag > Fixed64::ONE { u } else { mv }, u, true)
                 } else {
                     (mv, Vec3Fixed::ZERO, false)
                 }
@@ -1540,10 +1539,20 @@ pub(crate) fn step_athletes(
 
         // Integrate athlete position within arena runoff bounds (XZ-only locomotion)
         if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
-            let runoff_x = arena.half_length_x + Fixed64::from_int(3);
-            let runoff_z = arena.half_width_z + Fixed64::from_int(3);
-            a.pos.x = (a.pos.x + a.vel.x * dt).clamp(-runoff_x, runoff_x);
-            a.pos.z = (a.pos.z + a.vel.z * dt).clamp(-runoff_z, runoff_z);
+            if !(dt_nonneg
+                && runoff_x.0 >= 0
+                && ((a.pos.x == runoff_x && a.vel.x.0 > 0)
+                    || (a.pos.x == -runoff_x && a.vel.x.0 < 0)))
+            {
+                a.pos.x = (a.pos.x + a.vel.x * dt).clamp(-runoff_x, runoff_x);
+            }
+            if !(dt_nonneg
+                && runoff_z.0 >= 0
+                && ((a.pos.z == runoff_z && a.vel.z.0 > 0)
+                    || (a.pos.z == -runoff_z && a.vel.z.0 < 0)))
+            {
+                a.pos.z = (a.pos.z + a.vel.z * dt).clamp(-runoff_z, runoff_z);
+            }
         }
 
         // Carrier pass / shot release (team sports when this athlete possesses the ball)
@@ -1695,6 +1704,8 @@ pub(crate) fn step_athletes(
 ///
 /// Returns the closest opposing athlete ID that physically collided with the active ball carrier
 /// (`u8::MAX` if none) for Football/Soccer tackle contact resolution.
+#[cold]
+#[inline(never)]
 fn resolve_athlete_collisions_and_screens(
     world: &mut WorldState,
     obs: &mut WorldObservation,
@@ -1867,6 +1878,8 @@ fn resolve_athlete_collisions_and_screens(
 }
 
 /// Resolve deterministic opponent tackle / dispossession / steal contacts against the active ball carrier.
+#[cold]
+#[inline(never)]
 fn resolve_tackle_and_steal_contacts(
     world: &mut WorldState,
     controls: &[AthleteInput; MAX_ATHLETES],
@@ -1980,6 +1993,8 @@ fn resolve_tackle_and_steal_contacts(
 }
 
 /// Update ball kinematics smoothly while possessed/dribbled by `world.ball.carrier_id`.
+#[cold]
+#[inline(never)]
 fn step_carried_ball(world: &mut WorldState) {
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
     let cid = world.ball.carrier_id as usize;
@@ -2295,7 +2310,14 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
         let dw4 = wz4 * neg_decay;
         let w_out_z = wz1 + (dw1 + (dw2 + dw3).mul_two() + dw4) * sixth_dt;
 
-        let eval_z = |vel: Vec3Fixed, wz: Fixed64| -> Vec3Fixed {
+        #[inline(always)]
+        fn eval_z_stage(
+            drag_k: Fixed64,
+            radius_m: Fixed64,
+            magnus_k_r: Fixed64,
+            vel: Vec3Fixed,
+            wz: Fixed64,
+        ) -> Vec3Fixed {
             let v_norm = vel.norm();
             let mut ax = Fixed64::ZERO;
             let mut ay = -Fixed64::GRAVITY;
@@ -2315,20 +2337,106 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
                 }
             }
             Vec3Fixed::new(ax, ay, az)
-        };
+        }
 
-        let a1 = eval_z(v0, wz1);
+        let a1 = eval_z_stage(drag_k, radius_m, magnus_k_r, v0, wz1);
         let v2 = v0 + a1.scale(half_dt);
-        let a2 = eval_z(v2, wz2);
+        let a2 = eval_z_stage(drag_k, radius_m, magnus_k_r, v2, wz2);
         let v3 = v0 + a2.scale(half_dt);
-        let a3 = eval_z(v3, wz3);
+        let a3 = eval_z_stage(drag_k, radius_m, magnus_k_r, v3, wz3);
         let v4 = v0 + a3.scale(dt);
-        let a4 = eval_z(v4, wz4);
+        let a4 = eval_z_stage(drag_k, radius_m, magnus_k_r, v4, wz4);
         let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
         let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
         return (
             v0 + dv,
             Vec3Fixed::new(Fixed64::ZERO, Fixed64::ZERO, w_out_z),
+            o0,
+            dp,
+        );
+    }
+
+    // 2D XZ spin (wy == 0 — exact after flat-ground bounce in Tennis/Pickleball/Padel/TT/Basketball):
+    // Eliminates wy RK4 + 2 of 6 cross-product multiplies per stage, 100% bit-exact.
+    if w0.y.0 == 0 {
+        let wx1 = w0.x;
+        let wz1 = w0.z;
+        let dwx1 = wx1 * neg_decay;
+        let dwz1 = wz1 * neg_decay;
+        let wx2 = wx1 + dwx1 * half_dt;
+        let wz2 = wz1 + dwz1 * half_dt;
+        let dwx2 = wx2 * neg_decay;
+        let dwz2 = wz2 * neg_decay;
+        let wx3 = wx1 + dwx2 * half_dt;
+        let wz3 = wz1 + dwz2 * half_dt;
+        let dwx3 = wx3 * neg_decay;
+        let dwz3 = wz3 * neg_decay;
+        let wx4 = wx1 + dwx3 * dt;
+        let wz4 = wz1 + dwz3 * dt;
+        let dwx4 = wx4 * neg_decay;
+        let dwz4 = wz4 * neg_decay;
+        let w_out_x = wx1 + (dwx1 + (dwx2 + dwx3).mul_two() + dwx4) * sixth_dt;
+        let w_out_z = wz1 + (dwz1 + (dwz2 + dwz3).mul_two() + dwz4) * sixth_dt;
+
+        let sq2 = |a: Fixed64, b: Fixed64| -> i128 {
+            let p = ((a.0 as i128) * (a.0 as i128)) as u128
+                + ((b.0 as i128) * (b.0 as i128)) as u128;
+            if p > (i128::MAX as u128) {
+                i128::MAX
+            } else {
+                p as i128
+            }
+        };
+        let wn = crate::simd_q32::sqrt_q64_64_x4_raw([
+            sq2(wx1, wz1),
+            sq2(wx2, wz2),
+            sq2(wx3, wz3),
+            sq2(wx4, wz4),
+        ]);
+
+        #[inline(always)]
+        fn eval_xz_stage(
+            drag_k: Fixed64,
+            radius_m: Fixed64,
+            magnus_k_r: Fixed64,
+            vel: Vec3Fixed,
+            wx: Fixed64,
+            wz: Fixed64,
+            w_norm: Fixed64,
+        ) -> Vec3Fixed {
+            let v_norm = vel.norm();
+            let mut ax = Fixed64::ZERO;
+            let mut ay = -Fixed64::GRAVITY;
+            let mut az = Fixed64::ZERO;
+            if v_norm > Fixed64::EPSILON {
+                let drag_scalar = drag_k * v_norm;
+                ax -= vel.x * drag_scalar;
+                ay -= vel.y * drag_scalar;
+                az -= vel.z * drag_scalar;
+                if w_norm > Fixed64::EPSILON {
+                    let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
+                    let magnus_coeff = magnus_k_r * (v_norm / denom);
+                    // (wx, 0, wz) x (vx, vy, vz) = (-(wz*vy), wz*vx - wx*vz, wx*vy) — bit-exact!
+                    ax += (-(wz * vel.y)) * magnus_coeff;
+                    ay += (wz * vel.x - wx * vel.z) * magnus_coeff;
+                    az += (wx * vel.y) * magnus_coeff;
+                }
+            }
+            Vec3Fixed::new(ax, ay, az)
+        }
+
+        let a1 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v0, wx1, wz1, wn[0]);
+        let v2 = v0 + a1.scale(half_dt);
+        let a2 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v2, wx2, wz2, wn[1]);
+        let v3 = v0 + a2.scale(half_dt);
+        let a3 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v3, wx3, wz3, wn[2]);
+        let v4 = v0 + a3.scale(dt);
+        let a4 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v4, wx4, wz4, wn[3]);
+        let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
+        let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
+        return (
+            v0 + dv,
+            Vec3Fixed::new(w_out_x, Fixed64::ZERO, w_out_z),
             o0,
             dp,
         );
@@ -3490,7 +3598,14 @@ fn swept_horizontal_cylinder_xy(
 /// - Rim backspin tangential gear-effect ("shooter's bounce")
 /// - Deterministic oblong football bounce perturbation (clamped so `KE_after <= KE_before`)
 fn apply_passive_bounce(world: &mut WorldState, impact: ImpactHit) {
-    let mut n = impact.normal.normalized();
+    let mut n = if impact.normal.x.0 == 0
+        && impact.normal.y.0 == Fixed64::ONE_RAW
+        && impact.normal.z.0 == 0
+    {
+        impact.normal
+    } else {
+        impact.normal.normalized()
+    };
     if n.norm_sq() == Fixed64::ZERO {
         n = Vec3Fixed::UNIT_Y;
     }
