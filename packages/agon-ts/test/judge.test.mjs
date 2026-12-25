@@ -18,6 +18,7 @@ const codes = r => Object.keys(r.by).sort(), shift = (f, i, d) => { for (let q =
 test('a clean walk has no findings', () => { const r = run(walk()); assert.deepEqual(r.findings, []); assert.equal(r.score, 1); });
 test('teleporting player', () => { const F = walk(); F.slice(60).forEach(f => shift(f, 0, 3)); const r = run(F); assert.deepEqual(codes(r), ['teleport']); near(r.findings[0].t0, [59 / 30, 2]); });
 test('vanishing and coming back somewhere else is still a teleport', () => { const F = walk(); F.slice(60).forEach(f => shift(f, 0, 8)); F.splice(50, 20); assert.deepEqual(codes(run(F)), ['body_missing', 'teleport']); });
+test('an edit in the video is not a teleport, but a jump elsewhere still is', () => { const F = walk(); F.slice(60).forEach(f => shift(f, 0, 8)); F.splice(50, 20); assert.deepEqual(codes(run(F, { cuts: [2] })), ['body_missing']); assert.deepEqual(codes(run(F, { cuts: [3] })), ['body_missing', 'teleport']); });
 test('knee bent backwards', () => { const F = walk(); for (let i = 40; i < 50; i++) F[i].p[25 * 3 + 2] += 0.2; const r = run(F, { limits: { bone: 1, leg: 99 } }); assert.deepEqual(codes(r), ['joint_backwards']); assert.equal(r.findings[0].part, 'left knee'); });
 test('stretched forearm and snapping wrist', () => { const F = walk(); F[70].p[16 * 3 + 1] += 0.9; assert.deepEqual(codes(run(F)), ['bone_length', 'limb_speed']); });
 test('frozen body', () => { const F = walk(); for (let i = 41; i < 71; i++) F[i].p = F[40].p.slice(); F.slice(71).forEach(f => shift(f, 0, -1)); assert.deepEqual(codes(run(F)), ['frozen']); });

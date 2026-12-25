@@ -30,10 +30,11 @@ export function kneeBehind(p, h, k, a) {
 /**
  * s = { players: [{ name, frames: [{ t, p }] }], flights: [{ t0, t1, q }], flight(f, dt) -> [x, y, z], play: [[t0, t1]], sport }
  * play = the spans in which everyone and the ball should be visible. Speed and anatomy are checked everywhere.
+ * cuts = times where the video itself was edited. Nothing moved between the two sides, so speed is not measured across one; missing time still counts.
  * ball: false when the session never tracked a ball at all, which is reported once and not scored as if it had vanished.
  */
 export function judge(s) {
-  const sport = s.sport ?? SPORT_TENNIS, L = { ...JUDGE_LIMITS[sport], ...s.limits }, spec = SPORT_SPECS[sport], play = s.play || [], found = [], open = new Map();
+  const sport = s.sport ?? SPORT_TENNIS, L = { ...JUDGE_LIMITS[sport], ...s.limits }, spec = SPORT_SPECS[sport], play = s.play || [], split = (a, b) => (s.cuts || []).some(c => c > a && c <= b), found = [], open = new Map();
   if (!JUDGE_LIMITS[sport]) throw new Error(`No judge limits for sport ${sport} yet`);
   // consecutive bad frames of one kind on one body part are one finding, carrying the worst value
   const add = (code, who, part, t0, t1, value, limit) => {
@@ -52,7 +53,7 @@ export function judge(s) {
       BONES.forEach(([a, b, part], k) => { const d = Math.abs(dist(p, a, b) / own[k] - 1); if (d > L.bone) add('bone_length', name, part, f.t, f.t, d, L.bone); });
       for (const [h, k, a, part] of KNEES) { const d = kneeBehind(p, h, k, a); if (d > L.bend) add('joint_backwards', name, part, f.t, f.t, d, L.bend); }
       if (!i) return;
-      const o = F[i - 1], dt = f.t - o.t; if (!(dt > 0)) return;
+      const o = F[i - 1], dt = f.t - o.t; if (!(dt > 0)) return; if (split(o.t, f.t)) { if (o.t - still > L.freeze) add('frozen', name, 'body', still, o.t, o.t - still, L.freeze); still = f.t; return; }
       const H = hips(p), G = hips(o.p), go = Math.hypot(H[0] - G[0], H[2] - G[2]) / dt;
       // the same speed limit applies across a hole: vanishing here and returning over there is still a teleport
       if (go > L.run) add('teleport', name, dt > 0.2 ? 'across a gap' : 'hips', o.t, f.t, go, L.run);
@@ -79,7 +80,7 @@ export function judge(s) {
         const p = s.flight(f, Math.min(u, d)); if (p[1] < -L.sink) add('ball_underground', 'ball', 'path', f.t0 + u, f.t0 + u, p[1], -L.sink);
         if (was && was[2] * p[2] < 0) { const k = was[2] / (was[2] - p[2]), x = was[0] + (p[0] - was[0]) * k, y = was[1] + (p[1] - was[1]) * k, h = netHeightAt(spec, x); if (Math.abs(x) < spec.netPostX && y < h - 0.06) add('ball_through_net', 'ball', 'net', f.t0 + u, f.t0 + u, y, h); } was = p;
       }
-      const n = fl[i + 1]; if (!n) return; const gap = n.t0 - f.t1, e = s.flight(f, d), away = len(sub(n.q.slice(0, 3), e));
+      const n = fl[i + 1]; if (!n || split(f.t1, n.t0)) return; const gap = n.t0 - f.t1, e = s.flight(f, d), away = len(sub(n.q.slice(0, 3), e));
       if (gap < 0.05 ? away > L.seam : away / gap > L.ball) add('ball_teleport', 'ball', gap < 0.05 ? 'seam' : 'across a gap', f.t1, n.t0, away, gap < 0.05 ? L.seam : L.ball * gap);
     });
     for (const [p, q] of play) { let t = p; for (const [x, y] of [...fl.filter(f => f.t1 > p && f.t0 < q).map(f => [f.t0, f.t1]), [q, q]]) { if (x - t > L.ballGap) add('ball_missing', 'ball', `hole ${r2(t)}`, t, x, x - t, L.ballGap); t = Math.max(t, y); } }
