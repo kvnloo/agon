@@ -7,7 +7,7 @@ import { SPORT_SPECS, SPORT_TENNIS, SPORT_PICKLEBALL, netHeightAt } from './spor
 // Match peaks: running about 6 m/s (Australian Open Hawk-Eye); serving wrist 10.7, elbow 7.9 m/s (WTA in-match, Frontiers 2026).
 const RACKET = { run: 9, wrist: 22, elbow: 16, leg: 16, bone: 0.12, bend: 0.08, hole: 1.5, blink: 0.4, freeze: 0.5, twin: 0.3, sink: 0.08, reach: 3.2, seam: 0.35, ballGap: 0.25 };
 export const JUDGE_LIMITS = { [SPORT_TENNIS]: { ...RACKET, ball: 75 }, [SPORT_PICKLEBALL]: { ...RACKET, ball: 35 } };
-// Cost of one finding. Missing time is charged by the second, so hiding a body never beats fixing it.
+// Cost of one finding. Missing time is charged by the second, but deleting a body that flickers can still lower the cost: cap missing seconds too.
 export const JUDGE_COST = { teleport: 5, twin: 3, limb_speed: 1, bone_length: 2, joint_backwards: 2, frozen: 1, underground: 1, blink: 1, body_missing: 2, ball_missing: 1, ball_teleport: 3, ball_speed: 3, ball_through_net: 3, ball_underground: 2 };
 const PER_SECOND = new Set(['body_missing', 'ball_missing', 'frozen', 'twin']);
 
