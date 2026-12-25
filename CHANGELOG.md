@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Judge (`packages/agon-ts/src/judge.js`):** says whether a reconstruction of real play could have happened. Reports teleports, impossible limb speed, backward knees, changing bone length, frozen or doubled players, and a lost, jumping or impossible ball, each with its time, measured value and limit. Tennis and pickleball; other sports are refused until they have limits.
+
+---
+
 ## [0.2.0] - 2026-12-07
 
 ### Highlights
