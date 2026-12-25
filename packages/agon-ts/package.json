@@ -16,7 +16,8 @@
     "./equipment": "./src/equipment.js",
     "./world": "./src/world.js",
     "./rules": "./src/rules.js",
-    "./pacing": "./src/pacing.js"
+    "./pacing": "./src/pacing.js",
+    "./judge": "./src/judge.js"
   },
   "files": [
     "src/**/*.js",
