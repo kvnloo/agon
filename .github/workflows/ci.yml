@@ -50,6 +50,9 @@ jobs:
       - name: Bend 2.0.40 machine-checked proofs (24 laws + 2 sabotages)
         run: node proofs/bend/verify_bend.mjs
 
+      - name: Motion laws
+        run: bash proofs/motion/verify.sh
+
   perf-trend:
     name: Benchmark Trend (Non-Gating)
     runs-on: ubuntu-latest

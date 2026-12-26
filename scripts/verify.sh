@@ -38,6 +38,7 @@ if [ ! -x ".tools/bend/bend/bin/bend" ]; then
   bash scripts/install-bend.sh
 fi
 node proofs/bend/verify_bend.mjs
+bash proofs/motion/verify.sh
 
 echo "=== 9. Non-authoritative GPU batch compute benchmark & Determinism Firewall ==="
 cargo run --release -p agon-gpu --bin agon-gpu-bench -- --quick
