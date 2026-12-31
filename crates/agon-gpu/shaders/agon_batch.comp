@@ -113,6 +113,14 @@ layout(std430, binding = 0) readonly buffer ParamsBuf {
     float wall_mu_glass;
     float wall_cor_mesh;
     float wall_mu_mesh;
+    float magnus_spin_floor;
+    float backspin_cl_scale;
+    float bounce_reference_speed;
+    float bounce_mid_speed;
+    float bounce_high_speed;
+    float bounce_mid_cor_ratio;
+    float bounce_high_cor_ratio;
+    float bounce_tangential_cor;
 } params;
 
 struct GpuWorldState {
@@ -222,10 +230,13 @@ BallDeriv eval_ball_deriv(vec3 vel, vec3 omega, vec3 ori, uint tick, uint rng_se
         accel -= vel * drag_scalar;
 
         if (w_norm > EPS && params.aero_model != 4u) {
-            float floor_s = (params.aero_model == 6u) ? 0.18 : 0.45;
+            float floor_s = (params.aero_model == 6u) ? 0.18 : params.magnus_spin_floor;
             float denom = params.radius_m * w_norm + floor_s * v_norm;
             float magnus_coeff = params.magnus_k_r * (v_norm / denom);
-            accel += cross(omega, vel) * magnus_coeff;
+            vec3 lift = cross(omega, vel);
+            float upward_share = clamp(lift.y / (w_norm * v_norm), 0.0, 1.0);
+            float lift_scale = 1.0 - (1.0 - params.backspin_cl_scale) * upward_share;
+            accel += lift * (magnus_coeff * lift_scale);
             if (params.aero_model == 5u) {
                 vec3 v_hat = vel / v_norm;
                 float o_dot_v = dot(ori, v_hat);
@@ -281,6 +292,16 @@ void consider_hit(inout ImpactHit best, ImpactHit cand) {
     if (cand.hit && (!best.hit || cand.toi < best.toi)) {
         best = cand;
     }
+}
+
+float ground_restitution_scale(float speed) {
+    if (params.bounce_high_speed == 0.0) return 1.0;
+    if (speed <= params.bounce_mid_speed) {
+        float t = (speed - params.bounce_reference_speed) / (params.bounce_mid_speed - params.bounce_reference_speed);
+        return 1.0 + (params.bounce_mid_cor_ratio - 1.0) * clamp(t, 0.0, 1.0);
+    }
+    float t = (speed - params.bounce_mid_speed) / (params.bounce_high_speed - params.bounce_mid_speed);
+    return params.bounce_mid_cor_ratio + (params.bounce_high_cor_ratio - params.bounce_mid_cor_ratio) * clamp(t, 0.0, 1.0);
 }
 
 ImpactHit swept_ground(vec3 p0, vec3 p1, vec3 vel) {
@@ -702,7 +723,10 @@ void apply_passive_bounce(
     }
 
     float vn_eff = dot(vel, n);
-    float e = clamp(impact.cor, 0.0, 1.0);
+    bool ground = impact.kind == COL_GROUND;
+    float cor = ground ? impact.cor * ground_restitution_scale(-vn_eff) : impact.cor;
+    float tangential_cor = ground ? params.bounce_tangential_cor : 0.0;
+    float e = clamp(cor, 0.0, 1.0);
     float mu = max(impact.mu, 0.0);
     float r = params.radius_m;
     float alpha = params.inertia_factor;
@@ -720,7 +744,7 @@ void apply_passive_bounce(
     vec3 w_out = omega;
     if (slip_norm > EPS) {
         float roll_gain = alpha / (1.0 + alpha);
-        float max_roll_dv = slip_norm * roll_gain;
+        float max_roll_dv = slip_norm * roll_gain * (1.0 + tangential_cor);
         float coulomb_cap = mu * (1.0 + e) * (-vn_eff);
         float dv_mag = min(max_roll_dv, coulomb_cap);
         vec3 dv_t = (v_slip / slip_norm) * (-dv_mag);

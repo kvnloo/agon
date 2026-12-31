@@ -6,6 +6,40 @@ use crate::physics::{CollisionKind, WorldObservation, WorldState};
 
 const FOOT_RADIUS: Fixed64 = Fixed64::from_raw(601_295_421); // 0.14 m foot collider
 
+/// Observed serve mechanics under USA Pickleball Rules 7.C–7.D.
+/// Distances and velocities use SI units. The top of the paddle head may be level with the wrist.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PickleballServeMotion {
+    Volley {
+        paddle_vertical_velocity: Fixed64,
+        ball_height: Fixed64,
+        waist_height: Fixed64,
+        paddle_head_height: Fixed64,
+        wrist_height: Fixed64,
+    },
+    Drop {
+        /// True when the ball was released naturally, without upward or downward propulsion.
+        natural_release: bool,
+        /// This profile uses the project’s single-bounce constraint. Rule 7.D.3 permits more.
+        bounces_before_contact: u8,
+    },
+}
+
+impl PickleballServeMotion {
+    pub fn is_legal(self) -> bool {
+        match self {
+            Self::Volley {
+                paddle_vertical_velocity, ball_height, waist_height, paddle_head_height, wrist_height,
+            } => paddle_vertical_velocity > Fixed64::ZERO
+                && ball_height < waist_height
+                && paddle_head_height <= wrist_height,
+            Self::Drop { natural_release, bounces_before_contact } => {
+                natural_release && bounces_before_contact == 1
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RacketObservation {
     Strike {
@@ -13,6 +47,15 @@ pub enum RacketObservation {
         team: u8,
         foot_x: Fixed64,
         foot_z: Fixed64,
+    },
+    /// First-strike evidence including the observed service motion. Ordinary Strike remains
+    /// available for replay feeds that only report contact and foot position.
+    PickleballServeStrike {
+        player: PlayerId,
+        team: u8,
+        foot_x: Fixed64,
+        foot_z: Fixed64,
+        motion: PickleballServeMotion,
     },
     Ground {
         x: Fixed64,
@@ -396,6 +439,8 @@ impl Pickleball2026RuleProfile {
                 team,
                 foot_x,
                 foot_z,
+            } | RacketObservation::PickleballServeStrike {
+                player, team, foot_x, foot_z, ..
             } => {
                 if self.player_team(player) != Some(team) {
                     return unchanged(next);
@@ -403,6 +448,11 @@ impl Pickleball2026RuleProfile {
                 if next.last_hitting_team.is_none() {
                     if team != next.serving_team {
                         return unchanged(next);
+                    }
+                    if let RacketObservation::PickleballServeStrike { motion, .. } = obs {
+                        if !motion.is_legal() {
+                            return self.resolve_rally_fault(next, team, FaultReason::IllegalServeMotion);
+                        }
                     }
                     let side = side_from_feet(team, foot_z);
                     if serve_foot_fault(&spec, team, side, spec.arena.half_width_z, foot_x, foot_z)
@@ -418,6 +468,9 @@ impl Pickleball2026RuleProfile {
                         side,
                     }
                 } else {
+                    if matches!(obs, RacketObservation::PickleballServeStrike { .. }) {
+                        return unchanged(next);
+                    }
                     Pickleball2026Event::PlayerHit {
                         player,
                         team,

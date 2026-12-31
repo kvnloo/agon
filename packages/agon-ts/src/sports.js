@@ -28,6 +28,22 @@ function surfacePreset(surface, referenceRestitution) {
   };
 }
 
+// Separate normal speed from tangential slip so the same curve handles oblique and vertical impacts.
+export function groundRestitutionAt(spec, surface, normalSpeed) {
+  const curve = spec.bounce;
+  let scale = 1;
+  if (curve) {
+    const first = normalSpeed <= curve.mid_speed_mps;
+    const low = first ? curve.reference_speed_mps : curve.mid_speed_mps;
+    const high = first ? curve.mid_speed_mps : curve.high_speed_mps;
+    const from = first ? 1 : curve.mid_cor_ratio;
+    const to = first ? curve.mid_cor_ratio : curve.high_cor_ratio;
+    const t = Math.min(1, Math.max(0, (normalSpeed - low) / (high - low)));
+    scale = from + (to - from) * t;
+  }
+  return Math.min(1, Math.max(0, spec.ballRestitution * surface.restitutionScale * scale));
+}
+
 function sportPreset(physical, ball) {
   const { sport, arena, net, hoop, goal, js } = physical;
   const ballArea = Math.PI * ball.radius_m * ball.radius_m;
@@ -43,11 +59,13 @@ function sportPreset(physical, ball) {
     ballBroadsideArea: Math.PI * ball.semi_major_m * ball.radius_m,
     ballInertia: ball.inertia_factor,
     ballRestitution: ball.restitution,
+    bounce: physical.bounce,
     cd: ball.drag_cd,
     cdBroadside: ball.drag_cd_broadside,
     clMax: ball.cl_max,
     magnusScale: ball.magnus_cl_scale,
-    s0: js.s0,
+    backspinClScale: ball.backspin_cl_scale ?? 1,
+    s0: ball.magnus_spin_floor ?? js.s0,
     spinDecay: ball.spin_decay_rate,
     knuckleSpinThreshold: ball.knuckleball_spin_threshold_rad_s,
     halfWidth,

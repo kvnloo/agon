@@ -188,6 +188,21 @@ impl SportSpec {
                         None,
                         AeroModel::StandardSphere,
                     ),
+                    bounce: Some(BounceSpec {
+                        reference_speed_mps: Fixed64::from_f64(7.05),
+                        mid_speed_mps: Fixed64::from_f64(25.0),
+                        high_speed_mps: Fixed64::from_f64(45.0),
+                        mid_cor_ratio: Fixed64::from_f64(0.7135060680126757),
+                        high_cor_ratio: Fixed64::from_f64(0.5393598899705937),
+                        tangential_cor: Fixed64::from_f64(0.15),
+                    }),
+                    contact: Some(ContactSpec {
+                        effective_mass_kg: Fixed64::from_f64(0.1731),
+                        restitution: Fixed64::from_f64(0.86),
+                        friction: Fixed64::from_f64(0.4),
+                        dwell_s: Fixed64::from_f64(0.005),
+                        tangential_response_s: Fixed64::from_f64(0.004),
+                    }),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(11.885),
                         half_width_z: Fixed64::from_f64(5.485),
@@ -227,6 +242,14 @@ impl SportSpec {
                     sport_id: sport,
                     surface: SurfaceSpec::preset(surface),
                     ball: BallSpec::pickleball(variant),
+                    bounce: None,
+                    contact: Some(ContactSpec {
+                        effective_mass_kg: Fixed64::from_f64(0.13),
+                        restitution: Fixed64::from_f64(0.65),
+                        friction: Fixed64::from_f64(0.25),
+                        dwell_s: Fixed64::from_f64(0.0015),
+                        tangential_response_s: Fixed64::from_f64(0.004),
+                    }),
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(6.7056),
                         half_width_z: Fixed64::from_f64(3.048),
@@ -274,6 +297,8 @@ impl SportSpec {
                         None,
                         AeroModel::SoccerDragCrisis,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(52.5),
                         half_width_z: Fixed64::from_f64(34.0),
@@ -337,6 +362,8 @@ impl SportSpec {
                         None,
                         AeroModel::FootballProlate,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(54.865),
                         half_width_z: Fixed64::from_f64(24.38),
@@ -400,6 +427,8 @@ impl SportSpec {
                         None,
                         AeroModel::StandardSphere,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(14.325),
                         half_width_z: Fixed64::from_f64(7.62),
@@ -469,6 +498,8 @@ impl SportSpec {
                         None,
                         AeroModel::StandardSphere,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(10.0),
                         half_width_z: Fixed64::from_f64(5.0),
@@ -531,6 +562,8 @@ impl SportSpec {
                         None,
                         AeroModel::StandardSphere,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(1.37),
                         half_width_z: Fixed64::from_f64(0.7625),
@@ -578,6 +611,8 @@ impl SportSpec {
                         None,
                         AeroModel::SoccerDragCrisis,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(9.0),
                         half_width_z: Fixed64::from_f64(4.5),
@@ -625,6 +660,8 @@ impl SportSpec {
                         Some(1.35),
                         AeroModel::BadmintonShuttle,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(6.7),
                         half_width_z: Fixed64::from_f64(3.05),
@@ -672,6 +709,8 @@ impl SportSpec {
                         None,
                         AeroModel::BaseballSeamWake,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(61.0),
                         half_width_z: Fixed64::from_f64(50.0),
@@ -708,6 +747,8 @@ impl SportSpec {
                         None,
                         AeroModel::GolfDimple,
                     ),
+                    bounce: None,
+                    contact: None,
                     arena: ArenaBounds {
                         half_length_x: Fixed64::from_f64(200.0),
                         half_width_z: Fixed64::from_f64(30.0),
@@ -739,13 +780,13 @@ impl BallSpec {
                 0.6666667,
                 0.33,
                 0.33,
-                0.22,
-                0.35,
+                0.2,
+                1.0,
                 0.32,
                 0.66,
                 None,
                 AeroModel::PerforatedPickleball,
-            ),
+            ).with_lift_asymmetry(Fixed64::from_f64(0.3), Fixed64::from_f64(0.42)),
             PickleballBall::Indoor => BallSpec::build(
                 0.026,
                 0.037,
@@ -753,13 +794,13 @@ impl BallSpec {
                 0.6666667,
                 0.45,
                 0.45,
-                0.22,
-                0.35,
+                0.2,
+                1.0,
                 0.32,
                 0.66,
                 None,
                 AeroModel::PerforatedPickleball,
-            ),
+            ).with_lift_asymmetry(Fixed64::from_f64(0.3), Fixed64::from_f64(0.42)),
         }
     }
 }

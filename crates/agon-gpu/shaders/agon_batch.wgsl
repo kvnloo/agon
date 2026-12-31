@@ -109,6 +109,14 @@ struct GpuSportParams {
     wall_mu_glass: f32,
     wall_cor_mesh: f32,
     wall_mu_mesh: f32,
+    magnus_spin_floor: f32,
+    backspin_cl_scale: f32,
+    bounce_reference_speed: f32,
+    bounce_mid_speed: f32,
+    bounce_high_speed: f32,
+    bounce_mid_cor_ratio: f32,
+    bounce_high_cor_ratio: f32,
+    bounce_tangential_cor: f32,
 };
 
 struct GpuWorldState {
@@ -215,9 +223,12 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
         accel = accel - vel * drag_scalar;
 
         if (w_norm > EPS && params.aero_model != 4u) {
-            let floor_s = select(0.45, 0.18, params.aero_model == 6u);
+            let floor_s = select(params.magnus_spin_floor, 0.18, params.aero_model == 6u);
             let denom = params.radius_m * w_norm + floor_s * v_norm;
-            accel = accel + cross(omega, vel) * (params.magnus_k_r * (v_norm / denom));
+            let lift = cross(omega, vel);
+            let upward_share = clamp(lift.y / (w_norm * v_norm), 0.0, 1.0);
+            let lift_scale = 1.0 - (1.0 - params.backspin_cl_scale) * upward_share;
+            accel = accel + lift * (params.magnus_k_r * (v_norm / denom) * lift_scale);
             if (params.aero_model == 5u) {
                 let v_hat = vel / v_norm;
                 let o_dot_v = dot(ori, v_hat);
@@ -257,6 +268,16 @@ fn eval_ball_deriv(vel: vec3<f32>, omega: vec3<f32>, ori: vec3<f32>, tick: u32, 
     }
 
     return BallDeriv(vel, accel, omega * (-params.spin_decay_rate), dori);
+}
+
+fn ground_restitution_scale(speed: f32) -> f32 {
+    if (params.bounce_high_speed == 0.0) { return 1.0; }
+    if (speed <= params.bounce_mid_speed) {
+        let t = (speed - params.bounce_reference_speed) / (params.bounce_mid_speed - params.bounce_reference_speed);
+        return mix(1.0, params.bounce_mid_cor_ratio, clamp(t, 0.0, 1.0));
+    }
+    let t = (speed - params.bounce_mid_speed) / (params.bounce_high_speed - params.bounce_mid_speed);
+    return mix(params.bounce_mid_cor_ratio, params.bounce_high_cor_ratio, clamp(t, 0.0, 1.0));
 }
 
 fn swept_ground(p0: vec3<f32>, p1: vec3<f32>, vel: vec3<f32>) -> ImpactHit {
@@ -600,7 +621,13 @@ fn agon_batch_step(@builtin(global_invocation_id) gid: vec3<u32>) {
                     if (dot(vel, np) < 0.0) { n = np; }
                 }
                 let vn_eff = dot(vel, n);
-                let e = clamp(imp.cor, 0.0, 1.0);
+                var cor = imp.cor;
+                var tangential_cor = 0.0;
+                if (imp.kind == COL_GROUND) {
+                    cor = cor * ground_restitution_scale(-vn_eff);
+                    tangential_cor = params.bounce_tangential_cor;
+                }
+                let e = clamp(cor, 0.0, 1.0);
                 let mu = max(imp.mu, 0.0);
                 let v_t_in = vel - n * vn_eff;
                 let v_n_out = n * (-e * vn_eff);
@@ -611,7 +638,7 @@ fn agon_batch_step(@builtin(global_invocation_id) gid: vec3<u32>) {
                 var w_out = omega;
                 if (slip_norm > EPS) {
                     let alpha = params.inertia_factor;
-                    let dv_mag = min(slip_norm * (alpha / (1.0 + alpha)), mu * (1.0 + e) * (-vn_eff));
+                    let dv_mag = min(slip_norm * (alpha / (1.0 + alpha)) * (1.0 + tangential_cor), mu * (1.0 + e) * (-vn_eff));
                     let dv_t = (v_slip / slip_norm) * (-dv_mag);
                     let denom = alpha * params.radius_m;
                     let d_w = select(vec3<f32>(0.0), cross(n, dv_t) / (-denom), denom > EPS);

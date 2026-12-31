@@ -34,3 +34,17 @@ To add a new sport, copy `sports/_template/` to `sports/<your_sport>/` and wire:
 2. **Deterministic Rules (`crates/agon/src/rules.rs`)** — Implement `RuleProfile` with zero panics, explicit `RulePhase::Idle | Live | Terminal`, and strict terminal absorption.
 3. **Formal Laws + Sabotage Control (`proofs/bend/LAWS.bend` + `proofs/invariants/verify_all_sports.mjs`)** — At least 3 algebraic/reachability laws plus at least 1 intentional sabotage negative control proving the verifier rejects bugs.
 4. **Empirical Trajectory Test (`crates/agon/tests/empirical_validation.rs`)** — At least 1 published real-world measurement check (wind tunnel, Hawk-Eye, TrackMan, Statcast, or rulebook drop-bounce test).
+
+## Tennis and pickleball model validation
+
+The tennis presets share the measured rigid-concrete speed attenuation in the tennis spec. Each court retains its own baseline restitution and friction. For a 2.54 m drop, the effective COR below is the square root of rebound height divided by drop height. The published averages pool courts by surface type. [Ebdon et al. (2021)](https://doi.org/10.1002/csc2.20277)
+
+| Tennis surface | Rebound height (m) | Effective COR | Published average | Difference |
+| --- | ---: | ---: | ---: | ---: |
+| Hard | 1.4334 | 0.7512 | 0.80 | −0.0488 |
+| Clay | 1.5792 | 0.7885 | 0.83 | −0.0415 |
+| Grass | 1.2270 | 0.6950 | 0.73 | −0.0350 |
+
+For pickleball, digitizing the open-circle measurements in Figure 4 and initializing at the first point (1.22 m high, 10.0 m/s at 31°, 5.9 revolutions/s) gives a vertical RMSE of about 0.17 m with topspin and 0.28 m with backspin over the following 13 points at matched horizontal distances. The figure caption gives the spin magnitude, so both signs were tested. [Steyn et al. (2025), Figure 4](https://arxiv.org/abs/2501.00163)
+
+The racket and paddle contact fixtures check momentum, energy, spin transfer, and runtime agreement. Paddle parameters are engineering estimates. Validation against held-out shot video remains open for both implements.

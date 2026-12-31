@@ -77,7 +77,7 @@ fn determinism_firewall_blocks_authoritative_rollback_and_empty_workloads() {
 #[test]
 fn pod_abi_layout_and_multi_target_shader_integrity() {
     // Exact POD ABI invariants shared identically across Rust, MSL, GLSL std430, CUDA, WGSL
-    assert_eq!(size_of::<GpuSportParams>(), 256);
+    assert_eq!(size_of::<GpuSportParams>(), 288);
     assert_eq!(align_of::<GpuSportParams>(), 16);
     assert_eq!(offset_of!(GpuSportParams, dt), 16);
     assert_eq!(offset_of!(GpuSportParams, mass_kg), 32);

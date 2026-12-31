@@ -19,6 +19,7 @@ import {
   sportPresetForBall,
   SPORT_TENNIS,
   SURFACE_PRESETS,
+  groundRestitutionAt,
 } from './sports.js';
 
 // Observation codes written into preallocated ring buffer (zero GC!)
@@ -158,6 +159,7 @@ export class SportWorldKernel {
     this.predLandValid = 0;
     this.predLandTime = 0;
 
+    this.adaptiveReceiverMask = 0;
     this.resetArena(sportIndex, surfaceId, ballVariant);
   }
 
@@ -169,6 +171,12 @@ export class SportWorldKernel {
   /** @param {'outdoor' | 'indoor'} ballVariant Pickleball equipment selection */
   setBallVariant(ballVariant) {
     this.spec = sportPresetForBall(this.sportIndex, ballVariant);
+  }
+
+  /** Configure the two players represented by this singles world. */
+  setAdaptivePlayers(players = []) {
+    this.adaptiveReceiverMask = Number(players.includes('T0_P1'))
+      | (Number(players.includes('T1_P1')) << 1);
   }
 
   /** @param {string} racketId */
@@ -436,8 +444,14 @@ export class SportWorldKernel {
       if (cMag > 1e-6) {
         const wMag = Math.sqrt(wx * wx + wy * wy + wz * wz);
         const spinRatio = (spec.ballRadius * wMag) / speed;
-        const cl = (spec.clMax * spec.magnusScale * spinRatio) / (spinRatio + spec.s0);
-        const magnusFactor = (0.5 * AIR_DENSITY * cl * area * speedSq) / (spec.ballMass * cMag);
+        const upwardShare = spec.backspinClScale < 1 && cy > 0
+          ? Math.min(1, cy / (wMag * speed))
+          : 0;
+        const liftScale = 1 - (1 - spec.backspinClScale) * upwardShare;
+        const cl = (spec.clMax * spec.magnusScale * liftScale * spinRatio) / (spinRatio + spec.s0);
+        // Pickleball's sphere model also accounts for the spin axis projection.
+        const crossScale = spec.index === SPORT_PICKLEBALL ? wMag * speed : cMag;
+        const magnusFactor = (0.5 * AIR_DENSITY * cl * area * speedSq) / (spec.ballMass * crossScale);
         ax += cx * magnusFactor;
         ay += cy * magnusFactor;
         az += cz * magnusFactor;
@@ -815,7 +829,7 @@ export class SportWorldKernel {
       const hz = z0 + (b[B_Z] - z0) * t;
 
       const vnIn = Math.abs(b[B_VY]);
-      const cor = Math.min(1, spec.ballRestitution * this.surface.restitutionScale);
+      const cor = groundRestitutionAt(spec, this.surface, vnIn);
       const mu = this.surface.mu;
 
       // Pre-bounce total kinetic energy (translational + hollow/solid sphere rotational)
@@ -842,8 +856,8 @@ export class SportWorldKernel {
 
       if (slipMag > 1e-5) {
         const maxImpulse = mu * (1.0 + cor) * vnIn;
-        const noSlipImpulse = slipMag / (1.0 + 1.0 / Icoeff);
-        const j = Math.min(maxImpulse, noSlipImpulse);
+        const gripImpulse = (slipMag / (1.0 + 1.0 / Icoeff)) * (1 + (spec.bounce?.tangential_cor ?? 0));
+        const j = Math.min(maxImpulse, gripImpulse);
         const dirX = slipX / slipMag;
         const dirZ = slipZ / slipMag;
 
@@ -895,6 +909,8 @@ export class SportWorldKernel {
           const inWidth = Math.abs(hx) <= spec.halfWidth + r;
           const inLength = Math.abs(hz) <= spec.halfLength + r;
           const onExpectedSide = this.lastHitter === 0 ? hz < 0 : hz > 0;
+          const receiverCanTakeTwo = spec.index === SPORT_PICKLEBALL
+            && (this.adaptiveReceiverMask & (1 << (1 - this.lastHitter))) !== 0;
 
           if (this.bounceCountSinceHit === 1 && (!inWidth || !inLength || !onExpectedSide)) {
             if (this.pointResolved === 0) {
@@ -902,10 +918,11 @@ export class SportWorldKernel {
               this.pointWinner = this.lastHitter === 0 ? 1 : 0;
               this._emitObs(OBS_OUT_OF_BOUNDS, hx, r, hz, this.lastHitter);
             }
-          } else if (this.bounceCountSinceHit >= 2 && this.pointResolved === 0) {
+          } else if (this.bounceCountSinceHit >= (receiverCanTakeTwo ? 3 : 2) && this.pointResolved === 0) {
             this.pointResolved = 1;
             this.pointWinner = this.lastHitter;
-            this._emitObs(OBS_DOUBLE_BOUNCE, hx, r, hz, this.lastHitter);
+            // Racket rule profiles adjudicate from the ordinary ground observation.
+            if (!receiverCanTakeTwo) this._emitObs(OBS_DOUBLE_BOUNCE, hx, r, hz, this.lastHitter);
           }
         } else if (spec.index === SPORT_FOOTBALL && hz < -36.57 && Math.abs(hx) < spec.halfWidth && this.pointResolved === 0) {
           this.pointResolved = 1;

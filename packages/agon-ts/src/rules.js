@@ -1,4 +1,5 @@
-import { observeTennis, observePickleball, pickleballClaim, resetPickleballRally } from './racket.js';
+export { isLegalPickleballServe } from './racket.js';
+import { observeTennis, observePickleball, pickleballClaim, racketObservations, resetPickleballRally } from './racket.js';
 export { racketObservations } from './racket.js';
 
 // Sport-Blind RuleKernel + All 5 Pluggable SportRuleProfiles.
@@ -57,6 +58,9 @@ export function transitionRule(profile, state, event) {
  * Drains the world's event queue. Use racketObservations with transitionRule to record a log.
  */
 export function stepRacketRules(profile, state, world, dt) {
+  if (profile.provenance?.sport === 'pickleball') {
+    world.setAdaptivePlayers(state.sport.config.adaptivePlayers);
+  }
   world.step(dt);
   const effects = [];
   for (const observation of racketObservations(world)) {
@@ -212,6 +216,9 @@ export const Pickleball2026Profile = {
       config: {
         isDoubles: config.isDoubles ?? true,
         rallyScoring: config.rallyScoring ?? false,
+        adaptivePlayers: (config.adaptivePlayers ?? []).filter(player =>
+          player === 'T0_P1' || player === 'T1_P1'
+          || (config.isDoubles !== false && (player === 'T0_P2' || player === 'T1_P2'))),
         target: config.target ?? 11,
         margin: config.margin ?? 2,
         bestOf: config.bestOf ?? 3, // RULE-101-04 FIXED: bestOf actually decides match completion!

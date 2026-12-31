@@ -150,6 +150,23 @@ function isInKitchen(x, z) {
     && Math.abs(z) <= pickleball.arena.half_width_z + FOOT_RADIUS;
 }
 
+/** USA Pickleball 7.C–7.D. Heights are measured at contact in metres. */
+export function isLegalPickleballServe(motion) {
+  if (motion?.type === 'drop') {
+    // The project's single-bounce constraint is stricter than Rule 7.D.3.
+    return motion.naturalRelease === true && motion.bouncesBeforeContact === 1;
+  }
+  return motion?.type === 'volley'
+    && [motion.paddleVerticalVelocity, motion.ballHeight, motion.waistHeight,
+      motion.paddleHeadHeight, motion.wristHeight].every(Number.isFinite)
+    && motion.paddleVerticalVelocity > 0 && motion.ballHeight < motion.waistHeight
+    && motion.paddleHeadHeight <= motion.wristHeight;
+}
+
+function canTakeTwo(s, player) {
+  return s.config.adaptivePlayers?.includes(player) ?? false;
+}
+
 export function observePickleball(profile, s, e) {
   const shot = s.shot;
   const { arena, net, balls } = pickleball;
@@ -158,6 +175,9 @@ export function observePickleball(profile, s, e) {
     if ((e.team !== 0 && e.team !== 1) || !e.player?.startsWith(`T${e.team}_`)) return stateOnly(s);
     if (!shot) {
       if (e.team !== s.servingTeam) return stateOnly(s);
+      if (e.serveMotion !== undefined && !isLegalPickleballServe(e.serveMotion)) {
+        return settle(profile, s, 1 - e.team, 'illegal_serve_motion');
+      }
       const side = footSide(e.team, e.footZ);
       if (footFault(arena, arena.half_width_z, e.team, side, e.footX, e.footZ)) {
         return settle(profile, s, 1 - e.team, 'serve_foot_or_line');
@@ -168,18 +188,23 @@ export function observePickleball(profile, s, e) {
       }
       return stateOnly({
         ...s,
-        shot: { team: e.team, bounced: false, side },
+        shot: { team: e.team, bounced: false, bounces: 0, side },
         lastHitterPlayerId: e.player,
       });
     }
 
+    if (e.serveMotion !== undefined) return stateOnly(s);
     if (e.team === shot.team) return settle(profile, s, 1 - e.team, 'consecutive_team_hit');
-    const volley = !shot.bounced;
+    const bounces = shot.bounces ?? Number(shot.bounced);
+    if (bounces === 2 && !canTakeTwo(s, e.player)) {
+      return settle(profile, s, 1 - e.team, 'double_bounce');
+    }
+    const volley = bounces === 0;
     if (volley && s.returns < 2) return settle(profile, s, 1 - e.team, 'two_bounce_violation');
     if (volley && isInKitchen(e.footX, e.footZ)) return settle(profile, s, 1 - e.team, 'nvz_volley');
     return stateOnly({
       ...s,
-      shot: { team: e.team, bounced: false },
+      shot: { team: e.team, bounced: false, bounces: 0 },
       returns: s.returns + 1,
       momentum: volley ? { ...s.momentum, [e.player]: e.team } : s.momentum,
       lastHitterPlayerId: e.player,
@@ -207,11 +232,19 @@ export function observePickleball(profile, s, e) {
 
   if (!shot) return stateOnly(s);
   if (e.kind === 'net_post' || e.kind === 'left_arena') {
-    return settle(profile, s, shot.bounced ? shot.team : 1 - shot.team,
+    return settle(profile, s, (shot.bounces ?? Number(shot.bounced)) > 0 ? shot.team : 1 - shot.team,
       e.kind === 'net_post' ? 'net_post' : 'out_of_bounds');
   }
   if (e.kind !== 'ground') return stateOnly(s);
-  if (shot.bounced) return settle(profile, s, shot.team, 'double_bounce');
+  const bounces = shot.bounces ?? Number(shot.bounced);
+  if (bounces === 2) return settle(profile, s, shot.team, 'third_bounce');
+  if (bounces === 1) {
+    const receiver = `T${1 - shot.team}_`;
+    if (!canTakeTwo(s, receiver + 'P1') && !canTakeTwo(s, receiver + 'P2')) {
+      return settle(profile, s, shot.team, 'double_bounce');
+    }
+    return stateOnly({ ...s, shot: { ...shot, bounces: 2 } });
+  }
   if (s.returns === 0) {
     const depth = facing(shot.team, e.x);
     const lateral = facing(shot.team, e.z) * (shot.side === 0 ? -1 : 1);
@@ -225,7 +258,7 @@ export function observePickleball(profile, s, e) {
   } else if (facing(shot.team, e.x) <= 0) {
     return settle(profile, s, 1 - shot.team, 'own_end_bounce');
   }
-  return stateOnly({ ...s, shot: { ...shot, bounced: true } });
+  return stateOnly({ ...s, shot: { ...shot, bounced: true, bounces: 1 } });
 }
 
 export function pickleballClaim(profile, s, e) {

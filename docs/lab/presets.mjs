@@ -78,7 +78,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-10.5, 2.5, 1.0],
     vel: [28.0, 2.2, -1.2],
     omega: [0.0, 0.0, -240.0],
-    expectedHash100k: '0xcd3ca8d2de15dbba',
+    expectedHash100k: '0xf7abb78deff5aa80',
   },
   {
     sportId: SPORT_PICKLEBALL_2026,
@@ -87,7 +87,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-5.8, 1.1, 0.5],
     vel: [16.0, 4.5, -0.6],
     omega: [0.0, 0.0, -70.0],
-    expectedHash100k: '0xdbf94fe058d2af87',
+    expectedHash100k: '0x312f4a3a38115bf3',
   },
   {
     sportId: SPORT_SOCCER_FIFA,

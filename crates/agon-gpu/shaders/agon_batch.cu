@@ -112,6 +112,14 @@ struct alignas(16) GpuSportParams {
     float wall_mu_glass;
     float wall_cor_mesh;
     float wall_mu_mesh;
+    float magnus_spin_floor;
+    float backspin_cl_scale;
+    float bounce_reference_speed;
+    float bounce_mid_speed;
+    float bounce_high_speed;
+    float bounce_mid_cor_ratio;
+    float bounce_high_cor_ratio;
+    float bounce_tangential_cor;
 };
 
 struct alignas(16) GpuWorldState {
@@ -223,9 +231,12 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
         accel = sub3(accel, mul3(vel, drag_scalar));
 
         if (w_norm > EPS && p.aero_model != 4u) {
-            float floor_s = (p.aero_model == 6u) ? 0.18f : 0.45f;
+            float floor_s = (p.aero_model == 6u) ? 0.18f : p.magnus_spin_floor;
             float denom = p.radius_m * w_norm + floor_s * v_norm;
-            accel = add3(accel, mul3(cross3(omega, vel), p.magnus_k_r * (v_norm / denom)));
+            v3 lift = cross3(omega, vel);
+            float upward_share = clampf(lift.y / (w_norm * v_norm), 0.0f, 1.0f);
+            float lift_scale = 1.0f - (1.0f - p.backspin_cl_scale) * upward_share;
+            accel = add3(accel, mul3(lift, p.magnus_k_r * (v_norm / denom) * lift_scale));
             if (p.aero_model == 5u) {
                 v3 v_hat = mul3(vel, 1.0f / v_norm);
                 float o_dot_v = dot3(ori, v_hat);
@@ -269,6 +280,16 @@ __device__ __forceinline__ BallDeriv eval_ball_deriv(
 
 __device__ __forceinline__ void consider_hit(ImpactHit& best, ImpactHit cand) {
     if (cand.hit && (!best.hit || cand.toi < best.toi)) best = cand;
+}
+
+__device__ __forceinline__ float ground_restitution_scale(const GpuSportParams& p, float speed) {
+    if (p.bounce_high_speed == 0.0f) return 1.0f;
+    if (speed <= p.bounce_mid_speed) {
+        float t = (speed - p.bounce_reference_speed) / (p.bounce_mid_speed - p.bounce_reference_speed);
+        return 1.0f + (p.bounce_mid_cor_ratio - 1.0f) * clampf(t, 0.0f, 1.0f);
+    }
+    float t = (speed - p.bounce_mid_speed) / (p.bounce_high_speed - p.bounce_mid_speed);
+    return p.bounce_mid_cor_ratio + (p.bounce_high_cor_ratio - p.bounce_mid_cor_ratio) * clampf(t, 0.0f, 1.0f);
 }
 
 __device__ __forceinline__ ImpactHit swept_ground(const GpuSportParams& p, v3 p0, v3 p1, v3 vel) {
@@ -596,7 +617,10 @@ extern "C" __global__ void agon_batch_step(const GpuSportParams* __restrict__ pa
                     if (dot3(vel, np) < 0.0f) n = np;
                 }
                 float vn_eff = dot3(vel, n);
-                float e = clampf(imp.cor, 0.0f, 1.0f);
+                bool ground = imp.kind == COL_GROUND;
+                float cor = ground ? imp.cor * ground_restitution_scale(p, -vn_eff) : imp.cor;
+                float tangential_cor = ground ? p.bounce_tangential_cor : 0.0f;
+                float e = clampf(cor, 0.0f, 1.0f);
                 float mu = fmaxf(imp.mu, 0.0f);
                 v3 v_t_in = sub3(vel, mul3(n, vn_eff));
                 v3 v_n_out = mul3(n, -e * vn_eff);
@@ -606,7 +630,7 @@ extern "C" __global__ void agon_batch_step(const GpuSportParams* __restrict__ pa
                 v3 v_t_out = v_t_in, w_out = omega;
                 if (slip_norm > EPS) {
                     float alpha = p.inertia_factor;
-                    float dv_mag = fminf(slip_norm * (alpha / (1.0f + alpha)), mu * (1.0f + e) * (-vn_eff));
+                    float dv_mag = fminf(slip_norm * (alpha / (1.0f + alpha)) * (1.0f + tangential_cor), mu * (1.0f + e) * (-vn_eff));
                     v3 dv_t = mul3(v_slip, -dv_mag / slip_norm);
                     float denom = alpha * p.radius_m;
                     v3 d_w = (denom > EPS) ? mul3(cross3(n, dv_t), -1.0f / denom) : mk3(0.0f, 0.0f, 0.0f);

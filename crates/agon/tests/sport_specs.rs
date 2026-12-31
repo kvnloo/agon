@@ -85,7 +85,7 @@ fn governing_body_drops_and_playing_surfaces_pass() {
         );
         for (surface, height) in [(protocol.surface, official), (court, playing)] {
             assert!(
-                range.contains(&height),
+                height > *range.start() && height < *range.end(),
                 "{sport:?} {variant:?} {surface:?}: {height:.6} m outside {range:?}"
             );
         }

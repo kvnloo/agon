@@ -115,6 +115,14 @@ struct GpuSportParams {
     float wall_mu_glass;
     float wall_cor_mesh;
     float wall_mu_mesh;
+    float magnus_spin_floor;
+    float backspin_cl_scale;
+    float bounce_reference_speed;
+    float bounce_mid_speed;
+    float bounce_high_speed;
+    float bounce_mid_cor_ratio;
+    float bounce_high_cor_ratio;
+    float bounce_tangential_cor;
 };
 
 struct GpuWorldState {
@@ -227,10 +235,13 @@ inline BallDeriv eval_ball_deriv(
         accel -= vel * drag_scalar;
 
         if (w_norm > EPS && p.aero_model != 4u) {
-            float floor_s = (p.aero_model == 6u) ? 0.18f : 0.45f;
+            float floor_s = (p.aero_model == 6u) ? 0.18f : p.magnus_spin_floor;
             float denom = p.radius_m * w_norm + floor_s * v_norm;
             float magnus_coeff = p.magnus_k_r * (v_norm / denom);
-            accel += cross(omega, vel) * magnus_coeff;
+            float3 lift = cross(omega, vel);
+            float upward_share = clamp(lift.y / (w_norm * v_norm), 0.0f, 1.0f);
+            float lift_scale = 1.0f - (1.0f - p.backspin_cl_scale) * upward_share;
+            accel += lift * (magnus_coeff * lift_scale);
             if (p.aero_model == 5u) {
                 float3 v_hat = vel / v_norm;
                 float o_dot_v = dot(ori, v_hat);
@@ -286,6 +297,16 @@ inline void consider_hit(thread ImpactHit& best, ImpactHit cand) {
     if (cand.hit && (!best.hit || cand.toi < best.toi)) {
         best = cand;
     }
+}
+
+inline float ground_restitution_scale(constant GpuSportParams& p, float speed) {
+    if (p.bounce_high_speed == 0.0f) return 1.0f;
+    if (speed <= p.bounce_mid_speed) {
+        float t = (speed - p.bounce_reference_speed) / (p.bounce_mid_speed - p.bounce_reference_speed);
+        return 1.0f + (p.bounce_mid_cor_ratio - 1.0f) * clamp(t, 0.0f, 1.0f);
+    }
+    float t = (speed - p.bounce_mid_speed) / (p.bounce_high_speed - p.bounce_mid_speed);
+    return p.bounce_mid_cor_ratio + (p.bounce_high_cor_ratio - p.bounce_mid_cor_ratio) * clamp(t, 0.0f, 1.0f);
 }
 
 inline ImpactHit swept_ground(constant GpuSportParams& p, float3 p0, float3 p1, float3 vel) {
@@ -749,7 +770,10 @@ inline void apply_passive_bounce(
     }
 
     float vn_eff = dot(vel, n);
-    float e = clamp(impact.cor, 0.0f, 1.0f);
+    bool ground = impact.kind == COL_GROUND;
+    float cor = ground ? impact.cor * ground_restitution_scale(p, -vn_eff) : impact.cor;
+    float tangential_cor = ground ? p.bounce_tangential_cor : 0.0f;
+    float e = clamp(cor, 0.0f, 1.0f);
     float mu = max(impact.mu, 0.0f);
     float r = p.radius_m;
     float alpha = p.inertia_factor;
@@ -767,7 +791,7 @@ inline void apply_passive_bounce(
     float3 w_out = omega;
     if (slip_norm > EPS) {
         float roll_gain = alpha / (1.0f + alpha);
-        float max_roll_dv = slip_norm * roll_gain;
+        float max_roll_dv = slip_norm * roll_gain * (1.0f + tangential_cor);
         float coulomb_cap = mu * (1.0f + e) * (-vn_eff);
         float dv_mag = min(max_roll_dv, coulomb_cap);
         float3 dv_t = (v_slip / slip_norm) * (-dv_mag);

@@ -657,6 +657,8 @@ fn fault_from_u8(v: u8) -> FaultReason {
         20 => FaultReason::VolleyFault,
         21 => FaultReason::FourHits,
         22 => FaultReason::DoubleContact,
+        26 => FaultReason::IllegalServeMotion,
+        27 => FaultReason::ThirdBounce,
         _ => FaultReason::None,
     }
 }

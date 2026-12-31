@@ -51,7 +51,7 @@ test('Governing-body ball drops and playing-surface rebounds pass', (t) => {
       ', court ' + (playing / unit).toFixed(6) + ' ' + protocol.units);
     for (const [surface, height] of [[protocol.surface, official], [court, playing]]) {
       assert.ok(
-        height >= protocol.rebound_min_m && height <= protocol.rebound_max_m,
+        height > protocol.rebound_min_m && height < protocol.rebound_max_m,
         surface + ' ' + (variant ?? '') + ': ' + height + ' m outside the official band',
       );
     }

@@ -334,3 +334,70 @@ fn c_abi_routes_kitchen_entry_and_reestablishment() {
         agon_rule_pickleball_free(k);
     }
 }
+
+#[test]
+fn pickleball_2027_checks_volley_and_drop_serve_motion() {
+    use agon::PickleballServeMotion::{Drop, Volley};
+    let fx = Fixed64::from_f64;
+    let volley = |arc, ball, head| Volley {
+        paddle_vertical_velocity: fx(arc),
+        ball_height: fx(ball),
+        waist_height: fx(1.0),
+        paddle_head_height: fx(head),
+        wrist_height: fx(0.8),
+    };
+    for (motion, legal) in [
+        (volley(1.0, 0.9, 0.75), true),
+        (volley(0.0, 0.9, 0.75), false),
+        (volley(-1.0, 0.9, 0.75), false),
+        (volley(1.0, 1.0, 0.75), false),
+        (volley(1.0, 0.9, 0.85), false),
+        (Drop { natural_release: true, bounces_before_contact: 1 }, true),
+        (Drop { natural_release: false, bounces_before_contact: 1 }, false),
+        (Drop { natural_release: true, bounces_before_contact: 0 }, false),
+        (Drop { natural_release: true, bounces_before_contact: 2 }, false),
+    ] {
+        let mut rules = RuleKernel::new(Pickleball2026RuleProfile::with_edition(
+            Pickleball2026Config::default(), PickleballEdition::Usapa2027,
+        ));
+        rules.step(&Pickleball::StartMatch);
+        let result = rules.step(&Pickleball::Observation(RacketObservation::PickleballServeStrike {
+            player: PlayerId(0), team: 0, foot_x: fx(-7.1), foot_z: fx(1.0), motion,
+        }));
+        assert_eq!(result.fault_triggered, (!legal).then_some(FaultReason::IllegalServeMotion), "{motion:?}");
+        if legal {
+            let result = rules.step(&Pickleball::Observation(ground(4.0, -1.0)));
+            assert!(result.state_changed && result.fault_triggered.is_none());
+        }
+    }
+}
+
+#[test]
+fn pickleball_adaptive_receiver_may_return_the_second_bounce_or_fault_on_the_third() {
+    let config = Pickleball2026Config { doubles: false, ..Pickleball2026Config::default() };
+    let game = |adaptive| {
+        let profile = Pickleball2026RuleProfile::with_edition(config, PickleballEdition::Usapa2027);
+        let profile = if adaptive { profile.with_adaptive_players(&[PlayerId(2)]) } else { profile };
+        let mut rules = RuleKernel::new(profile);
+        rules.step(&Pickleball::StartMatch);
+        assert!(rules.step(&Pickleball::Observation(strike(0, -7.1, 1.0))).fault_triggered.is_none());
+        rules
+    };
+    let bounce = |x, z| Pickleball::Observation(ground(x, z));
+    let mut adaptive = game(true);
+    assert!(adaptive.step(&bounce(4.0, -1.0)).fault_triggered.is_none());
+    assert!(adaptive.step(&bounce(7.5, -4.5)).fault_triggered.is_none());
+    assert_eq!(adaptive.step(&bounce(-2.0, 4.5)).fault_triggered, Some(FaultReason::ThirdBounce));
+    let mut returning = game(true);
+    returning.step(&bounce(4.0, -1.0));
+    returning.step(&bounce(7.5, -4.5));
+    let result = returning.step(&Pickleball::Observation(strike(1, 7.5, -4.5)));
+    assert!(result.state_changed && result.fault_triggered.is_none());
+    assert_eq!(returning.step(&bounce(-4.0, 4.5)).fault_triggered, Some(FaultReason::OutOfBounds));
+    let mut standing = game(false);
+    standing.step(&bounce(4.0, -1.0));
+    assert_eq!(standing.step(&bounce(7.5, -4.5)).fault_triggered, Some(FaultReason::DoubleBounce));
+    assert_eq!(game(true).step(&bounce(7.5, -4.5)).fault_triggered, Some(FaultReason::ServiceBoxFault));
+    assert_eq!(game(true).step(&Pickleball::Observation(strike(1, 4.0, -1.0))).fault_triggered,
+        Some(FaultReason::TwoBounceViolation));
+}

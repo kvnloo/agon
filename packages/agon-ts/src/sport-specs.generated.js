@@ -28,11 +28,30 @@ export const PHYSICAL_SPECS = {
         "ITF Rules of Tennis — Appendix I (The Ball) & CS 01/02 (Court Pace Rating)",
         "Brody, H., Cross, R., & Lindsey, C. (2002) — The Physics and Technology of Tennis",
         "Cross, R. (2000) — The bounce of a spinning ball, Am. J. Phys. 68(11)",
+        "Cross, R. (1999) — Dynamic properties of tennis balls, Sports Engineering 2, Fig. 10 (doi:10.1046/j.1460-2687.1999.00019.x)",
+        "Cross, Haake & Goodwill (2004) — Equipment and advanced performance, Fig. 8.4 (Miller and Messner rigid-concrete measurements)",
+        "Cross, R. (2003) — Measurements of the horizontal and vertical speeds of tennis courts, Sports Engineering 6, 95–109",
+        "Cross, R. (2000) — The coefficient of restitution for collisions of happy balls, unhappy balls, and tennis balls, Am. J. Phys. 68, 1025–1031",
         "Stepanek, A. (1988) — The aerodynamics of tennis balls: the topspin lob, Am. J. Phys."
       ],
       "id": 0,
       "rust_variant": "TennisItf",
       "default_surface": "hard"
+    },
+    "bounce": {
+      "reference_speed_mps": 7.05,
+      "mid_speed_mps": 25.0,
+      "high_speed_mps": 45.0,
+      "mid_cor_ratio": 0.7135060680126757,
+      "high_cor_ratio": 0.5393598899705937,
+      "tangential_cor": 0.15
+    },
+    "contact": {
+      "effective_mass_kg": 0.1731,
+      "restitution": 0.86,
+      "friction": 0.4,
+      "dwell_s": 0.005,
+      "tangential_response_s": 0.004
     },
     "drop_test": {
       "release_height_m": 2.54,
@@ -140,11 +159,21 @@ export const PHYSICAL_SPECS = {
       "name": "Pickleball (USAPA 2026)",
       "ruleset": "USA Pickleball 2026 Official Rulebook (Side-Out & Rally, Explicit PlayerId, Best-of-N)",
       "citations": [
+        "Lindsey, C. — The Physics of Pickleball Aerodynamics and Trajectories, TWU §§5.3–5.5 (https://twu.tennis-warehouse.com/learning_center/pickleball/pickleball_aerodynamics.php)",
+        "Steyn et al. (2025) — Executing a successful third shot drop in pickleball, Appendix (https://doi.org/10.1177/17479541251365200)",
+        "USA Pickleball 2027 Official Rulebook — 7.C, 7.D and 25 (https://usapickleball.org/rules/)",
         "USA Pickleball 2026 Official Rulebook — Sections 2, 4, 7, 9, 11.L (ATP vs Net Post)"
       ],
       "id": 1,
       "rust_variant": "PickleballUsapa2026",
       "default_surface": "outdoor"
+    },
+    "contact": {
+      "effective_mass_kg": 0.13,
+      "restitution": 0.65,
+      "friction": 0.25,
+      "dwell_s": 0.0015,
+      "tangential_response_s": 0.004
     },
     "drop_test": {
       "release_height_m": 1.9812,
@@ -215,8 +244,10 @@ export const PHYSICAL_SPECS = {
         "radius_m": 0.037,
         "inertia_factor": 0.6666667,
         "drag_cd": 0.33,
-        "cl_max": 0.22,
-        "magnus_cl_scale": 0.35,
+        "cl_max": 0.2,
+        "magnus_cl_scale": 1.0,
+        "backspin_cl_scale": 0.3,
+        "magnus_spin_floor": 0.42,
         "spin_decay_rate": 0.32,
         "aero_model": "PerforatedPickleball",
         "restitution": 0.66,
@@ -228,8 +259,10 @@ export const PHYSICAL_SPECS = {
         "radius_m": 0.037,
         "inertia_factor": 0.6666667,
         "drag_cd": 0.45,
-        "cl_max": 0.22,
-        "magnus_cl_scale": 0.35,
+        "cl_max": 0.2,
+        "magnus_cl_scale": 1.0,
+        "backspin_cl_scale": 0.3,
+        "magnus_spin_floor": 0.42,
         "spin_decay_rate": 0.32,
         "aero_model": "PerforatedPickleball",
         "restitution": 0.66,

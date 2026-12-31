@@ -18,6 +18,7 @@
 //! with FNV-1a 64-bit state hashing for bit-identical GGPO rollback networking and RL simulation.
 
 pub mod batch;
+pub mod contact;
 #[cfg(feature = "c-abi")]
 pub mod ffi;
 pub mod fixed;
@@ -29,6 +30,7 @@ pub mod simd_q32;
 pub mod sports;
 
 pub use batch::{BallSoaView, WorldBatch};
+pub use contact::{ImplementContact, contact_implement, contact_paddle, contact_racket};
 pub use fixed::{Fixed64, Fnv1a64, Vec3Fixed, state_hash};
 pub use hardware::{
     AcceleratorKind, AdaptiveBudget, AdaptiveRuntimeRouter, ExecutionPlan, ExecutionRoute,
@@ -50,7 +52,7 @@ pub use rules::{
     BasketballRuleProfile, BasketballState, CourtSide, FaultReason, FootballConfig, FootballEvent,
     FootballRuleProfile, FootballState, GolfConfig, GolfEvent, GolfRuleProfile, GolfScoringMode,
     GolfState, PadelConfig, PadelEvent, PadelRuleProfile, PadelState, Pickleball2026Config,
-    Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State, PickleballClaim, PickleballEdition, PickleballRole, PickleballScoringMode,
+    Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State, PickleballClaim, PickleballEdition, PickleballRole, PickleballScoringMode, PickleballServeMotion,
     PlayerId, RacketObservation, RuleKernel, RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig,
     SoccerEvent, SoccerRuleProfile, SoccerState, TableTennisConfig, TableTennisEvent,
     TableTennisRuleProfile, TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent,
@@ -62,7 +64,7 @@ pub use simd_q32::{
     step_4_slice_q32,
 };
 pub use sports::{
-    AeroModel, ArenaBounds, BallSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, OfficialDropTest,
+    AeroModel, ArenaBounds, BallSpec, BounceSpec, ContactSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, OfficialDropTest,
     PickleballBall, SportId,
     SportSpec, SurfaceKind, SurfaceSpec, TeamPhysicsSpec,
 };

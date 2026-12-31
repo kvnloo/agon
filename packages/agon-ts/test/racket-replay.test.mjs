@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   A_X, A_Z, Pickleball2026Profile, Pickleball2027Profile, SPORT_PICKLEBALL, SPORT_TENNIS,
-  SportWorldKernel, TennisItfProfile, createRuleState, racketObservations, transitionRule,
+  SportWorldKernel, TennisItfProfile, createRuleState, racketObservations, stepRacketRules, transitionRule,
 } from '../src/index.js';
 
 const start = { type: 'start' };
@@ -155,4 +155,67 @@ test('Out-of-arena launches fail before mutating a pickleball world', () => {
     assert.throws(() => world.launchBall(...pos, 1, 0, 0, 0, 0, 0), RangeError);
     assert.equal(world.stateHash(), before);
   }
+});
+
+test('Pickleball 2027 checks volley and drop serve motion', () => {
+  const volley = (arc, ball, head) => ({
+    type: 'volley', paddleVerticalVelocity: arc, ballHeight: ball, waistHeight: 1,
+    paddleHeadHeight: head, wristHeight: 0.8,
+  });
+  const drop = (naturalRelease, bouncesBeforeContact) => ({
+    type: 'drop', naturalRelease, bouncesBeforeContact,
+    paddleVerticalVelocity: -1, ballHeight: 1.2, waistHeight: 1, paddleHeadHeight: 1, wristHeight: 0.8,
+  });
+  for (const [serveMotion, legal] of [
+    [volley(1, 0.9, 0.75), true], [volley(0, 0.9, 0.75), false],
+    [volley(-1, 0.9, 0.75), false], [volley(1, 1.0, 0.75), false], [volley(1, 0.9, 0.85), false],
+    [drop(true, 1), true], [drop(false, 1), false], [drop(true, 0), false], [drop(true, 2), false],
+  ]) {
+    const log = [start, { ...strike(0, -7.1, 1), serveMotion }];
+    if (legal) log.push(ground(4, -1));
+    const { sport, effects } = replay(Pickleball2027Profile, {}, log);
+    assert.equal(effects.some(e => e.fault === 'illegal_serve_motion'), !legal);
+    if (legal) assert.equal(sport.shot.bounces, 1);
+  }
+});
+
+test('Pickleball adaptive receiver may return the second bounce or fault on the third', () => {
+  const config = { isDoubles: false, adaptivePlayers: ['T1_P1'] };
+  const serve = [start, strike(0, -7.1, 1)];
+  const first = ground(4, -1);
+  const outside = ground(7.5, -4.5);
+  const replay2027 = (cfg, ...log) => replay(Pickleball2027Profile, cfg, [...serve, ...log]);
+  assert.equal(replay2027(config, first, outside).sport.shot.bounces, 2);
+  assert.equal(replay2027(config, first, outside, ground(-2, 4.5)).effects.at(-1).fault, 'third_bounce');
+  const returned = replay2027(config, first, outside, strike(1, 7.5, -4.5));
+  assert.equal(returned.sport.shot.bounces, 0);
+  assert.equal(returned.sport.shot.team, 1);
+  assert.equal(replay2027(config, first, outside, strike(1, 7.5, -4.5), ground(-4, 4.5))
+    .effects.at(-1).fault, 'out_of_bounds');
+  assert.equal(replay2027({ isDoubles: false }, first, outside).effects.at(-1).fault, 'double_bounce');
+  assert.equal(replay2027(config, outside).effects.at(-1).fault, 'service_box');
+  assert.equal(replay2027(config, strike(1, 4, -1)).effects.at(-1).fault, 'two_bounce_violation');
+});
+
+test('The coupled world and rule kernel leave an adaptive receiver a second bounce', () => {
+  const profile = Pickleball2027Profile;
+  const config = { isDoubles: false, adaptivePlayers: ['T1_P1'] };
+  const world = new SportWorldKernel(SPORT_PICKLEBALL);
+  let state = transitionRule(profile, createRuleState(profile, config), start).state;
+  state = transitionRule(profile, state, strike(0, -7.1, 1)).state;
+  world.lastHitter = 0;
+  world.launchBall(-2.7, world.spec.ballRadius + 0.001, -2.5, -1, -5, 0, 0, 0, 0);
+  const effects = [];
+  let bounces = 0;
+  for (let tick = 0; tick < 2000 && bounces < 3; tick++) {
+    const result = stepRacketRules(profile, state, world, 1 / 1000);
+    state = result.state;
+    effects.push(...result.effects);
+    if (world.bounceCountSinceHit !== bounces) {
+      bounces = world.bounceCountSinceHit;
+      assert.equal(world.pointResolved, bounces === 3 ? 1 : 0);
+    }
+  }
+  assert.equal(bounces, 3);
+  assert.equal(effects.at(-1).fault, 'third_bounce');
 });

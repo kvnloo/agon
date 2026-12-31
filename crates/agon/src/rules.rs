@@ -10,7 +10,7 @@ use crate::sports::{SportId, SportSpec};
 
 mod racket;
 use racket::unchanged;
-pub use racket::{PickleballClaim, PickleballEdition, PickleballRole, RacketObservation, racket_observations};
+pub use racket::{PickleballClaim, PickleballEdition, PickleballRole, PickleballServeMotion, RacketObservation, racket_observations};
 use crate::sports::generated::{TENNIS_BALL_RADIUS, TENNIS_SERVICE_LINE_X, TENNIS_SINGLES_HALF_WIDTH_Z};
 
 /// Explicit player identity (`0..=3`, `u8::MAX` = none). Never derived from score parity.
@@ -83,6 +83,8 @@ pub enum FaultReason {
     ServiceBoxFault = 23,
     Strikeout = 24,
     PenaltyStroke = 25,
+    IllegalServeMotion = 26,
+    ThirdBounce = 27,
 }
 
 /// Outcome returned by every pure `RuleProfile::transition`.
@@ -742,6 +744,8 @@ pub enum Pickleball2026Event {
 pub struct Pickleball2026RuleProfile {
     pub config: Pickleball2026Config,
     pub edition: PickleballEdition,
+    /// Rule 25 allowance, one bit per PlayerId (0–3).
+    adaptive_players: u8,
 }
 
 impl Pickleball2026RuleProfile {
@@ -750,7 +754,18 @@ impl Pickleball2026RuleProfile {
     }
 
     pub fn with_edition(config: Pickleball2026Config, edition: PickleballEdition) -> Self {
-        Self { config, edition }
+        Self { config, edition, adaptive_players: 0 }
+    }
+
+    /// Enable the two-bounce allowance for eligible wheelchair or adaptive standing players.
+    pub fn with_adaptive_players(mut self, players: &[PlayerId]) -> Self {
+        self.adaptive_players = 0;
+        for player in players {
+            if self.player_team(*player).is_some() && (self.config.doubles || player.0 % 2 == 0) {
+                self.adaptive_players |= 1 << player.0;
+            }
+        }
+        self
     }
 
     fn reset_rally_tracking(next: &mut Pickleball2026State) {
@@ -1088,6 +1103,9 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 } else {
                     // Must obey two-bounce rule on return of serve (shot 1) and 3rd shot (shot 2)
                     let is_volley = next.bounces_since_last_hit == 0;
+                    if next.bounces_since_last_hit == 2 && self.adaptive_players & (1 << player.0) == 0 {
+                        return self.resolve_rally_fault(next, t, FaultReason::DoubleBounce);
+                    }
                     if !next.two_bounce_satisfied && is_volley {
                         return self.resolve_rally_fault(next, t, FaultReason::TwoBounceViolation);
                     }
@@ -1160,9 +1178,14 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 }
 
                 next.bounces_since_last_hit = next.bounces_since_last_hit.saturating_add(1);
-                if next.bounces_since_last_hit >= 2 {
-                    // Double bounce on receiver's side -> point/win for hitter_team (receiver faults)
-                    return self.resolve_rally_fault(next, receiver_team, FaultReason::DoubleBounce);
+                let receiver_can_take_two = self.adaptive_players & (0b11 << (2 * receiver_team)) != 0;
+                let fault = match next.bounces_since_last_hit {
+                    2 if !receiver_can_take_two => Some(FaultReason::DoubleBounce),
+                    3 => Some(FaultReason::ThirdBounce),
+                    _ => None,
+                };
+                if let Some(reason) = fault {
+                    return self.resolve_rally_fault(next, receiver_team, reason);
                 }
 
                 RuleResult {
@@ -1283,6 +1306,9 @@ impl RuleProfile for Pickleball2026RuleProfile {
         h.write_u8(state.team_positions[1][1].0);
         h.write_u8(state.expected_serve_side as u8);
         h.write_u8(self.edition as u8);
+        if self.adaptive_players != 0 {
+            h.write_u8(self.adaptive_players);
+        }
         h.write_u16(state.rally_shot_count);
         h.write_u64(u64::from(state.rally_replays));
         h.write_u8(state.serve_side as u8);

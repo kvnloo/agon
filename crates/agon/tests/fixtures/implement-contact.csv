@@ -1,0 +1,6 @@
+# sport,vx,vy,vz,wx,wy,wz,swing_x,swing_y,swing_z,nx,ny,nz,out_vx,out_vy,out_vz,out_wx,out_wy,out_wz,out_face_vx,out_face_vy,out_face_vz
+# Inputs in SI; expected output components rounded to 1e-4. Centered and oblique spinning contacts.
+tennis,-10,0,0,0,0,0,20,8,0,2,0,0,318500,15686,0,0,0,-702370,60500,74771,0
+tennis,-8,-6,2,40,-60,100,10,5,2.5,1,2,2,2905,71242,133281,936143,-1384021,1515950,72365,6253,-12760
+pickleball,-10,0,0,0,0,0,20,8,0,2,0,0,312500,8081,0,0,0,-327600,117500,78384,0
+pickleball,-8,-6,2,40,-60,100,10,5,2.5,1,2,2,-7767,67435,138324,646246,-953262,1230139,85553,24513,1335

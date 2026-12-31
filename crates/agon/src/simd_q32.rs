@@ -13,7 +13,7 @@ use crate::physics::{
     AthleteInput, CollisionKind, MAX_ATHLETES, WorldObservation, WorldState,
     finish_ball_flight_step, step_athletes, step_world,
 };
-use crate::sports::{AeroModel, SportId, SportSpec};
+use crate::sports::{AeroModel, BallSpec, SportId, SportSpec};
 
 const MAGNUS_SPIN_RATIO_FLOOR: Fixed64 = Fixed64::from_raw(1_932_735_283); // round(0.45 * 2^32)
 const KNUCKLE_PHASE_RATIO: Fixed64 = Fixed64::from_raw(5_884_105_196); // round(1.37 * 2^32)
@@ -1342,12 +1342,39 @@ impl BroadPhaseBounds {
     }
 }
 
+/// Lane-wise equivalent of the scalar sphere lift calculation.
+#[inline(always)]
+fn sphere_magnus_coeff_x4(
+    ball: &BallSpec,
+    cross_y: Fixed64x4,
+    w_norm: Fixed64x4,
+    v_norm: Fixed64x4,
+    active: u8,
+) -> Fixed64x4 {
+    let denom = w_norm
+        .mul_scalar(ball.radius_m)
+        .add(v_norm.mul_scalar(ball.magnus_spin_floor));
+    let safe_denom = Fixed64x4::select(active, denom, Fixed64x4::ONE);
+    let ratio = v_norm.div(safe_denom);
+    let mut lift_scale = Fixed64x4::splat(ball.magnus_k_r);
+    if ball.backspin_cl_scale != Fixed64::ONE {
+        let backspin = active & cross_y.gt_mask(Fixed64x4::ZERO);
+        if backspin != 0 {
+            let spin_speed = Fixed64x4::select(backspin, w_norm.mul(v_norm), Fixed64x4::ONE);
+            let upward_share = cross_y.div(spin_speed).clamp(Fixed64x4::ZERO, Fixed64x4::ONE);
+            let attenuation = Fixed64x4::ONE
+                .sub(upward_share.mul_scalar(Fixed64::ONE - ball.backspin_cl_scale));
+            lift_scale = Fixed64x4::select(backspin, lift_scale.mul(attenuation), lift_scale);
+        }
+    }
+    Fixed64x4::select(active, lift_scale.mul(ratio), Fixed64x4::ZERO)
+}
+
 /// 4-wide SIMD aerodynamic acceleration for `StandardSphere` / `PerforatedPickleball` (5 sports).
 #[inline(always)]
 fn eval_sphere_accel_x4(
     drag_k: Fixed64,
-    radius_m: Fixed64,
-    magnus_k_r: Fixed64,
+    ball: &BallSpec,
     vel: Vec3Fixedx4,
     omega: Vec3Fixedx4,
     w_norm: Fixed64x4,
@@ -1369,15 +1396,8 @@ fn eval_sphere_accel_x4(
 
         let w_active = v_active & w_norm.gt_mask(eps);
         if w_active != 0 {
-            let denom = w_norm
-                .mul_scalar(radius_m)
-                .add(v_norm.mul_scalar(MAGNUS_SPIN_RATIO_FLOOR));
-            // Protect inactive zero-velocity lanes from divide-by-zero by substituting 1.0 in denom.
-            let safe_denom = Fixed64x4::select(w_active, denom, Fixed64x4::ONE);
-            let ratio = v_norm.div(safe_denom);
-            let raw_coeff = ratio.mul_scalar(magnus_k_r);
-            let magnus_coeff = Fixed64x4::select(w_active, raw_coeff, Fixed64x4::ZERO);
             let cross = omega.cross(vel);
+            let magnus_coeff = sphere_magnus_coeff_x4(ball, cross.y, w_norm, v_norm, w_active);
             let m_acc = cross.scale(magnus_coeff);
             nax = nax.add(m_acc.x);
             nay = nay.add(m_acc.y);
@@ -1408,8 +1428,7 @@ fn eval_sphere_accel_x4(
 #[inline(always)]
 fn eval_sphere_accel_yz_spin_x4(
     drag_k: Fixed64,
-    radius_m: Fixed64,
-    magnus_k_r: Fixed64,
+    ball: &BallSpec,
     vel: Vec3Fixedx4,
     wy: Fixed64x4,
     wz: Fixed64x4,
@@ -1432,14 +1451,9 @@ fn eval_sphere_accel_yz_spin_x4(
 
         let w_active = v_active & w_norm.gt_mask(eps);
         if w_active != 0 {
-            let denom = w_norm
-                .mul_scalar(radius_m)
-                .add(v_norm.mul_scalar(MAGNUS_SPIN_RATIO_FLOOR));
-            let safe_denom = Fixed64x4::select(w_active, denom, Fixed64x4::ONE);
-            let raw_coeff = v_norm.div(safe_denom).mul_scalar(magnus_k_r);
-            let magnus_coeff = Fixed64x4::select(w_active, raw_coeff, Fixed64x4::ZERO);
             let cx = wy.mul(vel.z).sub(wz.mul(vel.y));
             let cy = wz.mul(vel.x);
+            let magnus_coeff = sphere_magnus_coeff_x4(ball, cy, w_norm, v_norm, w_active);
             let cz = wy.mul(vel.x).neg();
             nax = nax.add(cx.mul(magnus_coeff));
             nay = nay.add(cy.mul(magnus_coeff));
@@ -1504,16 +1518,13 @@ fn rk4_standard_sphere_x4(
 ) -> (Vec3Fixedx4, Vec3Fixedx4, Vec3Fixedx4) {
     let ball = &spec.ball;
     let drag_k = ball.drag_k_base;
-    let radius_m = ball.radius_m;
-    let magnus_k_r = ball.magnus_k_r;
     let neg_decay = -ball.spin_decay_rate;
 
     if w0.x.is_all_zero() {
         if w0.y.is_all_zero() && w0.z.is_all_zero() {
             let a1 = eval_sphere_accel_x4(
                 drag_k,
-                radius_m,
-                magnus_k_r,
+                ball,
                 v0,
                 Vec3Fixedx4::ZERO,
                 Fixed64x4::ZERO,
@@ -1521,8 +1532,7 @@ fn rk4_standard_sphere_x4(
             let v2 = v0.add(a1.scale_scalar(half_dt));
             let a2 = eval_sphere_accel_x4(
                 drag_k,
-                radius_m,
-                magnus_k_r,
+                ball,
                 v2,
                 Vec3Fixedx4::ZERO,
                 Fixed64x4::ZERO,
@@ -1530,8 +1540,7 @@ fn rk4_standard_sphere_x4(
             let v3 = v0.add(a2.scale_scalar(half_dt));
             let a3 = eval_sphere_accel_x4(
                 drag_k,
-                radius_m,
-                magnus_k_r,
+                ball,
                 v3,
                 Vec3Fixedx4::ZERO,
                 Fixed64x4::ZERO,
@@ -1539,8 +1548,7 @@ fn rk4_standard_sphere_x4(
             let v4 = v0.add(a3.scale_scalar(dt));
             let a4 = eval_sphere_accel_x4(
                 drag_k,
-                radius_m,
-                magnus_k_r,
+                ball,
                 v4,
                 Vec3Fixedx4::ZERO,
                 Fixed64x4::ZERO,
@@ -1589,13 +1597,13 @@ fn rk4_standard_sphere_x4(
         let wn3 = norm_yz_x4(wy3, wz3);
         let wn4 = norm_yz_x4(wy4, wz4);
 
-        let a1 = eval_sphere_accel_yz_spin_x4(drag_k, radius_m, magnus_k_r, v0, w0.y, w0.z, wn1);
+        let a1 = eval_sphere_accel_yz_spin_x4(drag_k, ball, v0, w0.y, w0.z, wn1);
         let v2 = v0.add(a1.scale_scalar(half_dt));
-        let a2 = eval_sphere_accel_yz_spin_x4(drag_k, radius_m, magnus_k_r, v2, wy2, wz2, wn2);
+        let a2 = eval_sphere_accel_yz_spin_x4(drag_k, ball, v2, wy2, wz2, wn2);
         let v3 = v0.add(a2.scale_scalar(half_dt));
-        let a3 = eval_sphere_accel_yz_spin_x4(drag_k, radius_m, magnus_k_r, v3, wy3, wz3, wn3);
+        let a3 = eval_sphere_accel_yz_spin_x4(drag_k, ball, v3, wy3, wz3, wn3);
         let v4 = v0.add(a3.scale_scalar(dt));
-        let a4 = eval_sphere_accel_yz_spin_x4(drag_k, radius_m, magnus_k_r, v4, wy4, wz4, wn4);
+        let a4 = eval_sphere_accel_yz_spin_x4(drag_k, ball, v4, wy4, wz4, wn4);
 
         let dp = v0
             .add(v2.add(v3).scale_two())
@@ -1622,13 +1630,13 @@ fn rk4_standard_sphere_x4(
     let w_out = w0.add(dw);
     let (wn1, wn2, wn3, wn4) = (w0.norm(), w2.norm(), w3.norm(), w4.norm());
 
-    let a1 = eval_sphere_accel_x4(drag_k, radius_m, magnus_k_r, v0, w0, wn1);
+    let a1 = eval_sphere_accel_x4(drag_k, ball, v0, w0, wn1);
     let v2 = v0.add(a1.scale_scalar(half_dt));
-    let a2 = eval_sphere_accel_x4(drag_k, radius_m, magnus_k_r, v2, w2, wn2);
+    let a2 = eval_sphere_accel_x4(drag_k, ball, v2, w2, wn2);
     let v3 = v0.add(a2.scale_scalar(half_dt));
-    let a3 = eval_sphere_accel_x4(drag_k, radius_m, magnus_k_r, v3, w3, wn3);
+    let a3 = eval_sphere_accel_x4(drag_k, ball, v3, w3, wn3);
     let v4 = v0.add(a3.scale_scalar(dt));
-    let a4 = eval_sphere_accel_x4(drag_k, radius_m, magnus_k_r, v4, w4, wn4);
+    let a4 = eval_sphere_accel_x4(drag_k, ball, v4, w4, wn4);
 
     let dp = v0
         .add(v2.add(v3).scale_two())

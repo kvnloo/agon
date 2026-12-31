@@ -2261,13 +2261,28 @@ fn rk4_integrate_ball(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, V
     }
 }
 
+#[inline(always)]
+fn sphere_lift_scale(
+    ball: &crate::sports::BallSpec,
+    cross_y: Fixed64,
+    spin: Fixed64,
+    speed: Fixed64,
+) -> Fixed64 {
+    if ball.backspin_cl_scale == Fixed64::ONE || cross_y <= Fixed64::ZERO {
+        return ball.magnus_k_r;
+    }
+    // Blend continuously through pure sidespin. A near-vertical lift axis gets the full
+    // backspin attenuation, while a nearly horizontal lift axis keeps its sidespin response.
+    let upward_share = (cross_y / (spin * speed)).clamp(Fixed64::ZERO, Fixed64::ONE);
+    ball.magnus_k_r * (Fixed64::ONE - (Fixed64::ONE - ball.backspin_cl_scale) * upward_share)
+}
+
 /// Fast-path RK4 stage for `StandardSphere` / `PerforatedPickleball` (5 of 8 sports).
 /// Precomputes `w_norm` outside the velocity chain when possible and avoids all unused aero branches.
 #[inline(always)]
 fn eval_sphere_accel(
     drag_k_base: Fixed64,
-    radius_m: Fixed64,
-    magnus_k_r: Fixed64,
+    ball: &crate::sports::BallSpec,
     vel: Vec3Fixed,
     omega: Vec3Fixed,
     w_norm: Fixed64,
@@ -2278,9 +2293,10 @@ fn eval_sphere_accel(
         let drag_scalar = drag_k_base * v_norm;
         accel = accel - vel.scale(drag_scalar);
         if w_norm > Fixed64::EPSILON {
-            let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
-            let magnus_coeff = magnus_k_r * (v_norm / denom);
-            accel = accel + omega.cross(vel).scale(magnus_coeff);
+            let denom = ball.radius_m * w_norm + ball.magnus_spin_floor * v_norm;
+            let cross = omega.cross(vel);
+            let magnus_coeff = sphere_lift_scale(ball, cross.y, w_norm, v_norm) * (v_norm / denom);
+            accel = accel + cross.scale(magnus_coeff);
         }
     }
     accel
@@ -2305,8 +2321,6 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
     let half_dt = world.half_dt;
     let sixth_dt = world.sixth_dt;
     let drag_k = ball.drag_k_base;
-    let radius_m = ball.radius_m;
-    let magnus_k_r = ball.magnus_k_r;
     let neg_decay = -ball.spin_decay_rate;
 
     if w0.x.0 == 0 && w0.y.0 == 0 {
@@ -2345,8 +2359,7 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
         #[inline(always)]
         fn eval_z_stage(
             drag_k: Fixed64,
-            radius_m: Fixed64,
-            magnus_k_r: Fixed64,
+            ball: &crate::sports::BallSpec,
             vel: Vec3Fixed,
             wz: Fixed64,
         ) -> Vec3Fixed {
@@ -2361,23 +2374,24 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
                 az -= vel.z * drag_scalar;
                 let w_norm = wz.abs();
                 if w_norm > Fixed64::EPSILON {
-                    let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
-                    let magnus_coeff = magnus_k_r * (v_norm / denom);
+                    let denom = ball.radius_m * w_norm + ball.magnus_spin_floor * v_norm;
+                    let cross_y = wz * vel.x;
+                    let magnus_coeff = sphere_lift_scale(ball, cross_y, w_norm, v_norm) * (v_norm / denom);
                     // (0, 0, wz) x (vx, vy, vz) = (-(wz * vy), wz * vx, 0) — bit-exact!
                     ax += (-(wz * vel.y)) * magnus_coeff;
-                    ay += (wz * vel.x) * magnus_coeff;
+                    ay += cross_y * magnus_coeff;
                 }
             }
             Vec3Fixed::new(ax, ay, az)
         }
 
-        let a1 = eval_z_stage(drag_k, radius_m, magnus_k_r, v0, wz1);
+        let a1 = eval_z_stage(drag_k, ball, v0, wz1);
         let v2 = v0 + a1.scale(half_dt);
-        let a2 = eval_z_stage(drag_k, radius_m, magnus_k_r, v2, wz2);
+        let a2 = eval_z_stage(drag_k, ball, v2, wz2);
         let v3 = v0 + a2.scale(half_dt);
-        let a3 = eval_z_stage(drag_k, radius_m, magnus_k_r, v3, wz3);
+        let a3 = eval_z_stage(drag_k, ball, v3, wz3);
         let v4 = v0 + a3.scale(dt);
-        let a4 = eval_z_stage(drag_k, radius_m, magnus_k_r, v4, wz4);
+        let a4 = eval_z_stage(drag_k, ball, v4, wz4);
         let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
         let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
         return (
@@ -2429,8 +2443,7 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
         #[inline(always)]
         fn eval_xz_stage(
             drag_k: Fixed64,
-            radius_m: Fixed64,
-            magnus_k_r: Fixed64,
+            ball: &crate::sports::BallSpec,
             vel: Vec3Fixed,
             wx: Fixed64,
             wz: Fixed64,
@@ -2446,24 +2459,25 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
                 ay -= vel.y * drag_scalar;
                 az -= vel.z * drag_scalar;
                 if w_norm > Fixed64::EPSILON {
-                    let denom = radius_m * w_norm + MAGNUS_SPIN_RATIO_FLOOR * v_norm;
-                    let magnus_coeff = magnus_k_r * (v_norm / denom);
+                    let denom = ball.radius_m * w_norm + ball.magnus_spin_floor * v_norm;
+                    let cross_y = wz * vel.x - wx * vel.z;
+                    let magnus_coeff = sphere_lift_scale(ball, cross_y, w_norm, v_norm) * (v_norm / denom);
                     // (wx, 0, wz) x (vx, vy, vz) = (-(wz*vy), wz*vx - wx*vz, wx*vy) — bit-exact!
                     ax += (-(wz * vel.y)) * magnus_coeff;
-                    ay += (wz * vel.x - wx * vel.z) * magnus_coeff;
+                    ay += cross_y * magnus_coeff;
                     az += (wx * vel.y) * magnus_coeff;
                 }
             }
             Vec3Fixed::new(ax, ay, az)
         }
 
-        let a1 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v0, wx1, wz1, wn[0]);
+        let a1 = eval_xz_stage(drag_k, ball, v0, wx1, wz1, wn[0]);
         let v2 = v0 + a1.scale(half_dt);
-        let a2 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v2, wx2, wz2, wn[1]);
+        let a2 = eval_xz_stage(drag_k, ball, v2, wx2, wz2, wn[1]);
         let v3 = v0 + a2.scale(half_dt);
-        let a3 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v3, wx3, wz3, wn[2]);
+        let a3 = eval_xz_stage(drag_k, ball, v3, wx3, wz3, wn[2]);
         let v4 = v0 + a3.scale(dt);
-        let a4 = eval_xz_stage(drag_k, radius_m, magnus_k_r, v4, wx4, wz4, wn[3]);
+        let a4 = eval_xz_stage(drag_k, ball, v4, wx4, wz4, wn[3]);
         let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
         let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
         return (
@@ -2490,13 +2504,13 @@ fn rk4_standard_sphere(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, 
         w4.norm_sq_q64_64(),
     ]);
 
-    let a1 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v0, w0, wn[0]);
+    let a1 = eval_sphere_accel(drag_k, ball, v0, w0, wn[0]);
     let v2 = v0 + a1.scale(half_dt);
-    let a2 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v2, w2, wn[1]);
+    let a2 = eval_sphere_accel(drag_k, ball, v2, w2, wn[1]);
     let v3 = v0 + a2.scale(half_dt);
-    let a3 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v3, w3, wn[2]);
+    let a3 = eval_sphere_accel(drag_k, ball, v3, w3, wn[2]);
     let v4 = v0 + a3.scale(dt);
-    let a4 = eval_sphere_accel(drag_k, radius_m, magnus_k_r, v4, w4, wn[3]);
+    let a4 = eval_sphere_accel(drag_k, ball, v4, w4, wn[3]);
 
     let dp = (v0 + (v2 + v3).scale_two() + v4).scale(sixth_dt);
     let dv = (a1 + (a2 + a3).scale_two() + a4).scale(sixth_dt);
@@ -3632,7 +3646,7 @@ fn swept_horizontal_cylinder_xy(
 
 /// Passive energy-bounded bounce impulse model:
 /// - Normal restitution `e in (0, 1]`
-/// - Tangential Coulomb-capped rolling friction impulse (never overshoots pure rolling)
+/// - Tangential Coulomb-capped slip impulse with optional restitution for gripping courts
 /// - Rim backspin tangential gear-effect ("shooter's bounce")
 /// - Deterministic oblong football bounce perturbation (clamped so `KE_after <= KE_before`)
 fn apply_passive_bounce(world: &mut WorldState, impact: ImpactHit) {
@@ -3672,7 +3686,12 @@ fn apply_passive_bounce(world: &mut WorldState, impact: ImpactHit) {
     }
 
     let vn_eff = v_in.dot(n);
-    let e = impact.cor.clamp(Fixed64::ZERO, Fixed64::ONE);
+    let ground = impact.kind == CollisionKind::Ground;
+    let e = if ground && world.spec.bounce.is_some() {
+        world.spec.ground_restitution_at(-vn_eff)
+    } else {
+        impact.cor.clamp(Fixed64::ZERO, Fixed64::ONE)
+    };
     let mu = impact.mu.max(Fixed64::ZERO);
     let r = world.spec.ball.radius_m;
     let alpha = world.spec.ball.inertia_factor;
@@ -3689,9 +3708,14 @@ fn apply_passive_bounce(world: &mut WorldState, impact: ImpactHit) {
     let slip_norm = v_slip.norm();
 
     let (v_t_out, mut w_out) = if slip_norm > Fixed64::EPSILON {
-        // Exact impulse to reach pure rolling without slip: (alpha / (1 + alpha)) * (-v_slip)
+        // A gripping, compliant contact can reverse slip by a fraction of its incoming value.
+        let tangential_cor = if ground {
+            world.spec.bounce.map_or(Fixed64::ZERO, |curve| curve.tangential_cor)
+        } else {
+            Fixed64::ZERO
+        };
         let roll_gain = alpha / (Fixed64::ONE + alpha);
-        let max_roll_dv = slip_norm * roll_gain;
+        let max_roll_dv = slip_norm * roll_gain * (Fixed64::ONE + tangential_cor);
         let coulomb_cap = mu * (Fixed64::ONE + e) * (-vn_eff);
         let dv_mag = max_roll_dv.min(coulomb_cap);
         let dv_t = v_slip.div_scalar(slip_norm).scale(-dv_mag);

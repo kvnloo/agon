@@ -7,6 +7,10 @@ citations = [
   "ITF Rules of Tennis — Appendix I (The Ball) & CS 01/02 (Court Pace Rating)",
   "Brody, H., Cross, R., & Lindsey, C. (2002) — The Physics and Technology of Tennis",
   "Cross, R. (2000) — The bounce of a spinning ball, Am. J. Phys. 68(11)",
+  "Cross, R. (1999) — Dynamic properties of tennis balls, Sports Engineering 2, Fig. 10 (doi:10.1046/j.1460-2687.1999.00019.x)",
+  "Cross, Haake & Goodwill (2004) — Equipment and advanced performance, Fig. 8.4 (Miller and Messner rigid-concrete measurements)",
+  "Cross, R. (2003) — Measurements of the horizontal and vertical speeds of tennis courts, Sports Engineering 6, 95–109",
+  "Cross, R. (2000) — The coefficient of restitution for collisions of happy balls, unhappy balls, and tennis balls, Am. J. Phys. 68, 1025–1031",
   "Stepanek, A. (1988) — The aerodynamics of tennis balls: the topspin lob, Am. J. Phys.",
 ]
 id = 0 # Stable engine and C ABI ID
@@ -23,6 +27,22 @@ magnus_cl_scale = 1.0 # Agon model parameter; flight reference: Brody, Cross & L
 spin_decay_rate = 0.18 # Agon model parameter; flight reference: Brody, Cross & Lindsey (2002)
 aero_model = "StandardSphere" # Brody, Cross & Lindsey (2002)
 restitution = 0.78 # Agon model coefficient for the test in ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+
+# Keep the game's drop calibration; apply the measured relative change in normal COR.
+[bounce]
+reference_speed_mps = 7.05 # Cross (1999), Fig. 10, standard 100 in drop
+mid_speed_mps = 25.0 # Miller and Messner, via Cross, Haake & Goodwill Fig. 8.4
+high_speed_mps = 45.0 # Miller and Messner, via Cross, Haake & Goodwill Fig. 8.4
+mid_cor_ratio = 0.7135060680126757 # sqrt(28% / 55%) energy return, Fig. 8.4 and accompanying text
+high_cor_ratio = 0.5393598899705937 # sqrt(16% / 55%) energy return, Fig. 8.4 and accompanying text
+tangential_cor = 0.15 # Cross (2003), court measurements: 0.0–0.2 for gripping tennis impacts
+
+[contact]
+effective_mass_kg = 0.1731 # Three ball masses, Cross (2000), Eq. 22 and discussion
+restitution = 0.86 # Cross (2000), center-string vibration node
+friction = 0.4 # Agon nominal Coulomb cap; model informed by Cross (2000), Effects of friction between the ball and strings
+dwell_s = 0.005 # Cross, Haake & Goodwill (2004), tennis ball/racket impact
+tangential_response_s = 0.004 # Agon relaxation time for finite-dwell impulse; held-out calibration pending
 
 [drop_test]
 release_height_m = 2.54 # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01

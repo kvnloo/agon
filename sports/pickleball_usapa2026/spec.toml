@@ -3,6 +3,9 @@ slug = "pickleball_usapa_2026"
 name = "Pickleball (USAPA 2026)"
 ruleset = "USA Pickleball 2026 Official Rulebook (Side-Out & Rally, Explicit PlayerId, Best-of-N)"
 citations = [
+  "Lindsey, C. — The Physics of Pickleball Aerodynamics and Trajectories, TWU §§5.3–5.5 (https://twu.tennis-warehouse.com/learning_center/pickleball/pickleball_aerodynamics.php)",
+  "Steyn et al. (2025) — Executing a successful third shot drop in pickleball, Appendix (https://doi.org/10.1177/17479541251365200)",
+  "USA Pickleball 2027 Official Rulebook — 7.C, 7.D and 25 (https://usapickleball.org/rules/)",
   "USA Pickleball 2026 Official Rulebook — Sections 2, 4, 7, 9, 11.L (ATP vs Net Post)",
 ]
 id = 1 # Stable engine and C ABI ID
@@ -14,11 +17,21 @@ mass_kg = 0.026 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.3–
 radius_m = 0.037 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.3–2.D.4
 inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
 drag_cd = 0.33 # Agon outdoor nominal value, informed by Lindsey (TWU) and Steyn et al. (2025)
-cl_max = 0.22 # Agon lift approximation; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
-magnus_cl_scale = 0.35 # Agon model parameter; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
+cl_max = 0.20 # Agon topspin magnitude cap; directional trend from Lindsey, TWU §§5.3–5.5
+magnus_cl_scale = 1.0 # Use the topspin cap at high spin ratios
+backspin_cl_scale = 0.30 # Agon approximation of weak backspin spin dependence, Lindsey, TWU §5.3.1
+magnus_spin_floor = 0.42 # Agon spin-ratio fit parameter, shared by the two implementations
 spin_decay_rate = 0.32 # Agon model parameter; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
 aero_model = "PerforatedPickleball" # Lindsey, Tennis Warehouse University (86 free flights)
 restitution = 0.66 # Agon model coefficient for the test in USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+
+# Nominal rigid-face model. These values are engineering estimates pending matched paddle impact data.
+[contact]
+effective_mass_kg = 0.13 # Agon approximation for effective mass at the face of a hand-held paddle
+restitution = 0.65 # Agon nominal ball/paddle COR, pending measured calibration
+friction = 0.25 # Agon nominal Coulomb cap for rigid paddle face
+dwell_s = 0.0015 # Agon short-dwell assumption for a rigid face
+tangential_response_s = 0.004 # Same relaxation-time reference as tennis for the nominal comparison
 
 [ball_variants.indoor]
 drag_cd = 0.45 # Agon indoor nominal value, informed by Lindsey (TWU), 26-hole ball

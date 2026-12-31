@@ -199,6 +199,9 @@ pub struct BallSpec {
     pub cl_max: Fixed64,
     /// Spin-to-lift scaling factor.
     pub magnus_scale: Fixed64,
+    /// Scale applied to Magnus forces with an upward vertical component.
+    pub backspin_cl_scale: Fixed64,
+    pub magnus_spin_floor: Fixed64,
     /// Aerodynamic spin decay factor `(1/s)`.
     pub spin_decay_rate: Fixed64,
     /// Precomputed `rho * D / mu_air` so `Re = v * re_factor` without small floats.
@@ -255,6 +258,8 @@ impl BallSpec {
             cd_broadside: Fixed64::from_f64(cd_broadside),
             cl_max: Fixed64::from_f64(cl_max),
             magnus_scale: Fixed64::from_f64(magnus_scale),
+            backspin_cl_scale: Fixed64::ONE,
+            magnus_spin_floor: Fixed64::from_f64(0.45),
             spin_decay_rate: Fixed64::from_f64(spin_decay_rate),
             re_factor: Fixed64::from_f64(AIR_DENSITY_KG_M3 * (2.0 * radius_m) / AIR_VISCOSITY_PA_S),
             inv_mass: Fixed64::from_f64(inv_m),
@@ -265,6 +270,12 @@ impl BallSpec {
             knuckle_freq_k: Fixed64::from_f64(0.21 / (2.0 * radius_m)),
             aero_model,
         }
+    }
+
+    fn with_lift_asymmetry(mut self, backspin_scale: Fixed64, spin_floor: Fixed64) -> Self {
+        self.backspin_cl_scale = backspin_scale;
+        self.magnus_spin_floor = spin_floor;
+        self
     }
 }
 
@@ -401,12 +412,47 @@ pub struct TeamPhysicsSpec {
     pub forward_pass_enabled: bool,
 }
 
+/// Relative normal COR curve, anchored to the calibrated drop coefficient.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct BounceSpec {
+    pub reference_speed_mps: Fixed64,
+    pub mid_speed_mps: Fixed64,
+    pub high_speed_mps: Fixed64,
+    pub mid_cor_ratio: Fixed64,
+    pub high_cor_ratio: Fixed64,
+    /// Contact-point tangential restitution when the ball grips the court.
+    pub tangential_cor: Fixed64,
+}
+
+impl BounceSpec {
+    fn normal_scale(self, normal_speed: Fixed64) -> Fixed64 {
+        let (low, high, from, to) = if normal_speed <= self.mid_speed_mps {
+            (self.reference_speed_mps, self.mid_speed_mps, Fixed64::ONE, self.mid_cor_ratio)
+        } else {
+            (self.mid_speed_mps, self.high_speed_mps, self.mid_cor_ratio, self.high_cor_ratio)
+        };
+        from.lerp(to, ((normal_speed - low) / (high - low)).clamp(Fixed64::ZERO, Fixed64::ONE))
+    }
+}
+
+/// Lumped impact parameters at the center of an implement's face.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct ContactSpec {
+    pub effective_mass_kg: Fixed64,
+    pub restitution: Fixed64,
+    pub friction: Fixed64,
+    pub dwell_s: Fixed64,
+    pub tangential_response_s: Fixed64,
+}
+
 /// Complete physical specification passed to the sport-blind `WorldKernel`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct SportSpec {
     pub sport_id: SportId,
     pub surface: SurfaceSpec,
     pub ball: BallSpec,
+    pub bounce: Option<BounceSpec>,
+    pub contact: Option<ContactSpec>,
     pub arena: ArenaBounds,
     pub net: NetColliderSpec,
     pub enclosure: EnclosureSpec,
@@ -439,6 +485,13 @@ impl SportSpec {
     #[inline]
     pub fn ground_restitution(&self) -> Fixed64 {
         (self.ball.restitution * self.surface.restitution_scale)
+            .clamp(Fixed64::ZERO, Fixed64::ONE)
+    }
+
+    /// Floor COR at the inward normal speed, after applying the court modifier.
+    pub fn ground_restitution_at(&self, normal_speed: Fixed64) -> Fixed64 {
+        let scale = self.bounce.map_or(Fixed64::ONE, |curve| curve.normal_scale(normal_speed));
+        (self.ball.restitution * self.surface.restitution_scale * scale)
             .clamp(Fixed64::ZERO, Fixed64::ONE)
     }
 }

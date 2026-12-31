@@ -5,6 +5,11 @@
 
 // Pure isomorphic ESM (zero Node/DOM dependencies — works in Browser, Capacitor, Node, Bun).
 
+import { PHYSICAL_SPECS } from './sport-specs.generated.js';
+
+export const RACKET_CONTACT = Object.freeze({ ...PHYSICAL_SPECS.tennis_itf.contact });
+export const PADDLE_CONTACT = Object.freeze({ ...PHYSICAL_SPECS.pickleball_usapa_2026.contact });
+
 export const RACKET_PRESETS = {
   // 1975-1981 Wood & Classic Era
   donnay_borg_pro: {
@@ -73,4 +78,17 @@ export const TENNIS_ERA_RULES = {
 
 export function getRacketPreset(id) {
   return RACKET_PRESETS[id] || RACKET_PRESETS.babolat_aeropro_pure_aero;
+}
+
+// Use a measured frame's swingweight about the standard 10 cm pivot. The caller supplies
+// the distance from that pivot to the impact point. Swingweight is in kg cm².
+export function racketContactFromSwingweight(racket, impactLeverM) {
+  if (!(impactLeverM > 0 && Number.isFinite(impactLeverM)
+      && racket.swingweight > 0 && Number.isFinite(racket.swingweight))) {
+    throw new RangeError('Positive swingweight and impact lever arm required');
+  }
+  return {
+    ...RACKET_CONTACT,
+    effective_mass_kg: racket.swingweight * 0.0001 / (impactLeverM * impactLeverM),
+  };
 }

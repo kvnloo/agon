@@ -171,9 +171,12 @@ fn eval_ball_deriv(
         accel = accel.sub(vel.mul(drag_scalar));
 
         if w_norm > EPS && p.aero_model != 4 {
-            let floor = if p.aero_model == 6 { 0.18 } else { 0.45 };
+            let floor = if p.aero_model == 6 { 0.18 } else { p.magnus_spin_floor };
             let denom = p.radius_m * w_norm + floor * v_norm;
-            accel = accel.add(omega.cross(vel).mul(p.magnus_k_r * (v_norm / denom)));
+            let lift = omega.cross(vel);
+            let upward_share = (lift.y / (w_norm * v_norm)).clamp(0.0, 1.0);
+            let lift_scale = 1.0 - (1.0 - p.backspin_cl_scale) * upward_share;
+            accel = accel.add(lift.mul(p.magnus_k_r * (v_norm / denom) * lift_scale));
             if p.aero_model == 5 {
                 let v_hat = vel.mul(1.0 / v_norm);
                 let o_dot_v = ori.dot(v_hat);
@@ -347,6 +350,18 @@ fn rim_sdf(pos: V3, hx: f32, rim_y: f32, rim_r: f32, r_sum: f32) -> (f32, V3) {
         V3::new(0.0, 1.0, 0.0)
     };
     (dist - r_sum, n)
+}
+
+fn ground_restitution_scale(p: &GpuSportParams, speed: f32) -> f32 {
+    if p.bounce_high_speed == 0.0 {
+        return 1.0;
+    }
+    let (low, high, from, to) = if speed <= p.bounce_mid_speed {
+        (p.bounce_reference_speed, p.bounce_mid_speed, 1.0, p.bounce_mid_cor_ratio)
+    } else {
+        (p.bounce_mid_speed, p.bounce_high_speed, p.bounce_mid_cor_ratio, p.bounce_high_cor_ratio)
+    };
+    from + (to - from) * ((speed - low) / (high - low)).clamp(0.0, 1.0)
 }
 
 fn find_earliest_impact(p: &GpuSportParams, p0: V3, p1: V3, vel: V3) -> Option<ImpactHit> {
@@ -833,7 +848,12 @@ pub fn step_world_cpu_fp32(p: &GpuSportParams, w: &mut GpuWorldState) {
                     }
                 }
                 let vn_eff = vel.dot(n);
-                let e = imp.cor.clamp(0.0, 1.0);
+                let (cor, tangential_cor) = if imp.kind == COL_GROUND {
+                    (imp.cor * ground_restitution_scale(p, -vn_eff), p.bounce_tangential_cor)
+                } else {
+                    (imp.cor, 0.0)
+                };
+                let e = cor.clamp(0.0, 1.0);
                 let mu = imp.mu.max(0.0);
                 let v_t_in = vel.sub(n.mul(vn_eff));
                 let v_n_out = n.mul(-e * vn_eff);
@@ -843,7 +863,8 @@ pub fn step_world_cpu_fp32(p: &GpuSportParams, w: &mut GpuWorldState) {
                 let (v_t_out, mut w_out) = if slip_norm > EPS {
                     let alpha = p.inertia_factor;
                     let dv_mag =
-                        (slip_norm * (alpha / (1.0 + alpha))).min(mu * (1.0 + e) * (-vn_eff));
+                        (slip_norm * (alpha / (1.0 + alpha)) * (1.0 + tangential_cor))
+                            .min(mu * (1.0 + e) * (-vn_eff));
                     let dv_t = v_slip.mul(-dv_mag / slip_norm);
                     let denom = alpha * p.radius_m;
                     let d_w = if denom > EPS {

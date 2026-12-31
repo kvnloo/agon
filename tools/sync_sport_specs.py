@@ -24,8 +24,11 @@ JS_SURFACE_FIELDS = {"js_id", "label", "js_traction", "js_slide_factor"}
 BALL_FIELDS = {
     "mass_kg", "radius_m", "semi_major_m", "broadside_area_scale", "inertia_factor", "drag_cd",
     "drag_cd_broadside", "cl_max", "magnus_cl_scale", "spin_decay_rate", "aero_model", "restitution",
-    *BALL_MODEL_CONSTANTS,
+    "backspin_cl_scale", "magnus_spin_floor", *BALL_MODEL_CONSTANTS,
 }
+CONTACT_FIELDS = {"effective_mass_kg", "restitution", "friction", "dwell_s", "tangential_response_s"}
+BOUNCE_FIELDS = {"reference_speed_mps", "mid_speed_mps", "high_speed_mps",
+                 "mid_cor_ratio", "high_cor_ratio", "tangential_cor"}
 DROP_FIELDS = {
     "release_height_m", "rebound_min_m", "rebound_max_m", "release_to_top", "rebound_to_top",
     "surface", "units",
@@ -72,6 +75,8 @@ def resolve_ball(ball):
             raise ValueError(f"ball.{key} must be positive")
     if not 0 < ball["restitution"] <= 1:
         raise ValueError("ball.restitution must be in (0, 1]")
+    if not 0 <= ball.get("backspin_cl_scale", 1) <= 1 or ball.get("magnus_spin_floor", 0.45) <= 0:
+        raise ValueError("invalid Magnus asymmetry or spin-ratio floor")
     return ball
 
 
@@ -85,7 +90,7 @@ def load_specs():
             continue
         validate_inline_sources(path)
         spec = tomllib.loads(path.read_text())
-        validate_keys(spec, {*STRUCTS, "sport", "ball", "ball_variants", "surfaces", "js", "drop_test"}, path.parent.name)
+        validate_keys(spec, {*STRUCTS, "sport", "ball", "ball_variants", "surfaces", "js", "drop_test", "bounce", "contact"}, path.parent.name)
         base_ball = spec["ball"]
         spec["balls"] = {"default": resolve_ball(base_ball)}
         for variant, overrides in spec.pop("ball_variants", {}).items():
@@ -96,6 +101,17 @@ def load_specs():
             validate_keys(surface, SURFACE_FIELDS | JS_SURFACE_FIELDS | {"rust_variant"}, f"{path.parent.name}.{key}")
             if surface["restitution_scale"] <= 0:
                 raise ValueError(f"{path.parent.name}.{key}: restitution scale must be positive")
+        if bounce := spec.get("bounce"):
+            validate_keys(bounce, BOUNCE_FIELDS, "bounce")
+            if not (0 < bounce["reference_speed_mps"] < bounce["mid_speed_mps"] < bounce["high_speed_mps"]
+                    and 0 < bounce["high_cor_ratio"] < bounce["mid_cor_ratio"] < 1
+                    and 0 <= bounce["tangential_cor"] <= 1):
+                raise ValueError("invalid bounce curve")
+        if contact := spec.get("contact"):
+            validate_keys(contact, CONTACT_FIELDS, "contact")
+            if not (0 <= contact["restitution"] <= 1 and contact["friction"] >= 0
+                    and all(contact[key] > 0 for key in ("effective_mass_kg", "dwell_s", "tangential_response_s"))):
+                raise ValueError("invalid contact parameters")
         if test := spec.get("drop_test"):
             validate_keys(test, DROP_FIELDS, "drop_test")
             if not 0 < test["rebound_min_m"] < test["rebound_max_m"] < test["release_height_m"]:
@@ -120,7 +136,11 @@ def rust_ball(ball, indent):
     values.append(f'AeroModel::{ball["aero_model"]}')
     indent = " " * indent
     arguments = "\n".join(f"{indent}    {value}," for value in values)
-    return f"BallSpec::build(\n{arguments}\n{indent})"
+    result = f"BallSpec::build(\n{arguments}\n{indent})"
+    if "backspin_cl_scale" in ball:
+        result += (f".with_lift_asymmetry({fixed(ball['backspin_cl_scale'])}, "
+                   f"{fixed(ball['magnus_spin_floor'])})")
+    return result
 
 
 def rust_struct(name, fields):
@@ -196,6 +216,9 @@ def render_rust(common, sports):
         lines += ["                Self {", "                    sport_id: sport,",
                   "                    surface: SurfaceSpec::preset(surface),",
                   f"                    ball: {ball},"]
+        for key, name in (("bounce", "BounceSpec"), ("contact", "ContactSpec")):
+            value = f"Some({rust_struct(name, spec[key])})" if key in spec else "None"
+            lines.append(f"                    {key}: {value},")
         for key, name in STRUCTS.items():
             value = rust_struct(name, spec[key]) if key in spec else f"{name}::none()"
             lines.append(f"                    {key}: {value},")

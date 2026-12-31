@@ -2,7 +2,7 @@
 //! Apple Metal (MSL), Vulkan Compute (GLSL `std430` / SPIR-V), NVIDIA CUDA, and WebGPU (WGSL).
 //!
 //! Every field is an explicit 4-byte scalar (`f32` or `u32`) with total sizes rounded to exact
-//! 16-byte / cache-line multiples (`GpuSportParams = 256 B`, `GpuWorldState = 96 B`) to eliminate
+//! 16-byte multiples (`GpuSportParams = 288 B`, `GpuWorldState = 96 B`) to eliminate
 //! `vec3`/`float3` padding discrepancies between GPU shader compilers.
 
 use core::mem::{align_of, size_of};
@@ -20,7 +20,7 @@ pub const FLAG_HIT_RIM_OR_BOARD: u32 = 1 << 7;
 pub const FLAG_HIT_GOAL_POST: u32 = 1 << 8;
 pub const FLAG_LAST_BOUNCE_IN_BOUNDS: u32 = 1 << 9;
 
-/// Uniform sport physical specification uploaded once per GPU dispatch (`256` bytes, 16-byte aligned).
+/// Uniform sport physical specification uploaded once per GPU dispatch (`288` bytes, 16-byte aligned).
 #[repr(C, align(16))]
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct GpuSportParams {
@@ -103,6 +103,15 @@ pub struct GpuSportParams {
     pub wall_mu_glass: f32,
     pub wall_cor_mesh: f32,
     pub wall_mu_mesh: f32,
+
+    pub magnus_spin_floor: f32,
+    pub backspin_cl_scale: f32,
+    pub bounce_reference_speed: f32,
+    pub bounce_mid_speed: f32,
+    pub bounce_high_speed: f32,
+    pub bounce_mid_cor_ratio: f32,
+    pub bounce_high_cor_ratio: f32,
+    pub bounce_tangential_cor: f32,
 }
 
 impl GpuSportParams {
@@ -143,7 +152,11 @@ impl GpuSportParams {
             magnus_k_r: spec.ball.magnus_k_r.to_f64() as f32,
             knuckle_freq_k: spec.ball.knuckle_freq_k.to_f64() as f32,
 
-            surface_cor: spec.ground_restitution().to_f64() as f32,
+            surface_cor: if spec.bounce.is_some() {
+                (spec.ball.restitution * spec.surface.restitution_scale).to_f64() as f32
+            } else {
+                spec.ground_restitution().to_f64() as f32
+            },
             surface_mu: spec.surface.mu.to_f64() as f32,
             half_length_x: spec.arena.half_length_x.to_f64() as f32,
             half_width_z: spec.arena.half_width_z.to_f64() as f32,
@@ -197,6 +210,15 @@ impl GpuSportParams {
             wall_mu_glass: spec.enclosure.mu_glass.to_f64() as f32,
             wall_cor_mesh: spec.enclosure.cor_mesh.to_f64() as f32,
             wall_mu_mesh: spec.enclosure.mu_mesh.to_f64() as f32,
+
+            magnus_spin_floor: spec.ball.magnus_spin_floor.to_f64() as f32,
+            backspin_cl_scale: spec.ball.backspin_cl_scale.to_f64() as f32,
+            bounce_reference_speed: spec.bounce.map_or(0.0, |curve| curve.reference_speed_mps.to_f64() as f32),
+            bounce_mid_speed: spec.bounce.map_or(0.0, |curve| curve.mid_speed_mps.to_f64() as f32),
+            bounce_high_speed: spec.bounce.map_or(0.0, |curve| curve.high_speed_mps.to_f64() as f32),
+            bounce_mid_cor_ratio: spec.bounce.map_or(0.0, |curve| curve.mid_cor_ratio.to_f64() as f32),
+            bounce_high_cor_ratio: spec.bounce.map_or(0.0, |curve| curve.high_cor_ratio.to_f64() as f32),
+            bounce_tangential_cor: spec.bounce.map_or(0.0, |curve| curve.tangential_cor.to_f64() as f32),
         }
     }
 
@@ -389,7 +411,7 @@ impl GpuDispatchTiming {
 
 // Compile-time ABI layout guarantees shared across Rust, MSL, GLSL std430, CUDA, and WGSL.
 const _: () = {
-    assert!(size_of::<GpuSportParams>() == 256);
+    assert!(size_of::<GpuSportParams>() == 288);
     assert!(align_of::<GpuSportParams>() == 16);
     assert!(size_of::<GpuWorldState>() == 96);
     assert!(align_of::<GpuWorldState>() == 16);
