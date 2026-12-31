@@ -3,6 +3,8 @@
 import time
 from agon import (
     AgonLib,
+    AgonPickleballEvent,
+    SPORT_PICKLEBALL_2026,
     COLLISION_WALL_GLASS,
     SPORT_BADMINTON_BWF,
     SPORT_BASEBALL_MLB,
@@ -39,6 +41,32 @@ def main() -> None:
         for _ in range(4):
             st = rules.point_won(0)
         assert st.games_0 == 1 and st.games_1 == 0
+
+    with lib.world(SPORT_PICKLEBALL_2026) as w:
+        try:
+            w.launch((-30.0, 2.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("out-of-arena pickleball launch was accepted")
+
+    for reestablished in (False, True):
+        with lib.pickleball_rules() as rules:
+            for event in (
+                AgonPickleballEvent(0),
+                AgonPickleballEvent(1),
+                AgonPickleballEvent(4, pos_x=4, pos_z=-1),
+                AgonPickleballEvent(2, player_id=2, team=1),
+                AgonPickleballEvent(4, in_bounds=1, pos_x=-4, pos_z=1),
+                AgonPickleballEvent(2),
+                AgonPickleballEvent(2, player_id=2, team=1),
+            ):
+                assert rules.step(event).fault_triggered == 0
+            if reestablished:
+                assert rules.momentum_reestablished(2).state_changed
+            result = rules.momentum_entry(2, 1)
+            assert result.fault_triggered == (0 if reestablished else 14)
+            assert result.score_0 == int(not reestablished)
 
     # 2b. Full team rosters + multi-body possession & FIFA Law 11 offside via C-ABI
     with lib.world(SPORT_BASKETBALL_NBA_FIBA, seed=11, athletes_per_team=5) as bball:

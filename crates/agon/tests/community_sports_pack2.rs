@@ -302,7 +302,7 @@ fn pack2_regulation_rosters_and_ggpo_rollback_zero_desyncs() {
 
     for &(sport, per_team, p0, v0, w0) in cases {
         let mut base = WorldState::with_team_roster(sport, None, 0xFACE_2026, PHYSICS_HZ, per_team);
-        base.launch_ball(p0, v0, w0);
+        base.launch_ball(p0, v0, w0).unwrap();
         let team0_mask = (1u32 << per_team) - 1;
         let team1_mask = team0_mask << per_team;
         let mut peer_a =

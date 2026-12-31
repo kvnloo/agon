@@ -237,6 +237,8 @@ pub struct WorldObservation {
     pub collision: CollisionKind,
     pub collision_pos: Vec3Fixed,
     pub bounced_ground: bool,
+    pub(crate) ball_contacts: [(CollisionKind, Vec3Fixed); MAX_SUB_IMPACTS],
+    pub left_arena: bool,
     pub bounce_in_bounds: bool,
     pub crossed_net: bool,
     /// `+1` if crossed from `-x` to `+x`, `-1` if `+x` to `-x`, `0` otherwise.
@@ -303,6 +305,8 @@ impl WorldObservation {
             collision: CollisionKind::None,
             collision_pos: Vec3Fixed::ZERO,
             bounced_ground: false,
+            ball_contacts: [(CollisionKind::None, Vec3Fixed::ZERO); MAX_SUB_IMPACTS],
+            left_arena: false,
             bounce_in_bounds: false,
             crossed_net: false,
             crossed_net_dir: 0,
@@ -344,6 +348,18 @@ impl WorldObservation {
         }
     }
 }
+
+/// The requested launch position lies outside the simulation arena.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LaunchOutsideArena;
+
+impl core::fmt::Display for LaunchOutsideArena {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("ball launch position is outside the arena")
+    }
+}
+
+impl core::error::Error for LaunchOutsideArena {}
 
 impl WorldState {
     /// Create a fresh authoritative `WorldState` at the default 240 Hz simulation rate.
@@ -448,18 +464,22 @@ impl WorldState {
         }
     }
 
-    /// Launch the ball directly from an exact position, velocity, and angular spin.
-    pub fn launch_ball(&mut self, pos: Vec3Fixed, vel: Vec3Fixed, omega: Vec3Fixed) {
-        let min_y = self.spec.ball.radius_m;
-        let clamped_pos = Vec3Fixed::new(
-            pos.x.clamp(-self.spec.arena.containment_x, self.spec.arena.containment_x),
-            pos.y.max(min_y).min(self.spec.arena.containment_y),
-            pos.z.clamp(-self.spec.arena.containment_z, self.spec.arena.containment_z),
-        );
-        self.ball.pos = clamped_pos;
+    /// Launch from an arena position in meters. A center below ball radius is raised to floor
+    /// contact. An out-of-arena position returns an error and leaves the world untouched.
+    pub fn launch_ball(
+        &mut self,
+        pos: Vec3Fixed,
+        vel: Vec3Fixed,
+        omega: Vec3Fixed,
+    ) -> Result<(), LaunchOutsideArena> {
+        if !self.launch_position_in_arena(pos) {
+            return Err(LaunchOutsideArena);
+        }
+        let pos = Vec3Fixed::new(pos.x, pos.y.max(self.spec.ball.radius_m), pos.z);
+        self.ball.pos = pos;
         self.ball.vel = vel;
         self.ball.omega = omega;
-        self.ball.shot_origin = clamped_pos;
+        self.ball.shot_origin = pos;
         self.ball.carrier_id = u8::MAX;
         self.ball.pass_origin_id = u8::MAX;
         self.ball.pass_origin_team = u8::MAX;
@@ -469,7 +489,7 @@ impl WorldState {
         self.offside_snapshot_mask = 0;
         self.last_shooter_team = u8::MAX;
         self.tackle_cooldown_ticks = 0;
-        self.prev_ball_pos = clamped_pos;
+        self.prev_ball_pos = pos;
         self.prev_ball_vel = vel;
         self.prev_had_collision = false;
         let v_norm = vel.norm();
@@ -479,6 +499,15 @@ impl WorldState {
             self.ball.orientation = Vec3Fixed::UNIT_X;
         }
         self.ball.in_flight = true;
+        Ok(())
+    }
+
+    pub(crate) fn launch_position_in_arena(&self, pos: Vec3Fixed) -> bool {
+        let arena = &self.spec.arena;
+        pos.x.abs() <= arena.containment_x
+            && pos.z.abs() <= arena.containment_z
+            && pos.y >= Fixed64::ZERO
+            && pos.y <= arena.containment_y
     }
 
     /// Explicitly set the ball/shuttle/seam orientation unit vector (`ball.orientation`),
@@ -607,7 +636,9 @@ impl WorldState {
         );
         let release_vel = Vec3Fixed::new(dir.x * speed, loft_vy, dir.z * speed);
 
-        self.launch_ball(release_pos, release_vel, omega);
+        if self.launch_ball(release_pos, release_vel, omega).is_err() {
+            return false;
+        }
         self.ball.last_hitter_id = a.id;
         self.ball.last_hitting_team = a.team;
         self.ball.pass_origin_id = a.id;
@@ -1252,6 +1283,9 @@ pub(crate) fn finish_ball_flight_step(
     }
 
     // 6. Safety containment clamp so extreme stress probes never overflow Fixed64.
+    obs.left_arena = world.ball.pos.x.abs() > world.spec.arena.containment_x
+        || world.ball.pos.z.abs() > world.spec.arena.containment_z
+        || world.ball.pos.y > world.spec.arena.containment_y;
     clamp_containment(world);
 
     // 7. Team-sport loose-ball pickup, pass reception, interception, offside & rebound sensors.
@@ -1297,6 +1331,7 @@ fn merge_observations(acc: &mut WorldObservation, step: WorldObservation) {
         acc.collision = step.collision;
         acc.collision_pos = step.collision_pos;
     }
+    acc.left_arena |= step.left_arena;
     acc.bounced_ground |= step.bounced_ground;
     if step.bounced_ground {
         acc.bounce_in_bounds = step.bounce_in_bounds;
@@ -2941,7 +2976,7 @@ fn resolve_swept_ccd(
     let mut cur_pos = start_pos;
     let mut rem_dp = total_dp;
 
-    for _sub in 0..MAX_SUB_IMPACTS {
+    for sub in 0..MAX_SUB_IMPACTS {
         let seg_end = cur_pos + rem_dp;
         let hit = find_earliest_impact(&world.spec, cur_pos, seg_end, world.ball.vel);
         let Some(impact) = hit else {
@@ -2959,6 +2994,7 @@ fn resolve_swept_ccd(
 
         obs.collision = impact.kind;
         obs.collision_pos = contact_pos;
+        obs.ball_contacts[sub] = (impact.kind, contact_pos);
         match impact.kind {
             CollisionKind::Ground => {
                 obs.bounced_ground = true;

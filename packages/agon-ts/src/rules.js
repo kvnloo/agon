@@ -1,3 +1,6 @@
+import { observeTennis, observePickleball, pickleballClaim, resetPickleballRally } from './racket.js';
+export { racketObservations } from './racket.js';
+
 // Sport-Blind RuleKernel + All 5 Pluggable SportRuleProfiles.
 // Agon — Sport-Blind Formal Rule Kernel + Pluggable 5-Sport RuleProfiles
 // Pure, deterministic, zero-mutation state transitions across
@@ -30,7 +33,12 @@ export function transitionRule(profile, state, event) {
     return { ok: true, state, effects: [] };
   }
   if (event.type === 'let' || event.type === 'dead') {
-    return { ok: true, state, effects: [{ kind: event.type }] };
+    if (!profile.clearRally) return { ok: true, state, effects: [{ kind: event.type }] };
+    return {
+      ok: true,
+      state: { ...state, sport: profile.clearRally(state.sport) },
+      effects: [{ kind: event.type }],
+    };
   }
   const applied = profile.applyContest(state.sport, event);
   return {
@@ -44,6 +52,22 @@ export function transitionRule(profile, state, event) {
   };
 }
 
+/**
+ * Step the physics world once and feed its observations into a tennis or pickleball profile.
+ * Drains the world's event queue. Use racketObservations with transitionRule to record a log.
+ */
+export function stepRacketRules(profile, state, world, dt) {
+  world.step(dt);
+  const effects = [];
+  for (const observation of racketObservations(world)) {
+    const result = transitionRule(profile, state, observation);
+    state = result.state;
+    effects.push(...(result.effects ?? []));
+  }
+  world.drainObservations();
+  return { state, effects };
+}
+
 // ============================================================================
 // 1. Tennis (ITF: 0/15/30/40/Deuce/Ad, 7-pt Tiebreak @ 6-6, Best-of-3 / Era Rules)
 // ============================================================================
@@ -52,7 +76,7 @@ const TENNIS_LABELS = ['0', '15', '30', '40', 'AD'];
 export const TennisItfProfile = {
   id: 'tennis_itf',
   version: '2026.1',
-  provenance: { sport: 'tennis', ruleset: 'ITF Rules of Tennis 2026' },
+  provenance: { sport: 'tennis', ruleset: 'ITF Rules of Tennis 2026', edition: 2026, effectiveFrom: '2026-01-01' },
 
   createState(config = {}) {
     const bestOfSets = config.bestOfSets ?? 3;
@@ -74,6 +98,8 @@ export const TennisItfProfile = {
       sets: [0, 0],
       inTiebreak: false,
       serving: 0,
+      serveFaults: 0,
+      shot: null,
       winner: null,
     };
   },
@@ -82,8 +108,13 @@ export const TennisItfProfile = {
     return s.winner !== null;
   },
 
+  clearRally(s) {
+    return { ...s, shot: null };
+  },
+
   applyContest(s, event) {
     if (s.winner !== null) return { sport: s, effects: [] };
+    if (event.type === 'observation') return observeTennis(this, s, event);
     const w = event.winner === 1 ? 1 : 0;
     const l = 1 - w;
     const next = {
@@ -93,9 +124,14 @@ export const TennisItfProfile = {
       sets: [s.sets[0], s.sets[1]],
       inTiebreak: s.inTiebreak,
       serving: s.serving,
+      serveFaults: 0,
+      shot: null,
       winner: s.winner,
     };
     const effects = [];
+    if (event.type === 'physical_point') {
+      effects.push({ kind: 'point_won', winner: w, fault: event.fault });
+    }
     const setsToWin = Math.ceil(s.config.bestOfSets / 2);
 
     if (next.inTiebreak) {
@@ -107,6 +143,7 @@ export const TennisItfProfile = {
         ? s.config.finalSetTiebreakTarget
         : s.config.tiebreakTarget;
       if (next.pts[w] >= tbTarget && next.pts[w] - next.pts[l] >= 2) {
+        if (Math.ceil(totalTb / 2) % 2 === 0) next.serving = 1 - next.serving;
         next.games[w]++;
         next.sets[w]++;
         next.pts = [0, 0];
@@ -168,7 +205,7 @@ export const TennisItfProfile = {
 export const Pickleball2026Profile = {
   id: 'pickleball_usapa_2026',
   version: '2026.2',
-  provenance: { sport: 'pickleball', ruleset: 'USAPA 2026 Official Rulebook' },
+  provenance: { sport: 'pickleball', ruleset: 'USAPA 2026 Official Rulebook', edition: 2026, effectiveFrom: '2026-01-01' },
 
   createState(config = {}) {
     return {
@@ -182,13 +219,14 @@ export const Pickleball2026Profile = {
       score: [0, 0],
       gamesWon: [0, 0],
       servingTeam: 0,
-      serverNumber: config.rallyScoring ? 1 : 2, // RULE-101-03 FIXED: rally doubles has no 2-server rotation
+      serverNumber: (config.isDoubles ?? true) && !config.rallyScoring ? 2 : 1, // RULE-101-03 FIXED: rally doubles has no 2-server rotation
       firstServiceSequence: !config.rallyScoring,
       // RULE-101-01 FIXED: explicit PlayerId ownership (not team-score parity!)
       serverPlayerId: 'T0_P1',
       rightCourtPlayer: ['T0_P1', 'T1_P1'],
       leftCourtPlayer: ['T0_P2', 'T1_P2'],
-      lastHitterPlayerId: null, // RULE-101-09 FIXED: consecutive partner hit detection
+      ...resetPickleballRally,
+      rallyReplays: 0,
       winner: null,
     };
   },
@@ -197,8 +235,15 @@ export const Pickleball2026Profile = {
     return s.winner !== null;
   },
 
+  clearRally(s) {
+    return { ...s, ...resetPickleballRally };
+  },
+
   applyContest(s, event) {
     if (s.winner !== null) return { sport: s, effects: [] };
+    if (event.type === 'observation' || event.type === 'nvz_momentum_entry'
+        || event.type === 'nvz_momentum_reestablished') return observePickleball(this, s, event);
+    if (event.type === 'claim_wrong_player') return pickleballClaim(this, s, event);
     const next = {
       config: s.config,
       score: [s.score[0], s.score[1]],
@@ -209,14 +254,20 @@ export const Pickleball2026Profile = {
       serverPlayerId: s.serverPlayerId,
       rightCourtPlayer: [s.rightCourtPlayer[0], s.rightCourtPlayer[1]],
       leftCourtPlayer: [s.leftCourtPlayer[0], s.leftCourtPlayer[1]],
+      ...resetPickleballRally,
       lastHitterPlayerId: event.hitterPlayerId ?? null,
+      rallyReplays: s.rallyReplays,
       winner: s.winner,
     };
     const effects = [];
 
     // RULE-101-06 & 07 & 05 & 09: explicit fault attribution
     let rallyWinner = event.winner === 1 ? 1 : 0;
-    if (event.fault === 'net_post' || event.fault === 'own_end_first_return' || event.fault === 'consecutive_partner_hit') {
+    if (event.type === 'physical_point') {
+      effects.push({ kind: 'rally_won', winner: rallyWinner, fault: event.fault });
+    }
+    if (event.type !== 'physical_point' && (event.fault === 'net_post'
+        || event.fault === 'own_end_first_return' || event.fault === 'consecutive_partner_hit')) {
       rallyWinner = 1 - (event.faultTeam === 1 ? 1 : 0);
       effects.push({ kind: 'attributed_fault', fault: event.fault, winner: rallyWinner });
     }
@@ -230,17 +281,22 @@ export const Pickleball2026Profile = {
       if (!servingWon) {
         next.servingTeam = rallyWinner;
         next.serverNumber = 1;
-        next.serverPlayerId = next.score[rallyWinner] % 2 === 0
-          ? next.rightCourtPlayer[rallyWinner]
-          : next.leftCourtPlayer[rallyWinner];
+        next.serverPlayerId = next.rightCourtPlayer[rallyWinner];
+      } else if (cfg.isDoubles) {
+        const t = next.servingTeam;
+        const previousRight = next.rightCourtPlayer[t];
+        next.rightCourtPlayer[t] = next.leftCourtPlayer[t];
+        next.leftCourtPlayer[t] = previousRight;
       }
     } else if (servingWon) {
       // Side-out scoring: serving team earns 1 point and swaps sides explicitly
       next.score[next.servingTeam]++;
-      const t = next.servingTeam;
-      const tmp = next.rightCourtPlayer[t];
-      next.rightCourtPlayer[t] = next.leftCourtPlayer[t];
-      next.leftCourtPlayer[t] = tmp;
+      if (cfg.isDoubles) {
+        const t = next.servingTeam;
+        const previousRight = next.rightCourtPlayer[t];
+        next.rightCourtPlayer[t] = next.leftCourtPlayer[t];
+        next.leftCourtPlayer[t] = previousRight;
+      }
     } else {
       // Serving team lost rally: NO score added (Bend Law `side_out_receiving_keeps_score`!)
       if (!cfg.isDoubles || next.firstServiceSequence || next.serverNumber === 2) {
@@ -263,15 +319,18 @@ export const Pickleball2026Profile = {
     if (next.score[w] >= cfg.target && next.score[w] - next.score[l] >= cfg.margin) {
       next.gamesWon[w]++;
       effects.push({ kind: 'game_won', winner: w });
-      const gamesNeeded = Math.ceil(cfg.bestOf / 2);
+      const gamesNeeded = Math.floor(Math.max(1, cfg.bestOf) / 2) + 1;
       if (next.gamesWon[w] >= gamesNeeded) {
         next.winner = w;
         effects.push({ kind: 'match_won', winner: w });
       } else {
         next.score = [0, 0];
-        next.servingTeam = 1 - next.servingTeam;
-        next.serverNumber = cfg.rallyScoring ? 1 : 2;
+        next.servingTeam = 1 - w;
+        next.serverNumber = cfg.isDoubles && !cfg.rallyScoring ? 2 : 1;
         next.firstServiceSequence = !cfg.rallyScoring;
+        next.rightCourtPlayer = ['T0_P1', 'T1_P1'];
+        next.leftCourtPlayer = ['T0_P2', 'T1_P2'];
+        next.serverPlayerId = next.rightCourtPlayer[next.servingTeam];
       }
     }
     return { sport: next, effects };
@@ -282,6 +341,19 @@ export const Pickleball2026Profile = {
       ? `${s.score[0]}-${s.score[1]}`
       : `${s.score[s.servingTeam]}-${s.score[1 - s.servingTeam]}-${s.serverNumber}`;
     return `GAMES ${s.gamesWon[0]}-${s.gamesWon[1]} | CALL ${call} (${s.serverPlayerId})`;
+  },
+};
+
+/** 2026 rules with the wrong-participant claim change in 2027 Rule 5.C.1. */
+export const Pickleball2027Profile = {
+  ...Pickleball2026Profile,
+  id: 'pickleball_usapa_2027',
+  version: '2027.1',
+  provenance: {
+    sport: 'pickleball',
+    ruleset: 'USA Pickleball Official Rulebook (Rule 5.C.1)',
+    edition: 2027,
+    effectiveFrom: '2027-01-01',
   },
 };
 

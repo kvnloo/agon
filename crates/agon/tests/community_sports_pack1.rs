@@ -347,7 +347,7 @@ fn padel_double_wall_corner_bounce_and_regulation_rosters() {
         Vec3Fixed::from_f64(7.8, 1.6, 2.8),
         Vec3Fixed::from_f64(14.0, 0.4, 12.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut glass_hits = 0u32;
     let mut saw_vx_flip = false;
     let mut saw_vz_flip = false;
@@ -426,7 +426,7 @@ fn ggpo_rollback_zero_desync_across_community_pack1_sports() {
 
     for (sport, pos, vel, omega) in cases {
         let mut oracle = WorldState::new(sport, None, 950);
-        oracle.launch_ball(pos, vel, omega);
+        oracle.launch_ball(pos, vel, omega).unwrap();
 
         let mut peer = RollbackSession::<16>::new_boxed(oracle.clone(), 1 << 0);
         let mut remote_schedule = Vec::new();

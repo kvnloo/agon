@@ -160,7 +160,8 @@ impl Default for AgonTeamTelemetryFfi {
 #[derive(Copy, Clone, Debug, Default)]
 pub struct AgonPickleballEventFfi {
     /// 0=StartMatch, 1=Serve, 2=PlayerHit, 3=BallCrossedNet, 4=BallBounced,
-    /// 5=NetPostHit, 6=Fault, 7=ClaimWrongServer, 8=RallyLet, 9=DeadBall, 10=ContestResult
+    /// 5=NetPostHit, 6=Fault, 7=ClaimWrongServer, 8=RallyLet, 9=DeadBall, 10=ContestResult,
+    /// 11=NvzMomentumEntry, 12=NvzMomentumReestablished
     pub kind: u8,
     pub player_id: u8,
     pub team: u8,
@@ -537,16 +538,16 @@ pub extern "C" fn agon_world_launch_ball(
     wx: f64,
     wy: f64,
     wz: f64,
-) {
-    if handle.is_null() {
-        return;
+) -> u8 {
+    if handle.is_null() || !px.is_finite() || !py.is_finite() || !pz.is_finite() {
+        return 0;
     }
     let world = unsafe { &mut (*handle).world };
     world.launch_ball(
         Vec3Fixed::from_f64(px, py, pz),
         Vec3Fixed::from_f64(vx, vy, vz),
         Vec3Fixed::from_f64(wx, wy, wz),
-    );
+    ).is_ok() as u8
 }
 
 /// Read ball position `[x, y, z]` in meters.
@@ -729,6 +730,8 @@ pub extern "C" fn agon_rule_step_pickleball(
         },
         8 => Pickleball2026Event::RallyLet,
         9 => Pickleball2026Event::DeadBall,
+        11 => Pickleball2026Event::NvzMomentumEntry { player: PlayerId(event.player_id), team: event.team },
+        12 => Pickleball2026Event::NvzMomentumReestablished { player: PlayerId(event.player_id) },
         _ => Pickleball2026Event::ContestResult,
     };
 
@@ -806,16 +809,16 @@ pub extern "C" fn agon_batch_launch_fan(
     wx: f64,
     wy: f64,
     wz: f64,
-) {
-    if handle.is_null() {
-        return;
+) -> u8 {
+    if handle.is_null() || !px.is_finite() || !py.is_finite() || !pz.is_finite() {
+        return 0;
     }
     unsafe {
         (*handle).batch.launch_fan(
             Vec3Fixed::from_f64(px, py, pz),
             Vec3Fixed::from_f64(vx, vy, vz),
             Vec3Fixed::from_f64(wx, wy, wz),
-        );
+        ).is_ok() as u8
     }
 }
 

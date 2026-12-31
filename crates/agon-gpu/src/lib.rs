@@ -22,7 +22,7 @@ pub mod types;
 
 use core::fmt;
 
-use agon::{HardwareProfile, PHYSICS_HZ, SportId, SportSpec, SurfaceKind, Vec3Fixed, WorldBatch, WorldState};
+use agon::{HardwareProfile, LaunchOutsideArena, PHYSICS_HZ, SportId, SportSpec, SurfaceKind, Vec3Fixed, WorldBatch, WorldState};
 
 pub use firewall::{FirewallViolation, RolloutAuthorization};
 pub use shaders::{
@@ -362,7 +362,12 @@ impl<'e> GpuBatchSession<'e> {
 
     /// Launch all worlds with the exact same deterministic per-lane fan variations as
     /// [`WorldBatch::launch_fan`], directly in unified/host memory.
-    pub fn launch_fan(&mut self, base_pos: Vec3Fixed, base_vel: Vec3Fixed, base_omega: Vec3Fixed) {
+    pub fn launch_fan(
+        &mut self,
+        base_pos: Vec3Fixed,
+        base_vel: Vec3Fixed,
+        base_omega: Vec3Fixed,
+    ) -> Result<(), LaunchOutsideArena> {
         let spec = self.spec;
         let min_y = spec.ball.radius_m.to_f64() as f32;
         let cx = spec.arena.containment_x.to_f64() as f32;
@@ -379,11 +384,17 @@ impl<'e> GpuBatchSession<'e> {
         let bwy = base_omega.y.to_f64() as f32;
         let bwz = base_omega.z.to_f64() as f32;
 
+        let lane_offset = |i: usize| ((i as i64) % 31 - 15) as f32;
+        if by < 0.0 || by > cy || bz.abs() > cz
+            || (0..self.len()).any(|i| (bx + 0.015 * lane_offset(i)).abs() > cx)
+        {
+            return Err(LaunchOutsideArena);
+        }
         for (i, w) in self.states_mut().iter_mut().enumerate() {
-            let k = ((i as i64) % 31 - 15) as f32;
-            let px = (bx + 0.015 * k).clamp(-cx, cx);
-            let py = by.max(min_y).min(cy);
-            let pz = bz.clamp(-cz, cz);
+            let k = lane_offset(i);
+            let px = bx + 0.015 * k;
+            let py = by.max(min_y);
+            let pz = bz;
             let vx = bvx;
             let vy = bvy;
             let vz = bvz + 0.03 * k;
@@ -418,6 +429,7 @@ impl<'e> GpuBatchSession<'e> {
             w.passivity_violations = 0;
             w.last_collision_kind = 0;
         }
+        Ok(())
     }
 
     /// Step all worlds in this persistent GPU buffer by `steps` ticks (`1 / sim_hz` each).

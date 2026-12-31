@@ -36,7 +36,7 @@ pub use hardware::{
     select_execution_plan,
 };
 pub use physics::{
-    AthleteInput, AthleteState, BallState, CollisionKind, ContinuousBallPose, DT_FIXED,
+    AthleteInput, AthleteState, BallState, CollisionKind, ContinuousBallPose, DT_FIXED, LaunchOutsideArena,
     MAX_ATHLETES, MAX_SIM_HZ, MIN_SIM_HZ, PHYSICS_HZ, ShotType, WorldObservation, WorldState,
     step_world, step_world_accum, world_state_hash,
 };
@@ -50,12 +50,12 @@ pub use rules::{
     BasketballRuleProfile, BasketballState, CourtSide, FaultReason, FootballConfig, FootballEvent,
     FootballRuleProfile, FootballState, GolfConfig, GolfEvent, GolfRuleProfile, GolfScoringMode,
     GolfState, PadelConfig, PadelEvent, PadelRuleProfile, PadelState, Pickleball2026Config,
-    Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State, PickleballScoringMode,
-    PlayerId, RuleKernel, RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig,
+    Pickleball2026Event, Pickleball2026RuleProfile, Pickleball2026State, PickleballClaim, PickleballEdition, PickleballRole, PickleballScoringMode,
+    PlayerId, RacketObservation, RuleKernel, RulePhase, RuleProfile, RuleProvenance, RuleResult, SoccerConfig,
     SoccerEvent, SoccerRuleProfile, SoccerState, TableTennisConfig, TableTennisEvent,
     TableTennisRuleProfile, TableTennisServePhase, TableTennisState, TennisConfig, TennisEvent,
     TennisRuleProfile, TennisServeOutcome, TennisState, VolleyballConfig, VolleyballEvent,
-    VolleyballRuleProfile, VolleyballState,
+    VolleyballRuleProfile, VolleyballState, racket_observations,
 };
 pub use simd_q32::{
     Fixed64x4, Vec3Fixedx4, active_simd_q32_backend, div_x4_raw, sqrt_q64_64_x4_raw, step_4_q32,

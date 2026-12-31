@@ -10,7 +10,7 @@
 use crate::fixed::{Fixed64, Fnv1a64, Vec3Fixed};
 use crate::hardware::{ExecutionPlan, ExecutionRoute};
 use crate::physics::{
-    AthleteInput, MAX_ATHLETES, WorldObservation, WorldState, step_world, world_state_hash,
+    AthleteInput, LaunchOutsideArena, MAX_ATHLETES, WorldObservation, WorldState, step_world, world_state_hash,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::simd_q32::step_4_slice_q32;
@@ -155,18 +155,26 @@ impl WorldBatch {
         base_pos: Vec3Fixed,
         base_vel: Vec3Fixed,
         base_omega: Vec3Fixed,
-    ) {
+    ) -> Result<(), LaunchOutsideArena> {
         let step_x = Fixed64::from_f64(0.015);
         let step_vz = Fixed64::from_f64(0.03);
         let step_wy = Fixed64::from_f64(0.5);
+        let offset = |i: usize| Fixed64::from_int((i as i64) % 31 - 15);
+        let position = |k| Vec3Fixed::new(base_pos.x + step_x * k, base_pos.y, base_pos.z);
+        // Validate every lane before changing any world.
+        for (i, world) in self.worlds.iter().enumerate() {
+            if !world.launch_position_in_arena(position(offset(i))) {
+                return Err(LaunchOutsideArena);
+            }
+        }
         for (i, w) in self.worlds.iter_mut().enumerate() {
-            let k = Fixed64::from_int((i as i64) % 31 - 15);
-            let pos = Vec3Fixed::new(base_pos.x + step_x * k, base_pos.y, base_pos.z);
+            let k = offset(i);
             let vel = Vec3Fixed::new(base_vel.x, base_vel.y, base_vel.z + step_vz * k);
             let omega = Vec3Fixed::new(base_omega.x, base_omega.y + step_wy * k, base_omega.z);
-            w.launch_ball(pos, vel, omega);
+            w.launch_ball(position(k), vel, omega)?;
         }
         self.soa.pack_from(&self.worlds);
+        Ok(())
     }
 
     /// Route 0: Straight single-threaded AoS stepping baseline.

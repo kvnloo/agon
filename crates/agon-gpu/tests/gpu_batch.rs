@@ -152,8 +152,8 @@ fn gpu_vs_cpu_fp32_differential_shader_parity_all_5_sports() {
             .create_session(auth, sport, None, PHYSICS_HZ, worlds, 0xA60_4444)
             .expect("cpu ref session");
 
-        gpu_sess.launch_fan(p0, v0, w0);
-        ref_sess.launch_fan(p0, v0, w0);
+        gpu_sess.launch_fan(p0, v0, w0).unwrap();
+        ref_sess.launch_fan(p0, v0, w0).unwrap();
 
         let _ = gpu_sess.step(steps).expect("gpu step");
         let _ = ref_sess.step(steps).expect("cpu ref step");
@@ -211,7 +211,7 @@ fn gpu_vs_q32_oracle_bounded_trajectory_accuracy_all_5_sports() {
     for &(sport, surface, max_allowed_mm) in cases {
         let (p0, v0, w0) = canonical_launch_for_sport(sport);
         let mut oracle = WorldBatch::new(sport, surface, worlds, 0xA60_9001);
-        oracle.launch_fan(p0, v0, w0);
+        oracle.launch_fan(p0, v0, w0).unwrap();
 
         let mut sess = engine
             .create_session(auth, sport, surface, PHYSICS_HZ, worlds, 0xA60_9001)
@@ -255,13 +255,13 @@ fn gpu_colliders_scoring_sensors_and_aerodynamic_regimes_match_q32_oracle() {
             Vec3Fixed::from_f64(-6.0, 0.55, 0.0),
             Vec3Fixed::from_f64(24.0, 0.2, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         let mut w_clear = WorldState::new(SportId::TennisItf, None, 102);
         w_clear.launch_ball(
             Vec3Fixed::from_f64(-6.0, 1.4, 0.0),
             Vec3Fixed::from_f64(24.0, 3.0, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, -180.0),
-        );
+        ).unwrap();
 
         let mut states = [
             GpuWorldState::from_world_state(&w_net),
@@ -284,7 +284,7 @@ fn gpu_colliders_scoring_sensors_and_aerodynamic_regimes_match_q32_oracle() {
             Vec3Fixed::from_f64(4.5, 2.2, 0.0),
             Vec3Fixed::from_f64(0.0, -4.0, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         // Set ball above rim while keeping shot_origin outside 3pt arc
         w_swish.ball.pos = Vec3Fixed::from_f64(12.75, 3.35, 0.0);
         let mut states = [GpuWorldState::from_world_state(&w_swish)];
@@ -302,7 +302,7 @@ fn gpu_colliders_scoring_sensors_and_aerodynamic_regimes_match_q32_oracle() {
             Vec3Fixed::from_f64(44.0, 1.1, 0.0),
             Vec3Fixed::from_f64(24.0, 1.2, 0.0),
             Vec3Fixed::from_f64(0.0, 3.0, 0.0), // low spin -> triggers knuckleball flutter!
-        );
+        ).unwrap();
         let mut states = [GpuWorldState::from_world_state(&w_goal)];
         let params = GpuSportParams::from_sport(SportId::SoccerFifa, None, PHYSICS_HZ, 1, 140);
         let _ = engine.step_batch(auth, &params, &mut states).unwrap();
@@ -344,13 +344,13 @@ fn apple_m5_max_metal_exceeds_100m_world_steps_per_sec() {
     let (p0, v0, w0) = canonical_launch_for_sport(SportId::TennisItf);
 
     // Warmup
-    sess.launch_fan(p0, v0, w0);
+    sess.launch_fan(p0, v0, w0).unwrap();
     let _ = sess.step(steps).expect("warmup");
 
     let mut best_wall_sps = 0.0_f64;
     let mut best_kernel_sps = 0.0_f64;
     for _ in 0..5 {
-        sess.launch_fan(p0, v0, w0);
+        sess.launch_fan(p0, v0, w0).unwrap();
         let t = sess.step(steps).expect("timed dispatch");
         best_wall_sps = best_wall_sps.max(t.wall_steps_per_sec());
         if let Some(k) = t.gpu_kernel_steps_per_sec() {

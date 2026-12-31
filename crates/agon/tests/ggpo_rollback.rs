@@ -94,7 +94,7 @@ fn run_torture_sim<const WINDOW: usize>(
         Vec3Fixed::from_f64(-8.0, 2.2, 0.5),
         Vec3Fixed::from_f64(24.0, 4.2, -1.3),
         Vec3Fixed::from_f64(0.0, 12.0, -180.0),
-    );
+    ).unwrap();
 
     let per_team = athletes_per_team as usize;
     let mut mask_a = 0u32;

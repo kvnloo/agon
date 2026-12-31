@@ -34,7 +34,7 @@ fn empirical_tennis_surface_pace_order_clay_hard_grass() {
             Vec3Fixed::from_f64(-6.0, 0.35, 0.0),
             Vec3Fixed::from_f64(30.0, -8.6, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         let mut vx_post = 0.0_f64;
         let mut apex_post = 0.0_f64;
         let mut bounced = false;
@@ -79,7 +79,7 @@ fn empirical_tennis_magnus_topspin_dip_vs_flat_vs_slice() {
             Vec3Fixed::from_f64(-11.0, 1.4, 0.0),
             Vec3Fixed::from_f64(26.0, 2.8, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz_rad_s),
-        );
+        ).unwrap();
         for _ in 0..110 {
             step_world(&mut w, &neutral);
         }
@@ -110,7 +110,7 @@ fn empirical_soccer_banana_curve_and_knuckleball_regime() {
         Vec3Fixed::from_f64(-24.0, 0.25, 0.0),
         Vec3Fixed::from_f64(28.0, 5.8, 0.0),
         Vec3Fixed::from_f64(0.0, 48.0, 0.0),
-    );
+    ).unwrap();
     for _ in 0..200 {
         step_world(&mut curved, &neutral);
     }
@@ -126,7 +126,7 @@ fn empirical_soccer_banana_curve_and_knuckleball_regime() {
         Vec3Fixed::from_f64(-24.0, 0.35, 0.0),
         Vec3Fixed::from_f64(29.0, 5.0, 0.0),
         Vec3Fixed::from_f64(0.0, 1.5, 0.0),
-    );
+    ).unwrap();
     for _ in 0..200 {
         step_world(&mut knuckle, &neutral);
     }
@@ -146,14 +146,14 @@ fn empirical_football_tight_spiral_outcarries_wobble_tumble() {
         Vec3Fixed::from_f64(-35.0, 2.0, 0.0),
         Vec3Fixed::from_f64(27.0, 13.0, 0.0),
         Vec3Fixed::from_f64(62.0, 0.0, 0.0), // ~592 RPM tight spiral aligned with velocity
-    );
+    ).unwrap();
 
     let mut tumble = WorldState::new(SportId::FootballNfl, None, 404);
     tumble.launch_ball(
         Vec3Fixed::from_f64(-35.0, 2.0, 0.0),
         Vec3Fixed::from_f64(27.0, 13.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     tumble.ball.orientation = Vec3Fixed::UNIT_Y; // Broadside tumbling presentation
 
     for _ in 0..320 {
@@ -178,7 +178,7 @@ fn empirical_basketball_backspin_softens_rim_rebound() {
             Vec3Fixed::from_f64(12.40, 3.30, 0.0),
             Vec3Fixed::from_f64(2.2, -3.5, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         let mut hit = false;
         let mut exit_speed = 0.0;
         for _ in 0..80 {
@@ -215,7 +215,7 @@ fn empirical_padel_fip_drop_bounce_and_glass_vs_mesh_enclosure() {
         Vec3Fixed::from_f64(0.0, 2.54 + r, 0.0),
         Vec3Fixed::ZERO,
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut bounced = false;
     let mut rebound_apex_m = 0.0_f64;
     for _ in 0..420 {
@@ -240,7 +240,7 @@ fn empirical_padel_fip_drop_bounce_and_glass_vs_mesh_enclosure() {
             Vec3Fixed::from_f64(6.5, start_y, 0.0),
             Vec3Fixed::from_f64(22.0, 0.5, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         let mut hit_glass = false;
         let mut hit_mesh = false;
         let mut vx_after = 0.0_f64;
@@ -290,7 +290,7 @@ fn empirical_padel_fip_drop_bounce_and_glass_vs_mesh_enclosure() {
         Vec3Fixed::from_f64(7.0, 4.3, 0.0),
         Vec3Fixed::from_f64(18.0, 2.5, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut any_wall = false;
     for _ in 0..80 {
         let obs = step_world(&mut por4, &neutral);
@@ -318,7 +318,7 @@ fn empirical_table_tennis_ittf_drop_bounce_and_high_spin_magnus_ratio() {
         Vec3Fixed::from_f64(0.5, 0.30 + r, 0.0),
         Vec3Fixed::ZERO,
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut bounced = false;
     let mut rebound_apex_m = 0.0_f64;
     for _ in 0..220 {
@@ -344,7 +344,7 @@ fn empirical_table_tennis_ittf_drop_bounce_and_high_spin_magnus_ratio() {
             Vec3Fixed::from_f64(-1.25, 0.22, 0.0),
             Vec3Fixed::from_f64(18.0, 1.25, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz_rad_s),
-        );
+        ).unwrap();
         for _ in 0..160 {
             let obs = step_world(&mut w, &neutral);
             if obs.bounced_ground {
@@ -375,7 +375,7 @@ fn empirical_table_tennis_ittf_drop_bounce_and_high_spin_magnus_ratio() {
                 Vec3Fixed::from_f64(-4.0, 2.5, 0.0),
                 Vec3Fixed::from_f64(15.0, 0.0, 0.0),
                 Vec3Fixed::from_f64(0.0, 0.0, spin),
-            );
+            ).unwrap();
             for _ in 0..36 {
                 step_world(&mut w, &neutral);
             }
@@ -405,7 +405,7 @@ fn empirical_volleyball_fivb_float_serve_drag_crisis_and_suspended_net() {
             Vec3Fixed::from_f64(-8.8, 2.7, 0.0),
             Vec3Fixed::from_f64(16.5, 4.6, 0.0),
             omega,
-        );
+        ).unwrap();
         for _ in 0..240 {
             step_world(&mut w, &neutral);
         }
@@ -438,7 +438,7 @@ fn empirical_volleyball_fivb_float_serve_drag_crisis_and_suspended_net() {
             Vec3Fixed::from_f64(-8.5, 3.2, 0.0),
             Vec3Fixed::from_f64(25.0, 1.5, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         for _ in 0..130 {
             step_world(&mut w, &neutral);
         }
@@ -459,7 +459,7 @@ fn empirical_volleyball_fivb_float_serve_drag_crisis_and_suspended_net() {
             Vec3Fixed::from_f64(-1.5, y_launch, 0.0),
             Vec3Fixed::from_f64(18.0, 0.0, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         let mut hit_mesh = false;
         let mut hit_cord = false;
         for _ in 0..45 {
@@ -498,7 +498,7 @@ fn empirical_badminton_bwf_terminal_velocity_tartaglia_turnover_and_net() {
         Vec3Fixed::from_f64(0.0, 20.0, 0.0),
         Vec3Fixed::from_f64(0.0, -0.5, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     for _ in 0..550 {
         let obs = step_world(&mut drop_w, &neutral);
         if obs.bounced_ground {
@@ -518,7 +518,7 @@ fn empirical_badminton_bwf_terminal_velocity_tartaglia_turnover_and_net() {
         Vec3Fixed::from_f64(-2.0, 2.8, 0.0),
         Vec3Fixed::from_f64(80.0, -2.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut speed_at_6_7m = 80.0;
     for _ in 0..240 {
         step_world(&mut smash, &neutral);
@@ -540,7 +540,7 @@ fn empirical_badminton_bwf_terminal_velocity_tartaglia_turnover_and_net() {
         Vec3Fixed::from_f64(-6.0, 1.5, 0.0),
         Vec3Fixed::from_f64(55.0 * ang.cos(), 55.0 * ang.sin(), 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let start_x = -6.0_f64;
     let mut apex_x = start_x;
     let mut apex_y = 0.0_f64;
@@ -575,8 +575,8 @@ fn empirical_badminton_bwf_terminal_velocity_tartaglia_turnover_and_net() {
     let mut feathers_first =
         WorldState::new(SportId::BadmintonBwf, Some(SurfaceKind::BadmintonSynthetic), 904);
     let v_init = Vec3Fixed::from_f64(45.0, 10.0, 0.0);
-    nose_first.launch_ball(Vec3Fixed::from_f64(-5.0, 2.0, 0.0), v_init, Vec3Fixed::ZERO);
-    feathers_first.launch_ball(Vec3Fixed::from_f64(-5.0, 2.0, 0.0), v_init, Vec3Fixed::ZERO);
+    nose_first.launch_ball(Vec3Fixed::from_f64(-5.0, 2.0, 0.0), v_init, Vec3Fixed::ZERO).unwrap();
+    feathers_first.launch_ball(Vec3Fixed::from_f64(-5.0, 2.0, 0.0), v_init, Vec3Fixed::ZERO).unwrap();
     // Flip shuttle orientation backward (feathers-first immediately post racket impact!)
     feathers_first.set_ball_orientation(Vec3Fixed::from_f64(-0.98, 0.20, 0.0));
     for _ in 0..36 {
@@ -608,7 +608,7 @@ fn empirical_badminton_bwf_terminal_velocity_tartaglia_turnover_and_net() {
             Vec3Fixed::from_f64(-1.0, y_launch, 0.0),
             Vec3Fixed::from_f64(35.0, 0.0, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         let mut hit_net = false;
         for _ in 0..30 {
             let obs = step_world(&mut w, &neutral);
@@ -643,7 +643,7 @@ fn empirical_baseball_mlb_fastball_ivb_barrel_hr_and_seam_shifted_wake() {
             Vec3Fixed::from_f64(-16.76, 1.85, 0.0),
             Vec3Fixed::from_f64(42.47, -1.0, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         if let Some(ori) = seam_ori {
             w.set_ball_orientation(ori);
         }
@@ -693,7 +693,7 @@ fn empirical_baseball_mlb_fastball_ivb_barrel_hr_and_seam_shifted_wake() {
             Vec3Fixed::from_f64(0.0, 1.0, 0.0),
             Vec3Fixed::from_f64(v0 * ang.cos(), v0 * ang.sin(), 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         for _ in 0..2000 {
             let obs = step_world(&mut w, &neutral);
             if obs.bounced_ground {
@@ -735,7 +735,7 @@ fn empirical_golf_usga_dimple_drag_crisis_pga_driver_carry_and_7iron_spin() {
             Vec3Fixed::from_f64(-180.0, 0.05, 0.0),
             Vec3Fixed::from_f64(v0 * rad.cos(), init_vy, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         let mut apex_y = 0.0_f64;
         let mut max_flight_angle_deg = deg;
         let mut land_angle_deg = 0.0_f64;
@@ -806,7 +806,7 @@ fn empirical_golf_usga_dimple_drag_crisis_pga_driver_carry_and_7iron_spin() {
             Vec3Fixed::from_f64(0.0, 20.0, 0.0),
             Vec3Fixed::from_f64(speed, 0.0, 0.0),
             Vec3Fixed::ZERO,
-        );
+        ).unwrap();
         step_world(&mut w, &neutral);
         let ax = (speed - w.ball.vel.x.to_f64()) * 240.0;
         ax / (speed * speed)

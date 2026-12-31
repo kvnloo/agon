@@ -47,7 +47,7 @@ fn drop_height(sport: SportId, surface: SurfaceKind, variant: Option<PickleballB
         Vec3Fixed::from_f64(-0.8, protocol.release_height_m + release_offset, 0.0),
         Vec3Fixed::ZERO,
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut rebounding = false;
     let mut apex = 0.0_f64;
     for _ in 0..4_000 {
@@ -150,7 +150,7 @@ fn deterministic_state_hashes() {
                     Vec3Fixed::from_f64(-0.8, 2.0, 0.0),
                     Vec3Fixed::from_f64(-3.0, -0.5, 0.25),
                     Vec3Fixed::from_f64(0.0, 0.0, 18.0),
-                );
+                ).unwrap();
                 for _ in 0..240 {
                     step_world(&mut world, &inputs);
                 }

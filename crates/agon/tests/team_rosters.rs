@@ -115,12 +115,12 @@ fn eleven_v_eleven_locomotion_and_parallel_batch_determinism() {
         Vec3Fixed::from_f64(0.0, 0.25, 0.0),
         Vec3Fixed::from_f64(24.0, 6.5, 2.0),
         Vec3Fixed::from_f64(0.0, 28.0, 0.0),
-    );
+    ).unwrap();
     w2.launch_ball(
         Vec3Fixed::from_f64(0.0, 0.25, 0.0),
         Vec3Fixed::from_f64(24.0, 6.5, 2.0),
         Vec3Fixed::from_f64(0.0, 28.0, 0.0),
-    );
+    ).unwrap();
 
     let start_pos_21 = w1.athletes[21].pos;
     for _ in 0..120 {
@@ -140,12 +140,12 @@ fn eleven_v_eleven_locomotion_and_parallel_batch_determinism() {
         Vec3Fixed::from_f64(-4.8, 1.8, 0.0),
         Vec3Fixed::from_f64(25.0, 11.0, 1.5),
         Vec3Fixed::from_f64(55.0, 0.0, 0.0),
-    );
+    ).unwrap();
     b_parallel.launch_fan(
         Vec3Fixed::from_f64(-4.8, 1.8, 0.0),
         Vec3Fixed::from_f64(25.0, 11.0, 1.5),
         Vec3Fixed::from_f64(55.0, 0.0, 0.0),
-    );
+    ).unwrap();
     b_scalar.step_scalar(120);
     b_parallel.step_parallel(120, 4);
     assert_eq!(b_scalar.batch_state_hash(), b_parallel.batch_state_hash());

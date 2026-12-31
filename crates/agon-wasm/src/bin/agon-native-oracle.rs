@@ -159,7 +159,7 @@ fn run_five_sport_trajectories() -> String {
         let launch_p = Vec3Fixed::from_f64(p[0], p[1], p[2]);
         let launch_v = Vec3Fixed::from_f64(v[0], v[1], v[2]);
         let launch_w = Vec3Fixed::from_f64(w[0], w[1], w[2]);
-        world.launch_ball(launch_p, launch_v, launch_w);
+        world.launch_ball(launch_p, launch_v, launch_w).unwrap();
 
         let mut cp_hashes = Vec::new();
         let mut controls = [AthleteInput::default(); MAX_ATHLETES];
@@ -169,7 +169,7 @@ fn run_five_sport_trajectories() -> String {
             controls[1] = scripted_input(tick, 1);
             step_world(&mut world, &controls);
             if tick % 480 == 0 && tick < 10_000 {
-                world.launch_ball(launch_p, launch_v, launch_w);
+                world.launch_ball(launch_p, launch_v, launch_w).unwrap();
             }
             if checkpoints.contains(&tick) {
                 cp_hashes.push(format!("\"{}\": \"{}\"", tick, hex64(world_state_hash(&world))));
@@ -244,12 +244,12 @@ fn run_bench_100k() -> String {
         let lp = Vec3Fixed::from_f64(p[0], p[1], p[2]);
         let lv = Vec3Fixed::from_f64(v[0], v[1], v[2]);
         let lw = Vec3Fixed::from_f64(w[0], w[1], w[2]);
-        world.launch_ball(lp, lv, lw);
+        world.launch_ball(lp, lv, lw).unwrap();
 
         for i in 0..100_000usize {
             let _obs = step_world(&mut world, &controls);
             if i % 600 == 599 {
-                world.launch_ball(lp, lv, lw);
+                world.launch_ball(lp, lv, lw).unwrap();
             }
         }
         entries.push(format!(
@@ -278,7 +278,7 @@ fn run_team_rosters_and_rates() -> String {
             Vec3Fixed::from_f64(p[0], p[1], p[2]),
             Vec3Fixed::from_f64(v[0], v[1], v[2]),
             Vec3Fixed::from_f64(w[0], w[1], w[2]),
-        );
+        ).unwrap();
 
         let active = world.active_athlete_count as usize;
         let mut controls = [AthleteInput::default(); MAX_ATHLETES];
@@ -345,7 +345,7 @@ fn run_batch_soa_simd() -> String {
             Vec3Fixed::from_f64(p[0], p[1], p[2]),
             Vec3Fixed::from_f64(v[0], v[1], v[2]),
             Vec3Fixed::from_f64(w[0], w[1], w[2]),
-        );
+        ).unwrap();
         batch.step_soa_tiled(steps, 16);
 
         let batch_hash = batch.batch_state_hash();
@@ -394,7 +394,7 @@ fn run_ggpo_cross_arch() -> String {
         Vec3Fixed::from_f64(p[0], p[1], p[2]),
         Vec3Fixed::from_f64(v[0], v[1], v[2]),
         Vec3Fixed::from_f64(w[0], w[1], w[2]),
-    );
+    ).unwrap();
 
     // 1. Canonical lockstep ground truth (zero network delay)
     let mut truth = base_world.clone();
@@ -525,7 +525,7 @@ fn run_rule_kernels() -> String {
         Pickleball2026Event::BallCrossedNet,
         Pickleball2026Event::BallBounced {
             pos_x: Fixed64::from_f64(4.5),
-            pos_z: Fixed64::from_f64(1.0),
+            pos_z: Fixed64::from_f64(-1.0),
             in_bounds: true,
         },
         Pickleball2026Event::PlayerHit {

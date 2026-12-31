@@ -6,7 +6,11 @@
 use core::fmt::Debug;
 
 use crate::fixed::{Fixed64, Fnv1a64};
-use crate::sports::SportId;
+use crate::sports::{SportId, SportSpec};
+
+mod racket;
+use racket::unchanged;
+pub use racket::{PickleballClaim, PickleballEdition, PickleballRole, RacketObservation, racket_observations};
 use crate::sports::generated::{TENNIS_BALL_RADIUS, TENNIS_SERVICE_LINE_X, TENNIS_SINGLES_HALF_WIDTH_Z};
 
 /// Explicit player identity (`0..=3`, `u8::MAX` = none). Never derived from score parity.
@@ -44,6 +48,8 @@ pub struct RuleProvenance {
     pub ruleset_id: &'static str,
     pub authority: &'static str,
     pub edition: &'static str,
+    /// ISO 8601 edition start date, when known.
+    pub effective_from: Option<&'static str>,
 }
 
 /// Structured fault taxonomy across racket/ball sports.
@@ -189,6 +195,9 @@ pub struct TennisState {
     pub expected_serve_side: CourtSide,
     pub serve_in_play: bool,
     pub serve_let_count: u8,
+    pub last_hitting_team: Option<u8>,
+    pub bounced_since_hit: bool,
+    pub serve_touched_net: bool,
     pub in_tiebreak: bool,
     pub winner: Option<u8>,
 }
@@ -196,6 +205,7 @@ pub struct TennisState {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TennisEvent {
     StartMatch,
+    Observation(RacketObservation),
     PointWon { team: u8 },
     /// Physical serve bounce evaluated against the diagonal ITF service box (`6.40m x 4.115m`).
     ServeLanding {
@@ -299,6 +309,7 @@ impl TennisRuleProfile {
         next.serve_faults = 0;
         next.serve_in_play = false;
         next.serve_let_count = 0;
+        Self::reset_shot(&mut next);
 
         if next.in_tiebreak {
             next.points[w] = next.points[w].saturating_add(1);
@@ -309,6 +320,9 @@ impl TennisRuleProfile {
             }
             let target = self.config.tiebreak_target;
             if next.points[w] >= target && next.points[w].saturating_sub(next.points[l]) >= 2 {
+                if total_tb_pts.div_ceil(2) % 2 == 0 {
+                    next.server = 1 - next.server;
+                }
                 next.games[w] = next.games[w].saturating_add(1);
                 next.points = [0, 0];
                 next.in_tiebreak = false;
@@ -388,6 +402,7 @@ impl RuleProfile for TennisRuleProfile {
             ruleset_id: "itf_tennis_2026",
             authority: "International Tennis Federation",
             edition: "2026 Rules of Tennis",
+            effective_from: Some("2026-01-01"),
         }
     }
 
@@ -402,6 +417,9 @@ impl RuleProfile for TennisRuleProfile {
             expected_serve_side: CourtSide::RightEven,
             serve_in_play: false,
             serve_let_count: 0,
+            last_hitting_team: None,
+            bounced_since_hit: false,
+            serve_touched_net: false,
             in_tiebreak: false,
             winner: None,
         }
@@ -451,6 +469,7 @@ impl RuleProfile for TennisRuleProfile {
                     }
                 }
             }
+            TennisEvent::Observation(observation) => self.observe(next, *observation),
             TennisEvent::PointWon { team } => {
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
@@ -466,6 +485,7 @@ impl RuleProfile for TennisRuleProfile {
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
                 }
+                Self::reset_shot(&mut next);
                 match Self::classify_serve_landing(
                     next.server,
                     next.expected_serve_side,
@@ -476,6 +496,8 @@ impl RuleProfile for TennisRuleProfile {
                 ) {
                     TennisServeOutcome::ValidInBox => {
                         next.serve_in_play = true;
+                        next.last_hitting_team = Some(next.server);
+                        next.bounced_since_hit = true;
                         next.serve_faults = 0;
                         next.serve_let_count = 0;
                         RuleResult {
@@ -522,6 +544,7 @@ impl RuleProfile for TennisRuleProfile {
                 }
             }
             TennisEvent::ServeFault => {
+                Self::reset_shot(&mut next);
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
                 }
@@ -544,6 +567,7 @@ impl RuleProfile for TennisRuleProfile {
                 }
             }
             TennisEvent::ServeLet => {
+                Self::reset_shot(&mut next);
                 next.serve_in_play = false;
                 next.serve_let_count = next.serve_let_count.saturating_add(1);
                 RuleResult {
@@ -552,7 +576,7 @@ impl RuleProfile for TennisRuleProfile {
                     winner: state.winner,
                     point_awarded_to: None,
                     fault_triggered: None,
-                    state_changed: false,
+                    state_changed: true,
                 }
             }
             TennisEvent::ContestResult => RuleResult {
@@ -580,6 +604,9 @@ impl RuleProfile for TennisRuleProfile {
         h.write_u8(state.expected_serve_side as u8);
         h.write_u8(state.serve_in_play as u8);
         h.write_u8(state.serve_let_count);
+        h.write_u8(state.last_hitting_team.unwrap_or(u8::MAX));
+        h.write_u8(state.bounced_since_hit as u8);
+        h.write_u8(state.serve_touched_net as u8);
         h.write_u8(state.in_tiebreak as u8);
         h.write_u8(state.winner.unwrap_or(u8::MAX));
         h.finish()
@@ -636,6 +663,8 @@ pub struct Pickleball2026State {
     pub starting_right_player: [PlayerId; 2],
     pub expected_serve_side: CourtSide,
     pub rally_shot_count: u16,
+    pub rally_replays: u32,
+    pub serve_side: CourtSide,
     pub bounces_since_last_hit: u8,
     pub two_bounce_satisfied: bool,
     pub last_hitter: PlayerId,
@@ -645,12 +674,22 @@ pub struct Pickleball2026State {
     /// yet come to rest outside the Non-Volley Zone (`PlayerId::NONE` when clear).
     pub nvz_momentum_player: PlayerId,
     pub nvz_momentum_team: Option<u8>,
+    nvz_pending_players: u8,
+    pending_rally_fault: Option<(u8, FaultReason)>,
     pub winner: Option<u8>,
+}
+
+impl Pickleball2026State {
+    pub fn has_nvz_momentum(&self, player: PlayerId) -> bool {
+        player.0 < 4 && self.nvz_pending_players & (1 << player.0) != 0
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Pickleball2026Event {
     StartMatch,
+    Observation(RacketObservation),
+    ClaimWrongPlayer(PickleballClaim),
     /// Explicit serve attempt verifying `RULE-101-01` & `RULE-101-02`.
     Serve {
         server: PlayerId,
@@ -684,8 +723,8 @@ pub enum Pickleball2026Event {
         claimed_player: PlayerId,
         actual_side: CourtSide,
     },
-    /// USAPA 2026 §9.B: athlete entered/touched the Non-Volley Zone (or NVZ line) during a rally.
-    /// Faults ONLY if that player has pending post-volley momentum (`nvz_momentum_player == player`).
+    /// USAPA 2026 §9.B: athlete entered/touched the Non-Volley Zone (or NVZ line), including after the ball dies.
+    /// Faults ONLY if that player has pending post-volley momentum.
     NvzMomentumEntry {
         player: PlayerId,
         team: u8,
@@ -702,11 +741,16 @@ pub enum Pickleball2026Event {
 #[derive(Clone, Debug, Default)]
 pub struct Pickleball2026RuleProfile {
     pub config: Pickleball2026Config,
+    pub edition: PickleballEdition,
 }
 
 impl Pickleball2026RuleProfile {
     pub fn new(config: Pickleball2026Config) -> Self {
-        Self { config }
+        Self::with_edition(config, PickleballEdition::Usapa2026)
+    }
+
+    pub fn with_edition(config: Pickleball2026Config, edition: PickleballEdition) -> Self {
+        Self { config, edition }
     }
 
     fn reset_rally_tracking(next: &mut Pickleball2026State) {
@@ -718,6 +762,8 @@ impl Pickleball2026RuleProfile {
         next.net_crossed_since_hit = false;
         next.nvz_momentum_player = PlayerId::NONE;
         next.nvz_momentum_team = None;
+        next.nvz_pending_players = 0;
+        next.pending_rally_fault = None;
     }
 
     fn player_team(&self, p: PlayerId) -> Option<u8> {
@@ -739,6 +785,22 @@ impl Pickleball2026RuleProfile {
         faulting_team: u8,
         reason: FaultReason,
     ) -> RuleResult<Pickleball2026State> {
+        if next.nvz_pending_players != 0
+            && !matches!(reason, FaultReason::NvzMomentumFault | FaultReason::WrongServerOrReceiver)
+        {
+            if next.pending_rally_fault.is_some() {
+                return racket::unchanged(next);
+            }
+            next.pending_rally_fault = Some((faulting_team, reason));
+            return RuleResult {
+                phase: next.phase,
+                winner: next.winner,
+                state: next,
+                point_awarded_to: None,
+                fault_triggered: None,
+                state_changed: true,
+            };
+        }
         let fault_t = (faulting_team & 1) as usize;
         let rally_winner = 1 - fault_t;
         let serving_t = (next.serving_team & 1) as usize;
@@ -803,6 +865,13 @@ impl Pickleball2026RuleProfile {
             }
         }
 
+        if !self.config.doubles {
+            next.expected_serve_side = if next.scores[next.serving_team as usize] % 2 == 0 {
+                CourtSide::RightEven
+            } else {
+                CourtSide::LeftOdd
+            };
+        }
         Self::reset_rally_tracking(&mut next);
 
         // Check game & bestOf match completion (`RULE-101-04`)
@@ -861,9 +930,10 @@ impl RuleProfile for Pickleball2026RuleProfile {
     fn provenance(&self) -> RuleProvenance {
         RuleProvenance {
             sport: SportId::PickleballUsapa2026,
-            ruleset_id: "usapa_2026_full",
+            ruleset_id: self.edition.ruleset_id(),
             authority: "USA Pickleball",
-            edition: "2026 Official Rulebook (Sections 4, 7, 9, 11, 12)",
+            edition: self.edition.title(),
+            effective_from: Some(self.edition.effective_from()),
         }
     }
 
@@ -885,6 +955,8 @@ impl RuleProfile for Pickleball2026RuleProfile {
             starting_right_player: [PlayerId(0), PlayerId(2)],
             expected_serve_side: CourtSide::RightEven,
             rally_shot_count: 0,
+            rally_replays: 0,
+            serve_side: CourtSide::RightEven,
             bounces_since_last_hit: 0,
             two_bounce_satisfied: false,
             last_hitter: PlayerId::NONE,
@@ -892,6 +964,8 @@ impl RuleProfile for Pickleball2026RuleProfile {
             net_crossed_since_hit: false,
             nvz_momentum_player: PlayerId::NONE,
             nvz_momentum_team: None,
+            nvz_pending_players: 0,
+            pending_rally_fault: None,
             winner: None,
         }
     }
@@ -918,6 +992,12 @@ impl RuleProfile for Pickleball2026RuleProfile {
         }
 
         let mut next = state.clone();
+        if next.pending_rally_fault.is_some()
+            && matches!(event, Pickleball2026Event::Serve { .. }
+                | Pickleball2026Event::PlayerHit { .. } | Pickleball2026Event::BallBounced { .. })
+        {
+            return racket::unchanged(next);
+        }
         match event {
             Pickleball2026Event::StartMatch => {
                 if next.phase == RulePhase::Idle {
@@ -941,12 +1021,17 @@ impl RuleProfile for Pickleball2026RuleProfile {
                     }
                 }
             }
+            Pickleball2026Event::Observation(observation) => self.observe(next, *observation),
+            Pickleball2026Event::ClaimWrongPlayer(claim) => self.resolve_claim(next, *claim),
             Pickleball2026Event::Serve { server, side } => {
                 if next.phase == RulePhase::Idle {
                     next.phase = RulePhase::Live;
                 }
                 // RULE-101-01 & RULE-101-02: Validate explicit server identity & court side
-                if *server != next.active_server || *side != next.expected_serve_side {
+                if self.player_team(*server) != Some(next.serving_team)
+                    || (self.edition == PickleballEdition::Usapa2026
+                        && (*server != next.active_server || *side != next.expected_serve_side))
+                {
                     let serving_team = next.serving_team;
                     return self.resolve_rally_fault(
                         next,
@@ -957,6 +1042,7 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 next.rally_shot_count = 0;
                 next.bounces_since_last_hit = 0;
                 next.two_bounce_satisfied = false;
+                next.serve_side = *side;
                 next.last_hitter = *server;
                 next.last_hitting_team = Some(next.serving_team);
                 next.net_crossed_since_hit = false;
@@ -978,6 +1064,9 @@ impl RuleProfile for Pickleball2026RuleProfile {
                     next.phase = RulePhase::Live;
                 }
                 let t = *team & 1;
+                if self.player_team(*player) != Some(t) {
+                    return racket::unchanged(next);
+                }
 
                 // RULE-101-08 & RULE-101-09: Consecutive hit by same player OR partner is a fault!
                 if next.last_hitting_team == Some(t) {
@@ -986,7 +1075,7 @@ impl RuleProfile for Pickleball2026RuleProfile {
 
                 // First stroke if serve wasn't explicitly called
                 if next.last_hitting_team.is_none() {
-                    if *player != next.active_server {
+                    if self.edition == PickleballEdition::Usapa2026 && *player != next.active_server {
                         let serving_team = next.serving_team;
                         return self.resolve_rally_fault(
                             next,
@@ -995,6 +1084,7 @@ impl RuleProfile for Pickleball2026RuleProfile {
                         );
                     }
                     next.rally_shot_count = 0;
+                    next.serve_side = next.expected_serve_side;
                 } else {
                     // Must obey two-bounce rule on return of serve (shot 1) and 3rd shot (shot 2)
                     let is_volley = next.bounces_since_last_hit == 0;
@@ -1007,12 +1097,9 @@ impl RuleProfile for Pickleball2026RuleProfile {
                     }
                     // USAPA 2026 §9.B: legal out-of-NVZ volley arms momentum carry-in tracking!
                     if is_volley {
+                        next.nvz_pending_players |= 1 << player.0;
                         next.nvz_momentum_player = *player;
                         next.nvz_momentum_team = Some(t);
-                    } else if next.nvz_momentum_player == *player {
-                        // Groundstroke after bounce outside momentum sequence clears own momentum flag.
-                        next.nvz_momentum_player = PlayerId::NONE;
-                        next.nvz_momentum_team = None;
                     }
                     next.rally_shot_count = next.rally_shot_count.saturating_add(1);
                     if next.rally_shot_count >= 2 {
@@ -1046,10 +1133,20 @@ impl RuleProfile for Pickleball2026RuleProfile {
             }
             Pickleball2026Event::BallBounced {
                 pos_x,
-                pos_z: _,
+                pos_z,
                 in_bounds,
             } => {
-                let hitter_team = next.last_hitting_team.unwrap_or(next.serving_team) & 1;
+                let Some(hitter_team) = next.last_hitting_team else {
+                    return unchanged(next);
+                };
+                let first_bounce = next.bounces_since_last_hit == 0;
+                if first_bounce && next.rally_shot_count == 0 {
+                    if !Self::serve_lands_in_box(hitter_team, next.serve_side, *pos_x, *pos_z) {
+                        return self.resolve_rally_fault(next, hitter_team, FaultReason::ServiceBoxFault);
+                    }
+                } else if first_bounce && !*in_bounds {
+                    return self.resolve_rally_fault(next, hitter_team, FaultReason::OutOfBounds);
+                }
                 let receiver_team = 1 - hitter_team;
 
                 // RULE-101-05: Ball bouncing on hitter's OWN end (e.g. own-end first return) faults immediately!
@@ -1058,12 +1155,8 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 let bounced_on_hitter_side =
                     (hitter_team == 0 && bounced_on_team0_side) || (hitter_team == 1 && !bounced_on_team0_side);
 
-                if next.bounces_since_last_hit == 0 && (!next.net_crossed_since_hit || bounced_on_hitter_side) {
+                if first_bounce && bounced_on_hitter_side {
                     return self.resolve_rally_fault(next, hitter_team, FaultReason::OwnEndBounce);
-                }
-
-                if next.bounces_since_last_hit == 0 && !*in_bounds {
-                    return self.resolve_rally_fault(next, hitter_team, FaultReason::OutOfBounds);
                 }
 
                 next.bounces_since_last_hit = next.bounces_since_last_hit.saturating_add(1);
@@ -1094,31 +1187,18 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 claimed_player,
                 actual_side,
             } => {
-                // RULE-101-02: Verify explicit server identity and expected service area
-                let wrong = *claimed_player != next.active_server || *actual_side != next.expected_serve_side;
-                if wrong {
-                    let serving_team = next.serving_team;
-                    self.resolve_rally_fault(
-                        next,
-                        serving_team,
-                        FaultReason::WrongServerOrReceiver,
-                    )
-                } else {
-                    RuleResult {
-                        state: next,
-                        phase: state.phase,
-                        winner: state.winner,
-                        point_awarded_to: None,
-                        fault_triggered: None,
-                        state_changed: false,
-                    }
-                }
+                self.resolve_claim(next, PickleballClaim {
+                    claiming_team: 1 - state.serving_team,
+                    role: PickleballRole::Server,
+                    observed_player: *claimed_player,
+                    observed_side: *actual_side,
+                    late: false,
+                })
             }
             Pickleball2026Event::NvzMomentumEntry { player, team } => {
                 // USAPA 2026 §9.B / §9.C: momentum carrying the volleyer into the NVZ faults immediately.
-                let t = *team & 1;
-                if next.nvz_momentum_player == *player && next.nvz_momentum_team == Some(t) {
-                    self.resolve_rally_fault(next, t, FaultReason::NvzMomentumFault)
+                if self.player_team(*player) == Some(*team) && next.has_nvz_momentum(*player) {
+                    self.resolve_rally_fault(next, *team, FaultReason::NvzMomentumFault)
                 } else {
                     RuleResult {
                         state: next,
@@ -1131,9 +1211,21 @@ impl RuleProfile for Pickleball2026RuleProfile {
                 }
             }
             Pickleball2026Event::NvzMomentumReestablished { player } => {
-                if next.nvz_momentum_player == *player {
-                    next.nvz_momentum_player = PlayerId::NONE;
-                    next.nvz_momentum_team = None;
+                if next.has_nvz_momentum(*player) {
+                    next.nvz_pending_players &= !(1 << player.0);
+                    if next.nvz_momentum_player == *player {
+                        next.nvz_momentum_player = if next.nvz_pending_players == 0 {
+                            PlayerId::NONE
+                        } else {
+                            PlayerId(next.nvz_pending_players.trailing_zeros() as u8)
+                        };
+                        next.nvz_momentum_team = self.player_team(next.nvz_momentum_player);
+                    }
+                    if next.nvz_pending_players == 0 {
+                        if let Some((team, fault)) = next.pending_rally_fault.take() {
+                            return self.resolve_rally_fault(next, team, fault);
+                        }
+                    }
                     RuleResult {
                         state: next,
                         phase: state.phase,
@@ -1190,7 +1282,16 @@ impl RuleProfile for Pickleball2026RuleProfile {
         h.write_u8(state.team_positions[1][0].0);
         h.write_u8(state.team_positions[1][1].0);
         h.write_u8(state.expected_serve_side as u8);
+        h.write_u8(self.edition as u8);
         h.write_u16(state.rally_shot_count);
+        h.write_u64(u64::from(state.rally_replays));
+        h.write_u8(state.serve_side as u8);
+        h.write_u8(state.nvz_pending_players);
+        let (team, reason) = state.pending_rally_fault.unwrap_or((u8::MAX, FaultReason::None));
+        h.write_u8(team);
+        h.write_u8(reason as u8);
+        h.write_u8(state.nvz_momentum_player.0);
+        h.write_u8(state.nvz_momentum_team.unwrap_or(u8::MAX));
         h.write_u8(state.bounces_since_last_hit);
         h.write_u8(state.two_bounce_satisfied as u8);
         h.write_u8(state.last_hitter.0);
@@ -1263,6 +1364,7 @@ impl RuleProfile for SoccerRuleProfile {
             ruleset_id: "fifa_laws_2026",
             authority: "IFAB / FIFA",
             edition: "Laws of the Game 2026",
+            effective_from: None,
         }
     }
 
@@ -1522,6 +1624,7 @@ impl RuleProfile for FootballRuleProfile {
             ruleset_id: "nfl_2026",
             authority: "National Football League",
             edition: "2026 Official Playing Rules",
+            effective_from: None,
         }
     }
 
@@ -1890,6 +1993,7 @@ impl RuleProfile for BasketballRuleProfile {
             ruleset_id: "nba_fiba_2026",
             authority: "NBA / FIBA",
             edition: "2026 Official Basketball Rules",
+            effective_from: None,
         }
     }
 
@@ -2268,6 +2372,7 @@ impl RuleProfile for PadelRuleProfile {
             ruleset_id: "fip_padel_2026",
             authority: "International Padel Federation (FIP)",
             edition: "2026 Official Rules of Padel",
+            effective_from: None,
         }
     }
 
@@ -2724,6 +2829,7 @@ impl RuleProfile for TableTennisRuleProfile {
             ruleset_id: "ittf_table_tennis_2026",
             authority: "International Table Tennis Federation (ITTF)",
             edition: "2026 Laws of Table Tennis",
+            effective_from: None,
         }
     }
 
@@ -3129,6 +3235,7 @@ impl RuleProfile for VolleyballRuleProfile {
             ruleset_id: "fivb_volleyball_2026",
             authority: "Federation Internationale de Volleyball (FIVB)",
             edition: "2025-2028 Official Volleyball Rules",
+            effective_from: None,
         }
     }
 
@@ -3507,6 +3614,7 @@ impl RuleProfile for BadmintonRuleProfile {
             ruleset_id: "bwf_badminton_2026",
             authority: "Badminton World Federation (BWF)",
             edition: "Laws of Badminton (2026)",
+            effective_from: None,
         }
     }
 
@@ -3810,6 +3918,7 @@ impl RuleProfile for BaseballRuleProfile {
             ruleset_id: "mlb_baseball_2026",
             authority: "Major League Baseball (MLB)",
             edition: "Official Baseball Rules (2026)",
+            effective_from: None,
         }
     }
 
@@ -4178,6 +4287,7 @@ impl RuleProfile for GolfRuleProfile {
             ruleset_id: "usga_ra_golf_2026",
             authority: "USGA & The R&A",
             edition: "Rules of Golf (2023-2026)",
+            effective_from: None,
         }
     }
 

@@ -59,7 +59,7 @@ world.launch_ball(
     Vec3Fixed::from_f64(-10.5, 2.5, 0.0),
     Vec3Fixed::from_f64(28.0, 2.2, 0.0),
     Vec3Fixed::from_f64(0.0, 0.0, -240.0), // heavy topspin
-);
+).expect("launch position inside the arena");
 
 let neutral = [AthleteInput::default(); MAX_ATHLETES];
 for _ in 0..240 {
@@ -116,6 +116,26 @@ world.launchBall(0, 1.5, 10.0, 0, 2.5, -24.0, -280.0, 0, 0);
 for (let i = 0; i < 240; i++) world.step(FIXED_DT);
 console.log(world.stateHash());
 ```
+
+### Scoring tennis and pickleball from physics
+
+In Rust, call `racket_observations(&world, &obs)` after each `step_world`. Wrap each observation in
+`TennisEvent::Observation` or `Pickleball2026Event::Observation` and pass it to `RuleKernel::step`.
+In JavaScript, `stepRacketRules(profile, state, world, dt)` steps both kernels and returns the next
+rule state and its effects. To record a replay, read `racketObservations(world)` before draining
+the world or stepping again, and submit each event with `transitionRule`. Start the rule kernel
+once at the beginning of the match. Observation coordinates are in meters with team 0 defending
+negative X. Rotate both horizontal coordinates when the teams change ends.
+
+Use `Pickleball2026RuleProfile::with_edition` in Rust or the `Pickleball2026Profile` and
+`Pickleball2027Profile` exports in JavaScript to replay the same log under either edition.
+The 2027 profile applies Rule 5.C.1 to the 2026 engine. Its claim event carries the claiming
+team, challenged role, observed participant and court, and whether the official judged it late.
+The profile compares the challenge to the expected assignment. Each profile exposes its edition
+and effective date through provenance.
+
+Launches validate the configured arena before changing the world. Rust returns a
+`LaunchOutsideArena` error, C returns zero, and the JavaScript world throws a `RangeError`.
 
 ---
 

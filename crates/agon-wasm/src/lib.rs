@@ -447,11 +447,19 @@ pub extern "C" fn agon_wasm_world_launch_ball(
         return 0;
     }
     let h = unsafe { &mut *handle };
-    h.world.launch_ball(
-        Vec3Fixed::from_f64(px, py, pz),
-        Vec3Fixed::from_f64(vx, vy, vz),
-        Vec3Fixed::from_f64(wx, wy, wz),
-    );
+    if !px.is_finite()
+        || !py.is_finite()
+        || !pz.is_finite()
+        || h.world
+            .launch_ball(
+                Vec3Fixed::from_f64(px, py, pz),
+                Vec3Fixed::from_f64(vx, vy, vz),
+                Vec3Fixed::from_f64(wx, wy, wz),
+            )
+            .is_err()
+    {
+        return 0;
+    }
     sync_world_out(h, WorldObservation::default())
 }
 
@@ -492,7 +500,7 @@ pub extern "C" fn agon_wasm_world_launch_ball_raw(
         return 0;
     }
     let h = unsafe { &mut *handle };
-    h.world.launch_ball(
+    if h.world.launch_ball(
         Vec3Fixed::new(
             Fixed64::from_raw(px),
             Fixed64::from_raw(py),
@@ -508,7 +516,9 @@ pub extern "C" fn agon_wasm_world_launch_ball_raw(
             Fixed64::from_raw(wy),
             Fixed64::from_raw(wz),
         ),
-    );
+    ).is_err() {
+        return 0;
+    }
     sync_world_out(h, WorldObservation::default())
 }
 
@@ -810,16 +820,16 @@ pub extern "C" fn agon_wasm_batch_launch_fan(
     wx: f64,
     wy: f64,
     wz: f64,
-) {
-    if handle.is_null() {
-        return;
+) -> u8 {
+    if handle.is_null() || !px.is_finite() || !py.is_finite() || !pz.is_finite() {
+        return 0;
     }
     let b = unsafe { &mut (*handle).batch };
     b.launch_fan(
         Vec3Fixed::from_f64(px, py, pz),
         Vec3Fixed::from_f64(vx, vy, vz),
         Vec3Fixed::from_f64(wx, wy, wz),
-    );
+    ).is_ok() as u8
 }
 
 /// Step all worlds in `handle` by `steps` ticks using L1-tiled SoA stepping (`tile = preferred_soa_tile`)
@@ -920,11 +930,19 @@ pub extern "C" fn agon_wasm_rollback_new(
     let surface = SurfaceKind::from_u8((surface_id & 0xFF) as u8);
     let per_team = (athletes_per_team.clamp(1, 11)) as u8;
     let mut world = WorldState::with_team_roster(sport, surface, seed, sim_hz, per_team);
-    world.launch_ball(
-        Vec3Fixed::from_f64(px, py, pz),
-        Vec3Fixed::from_f64(vx, vy, vz),
-        Vec3Fixed::from_f64(wx, wy, wz),
-    );
+    if !px.is_finite()
+        || !py.is_finite()
+        || !pz.is_finite()
+        || world
+            .launch_ball(
+                Vec3Fixed::from_f64(px, py, pz),
+                Vec3Fixed::from_f64(vx, vy, vz),
+                Vec3Fixed::from_f64(wx, wy, wz),
+            )
+            .is_err()
+    {
+        return core::ptr::null_mut();
+    }
     let mut handle = Box::new(WasmRollbackHandle {
         session: RollbackSession::<HIGH_RATE_ROLLBACK_WINDOW>::new_boxed(world, local_mask),
         last_obs: WorldObservation::default(),
@@ -959,7 +977,7 @@ pub extern "C" fn agon_wasm_rollback_new_raw(
     let surface = SurfaceKind::from_u8((surface_id & 0xFF) as u8);
     let per_team = (athletes_per_team.clamp(1, 11)) as u8;
     let mut world = WorldState::with_team_roster(sport, surface, seed, sim_hz, per_team);
-    world.launch_ball(
+    if world.launch_ball(
         Vec3Fixed::new(
             Fixed64::from_raw(px_q32),
             Fixed64::from_raw(py_q32),
@@ -975,7 +993,9 @@ pub extern "C" fn agon_wasm_rollback_new_raw(
             Fixed64::from_raw(wy_q32),
             Fixed64::from_raw(wz_q32),
         ),
-    );
+    ).is_err() {
+        return core::ptr::null_mut();
+    }
     let mut handle = Box::new(WasmRollbackHandle {
         session: RollbackSession::<HIGH_RATE_ROLLBACK_WINDOW>::new_boxed(world, local_mask),
         last_obs: WorldObservation::default(),
@@ -1491,7 +1511,7 @@ mod tests {
                 Vec3Fixed::from_f64(-8.0, 2.0, 0.5),
                 Vec3Fixed::from_f64(22.0, 4.0, -0.7),
                 Vec3Fixed::from_f64(10.0, 15.0, -90.0),
-            );
+            ).unwrap();
             let mut controls = [AthleteInput::default(); MAX_ATHLETES];
             controls[0].move_x = Fixed64::from_f64(0.4);
             controls[0].move_z = Fixed64::from_f64(-0.2);

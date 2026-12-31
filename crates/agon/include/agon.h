@@ -119,6 +119,12 @@ typedef struct AgonTeamTelemetryFfi {
     double offside_line_team1_x;
 } AgonTeamTelemetryFfi;
 
+/* Momentum entry uses player_id and team. Reestablishment uses player_id. */
+enum AgonPickleballEventKind {
+    AGON_PICKLEBALL_NVZ_MOMENTUM_ENTRY = 11,
+    AGON_PICKLEBALL_NVZ_MOMENTUM_REESTABLISHED = 12
+};
+
 typedef struct AgonPickleballEventFfi {
     uint8_t kind;
     uint8_t player_id;
@@ -192,7 +198,8 @@ uint32_t agon_world_soccer_offside_mask(
     uint8_t passer_id
 );
 AgonTeamTelemetryFfi agon_world_last_team_telemetry(const AgonWorldHandle* handle);
-void agon_world_launch_ball(
+/* Returns 1 on success, 0 for a null world or an invalid arena position. */
+uint8_t agon_world_launch_ball(
     AgonWorldHandle* handle,
     double px, double py, double pz,
     double vx, double vy, double vz,
@@ -285,7 +292,8 @@ uint32_t agon_negotiate_match_sim_hz(
 /* Multi-World Parallel SoA Batch C-ABI */
 AgonBatchHandle* agon_batch_new(uint8_t sport_id, uint8_t surface_id, uint32_t world_count, uint64_t base_seed);
 void agon_batch_free(AgonBatchHandle* handle);
-void agon_batch_launch_fan(
+/* Returns 1 on success, 0 for a null batch or an invalid lane position. */
+uint8_t agon_batch_launch_fan(
     AgonBatchHandle* handle,
     double px, double py, double pz,
     double vx, double vy, double vz,

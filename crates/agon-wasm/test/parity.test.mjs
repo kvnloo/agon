@@ -24,6 +24,7 @@ import {
   hashToHex,
   loadAgonWasm,
   SPORT_BASKETBALL_NBA_FIBA,
+  SPORT_PICKLEBALL_2026,
   SPORT_SOCCER_FIFA,
   SPORT_TENNIS_ITF,
   SURFACE_DEFAULT,
@@ -532,7 +533,7 @@ test('7. Formally verified rule kernel parity (ITF Tennis serve-box/let + USAPA 
       { kind: 0 },
       { kind: 1, playerId: 0, side: 0 },
       { kind: 3 },
-      { kind: 4, posX: 4.5, posZ: 1.0, inBounds: true },
+      { kind: 4, posX: 4.5, posZ: -1.0, inBounds: true },
       { kind: 2, playerId: 2, team: 1, inNvz: false },
       { kind: 3 },
       { kind: 4, posX: -4.5, posZ: -1.0, inBounds: true },
@@ -755,5 +756,28 @@ test('10. Rollback raw-Q32 ABI + zero-GC WasmRollbackOut snapshot & Hermite pari
     );
   } finally {
     peerRaw.free();
+  }
+});
+
+test('11. WASM world and batch reject out-of-arena launches without a state change', () => {
+  const sportId = SPORT_PICKLEBALL_2026;
+  const world = WASM.createWorld({ sportId, seed: 42n, simHz: 240 });
+  const batch = WASM.createBatch({ sportId, worldCount: 4, baseSeed: 42n });
+  const pos = [-30, 2, 0];
+  const zero = [0, 0, 0];
+  try {
+    const worldHash = world.stateHash();
+    assert.throws(() => world.launchBall(pos, zero, zero), RangeError);
+    assert.throws(
+      () => world.launchBallRawQ32(pos.map(v => BigInt(v) << 32n), [0n, 0n, 0n], [0n, 0n, 0n]),
+      RangeError,
+    );
+    assert.equal(world.stateHash(), worldHash);
+    const batchHash = batch.stateHash();
+    assert.throws(() => batch.launchFan(pos, zero, zero), RangeError);
+    assert.equal(batch.stateHash(), batchHash);
+  } finally {
+    world.free();
+    batch.free();
   }
 });

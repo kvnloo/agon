@@ -38,6 +38,9 @@ export const OBS_CROSSBAR = 12;
 export const OBS_TOUCHDOWN = 13;
 export const OBS_OUT_OF_BOUNDS = 14;
 export const OBS_DOUBLE_BOUNCE = 15;
+export const OBS_RACKET_STRIKE = 16;
+export const OBS_LEFT_ARENA = 17;
+export const OBS_RACKET_GROUND = 18;
 
 // Stroke types for racquet & multi-sport triggers
 export const STROKE_TOPSPIN = 0;
@@ -140,6 +143,7 @@ export class SportWorldKernel {
     this.servingSide = 0;
     this.lastShotSweetSpot = 0;
     this.lastShotSpeedMps = 0;
+    this.ballLeftArena = false;
     this.ballHoopEnteredTop = 0;
     this.pointResolved = 0;
     this.pointWinner = -1; // 0 = player, 1 = opponent
@@ -311,6 +315,11 @@ export class SportWorldKernel {
   }
 
   launchBall(x, y, z, vx, vy, vz, wx, wy, wz) {
+    const spec = this.spec;
+    if (!(Math.abs(x) <= spec.containmentX && Math.abs(z) <= spec.containmentZ
+        && y >= 0 && y <= spec.containmentY)) {
+      throw new RangeError('Ball launch position is outside the arena');
+    }
     const b = this.ball;
     b[B_X] = x;
     b[B_Y] = y;
@@ -336,6 +345,7 @@ export class SportWorldKernel {
     }
     b[B_ACTIVE] = 1;
     this.bounceCountSinceHit = 0;
+    this.ballLeftArena = false;
     this.ballHoopEnteredTop = 0;
     this.shotSeed = (this.shotSeed + 1) | 0;
     this.lastShotSpeedMps = spd;
@@ -611,6 +621,11 @@ export class SportWorldKernel {
       this._resolveBasketballHoopCCD(x0, y0, z0, x1, y1, z1);
     }
     this._resolveGroundCCD(x0, y0, z0, dt);
+    if (!this.ballLeftArena && (Math.abs(b[B_X]) > spec.containmentX
+        || Math.abs(b[B_Z]) > spec.containmentZ || b[B_Y] > spec.containmentY)) {
+      this.ballLeftArena = true;
+      this._emitObs(OBS_LEFT_ARENA, b[B_X], b[B_Y], b[B_Z], 0);
+    }
   }
 
   _resolveNetCCD(x0, y0, z0, x1, y1, z1) {
@@ -899,6 +914,8 @@ export class SportWorldKernel {
         }
 
         this._updatePredictedLanding();
+      } else if (spec.index === SPORT_TENNIS || spec.index === SPORT_PICKLEBALL) {
+        this._emitObs(OBS_RACKET_GROUND, hx, r, hz, vnIn);
       }
     }
   }
@@ -1115,6 +1132,7 @@ export class SportWorldKernel {
 
     this.launchBall(b[B_X], Math.max(0.32, b[B_Y]), b[B_Z], vx, vy, vz, wx, wy, 0);
     this.lastHitter = who;
+    this._emitObs(OBS_RACKET_STRIKE, a[o + A_X], 0, a[o + A_Z], who);
     this.rallyHits++;
 
     a[o + A_SWING_T] = isDive ? 0.55 : 0.30;

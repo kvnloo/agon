@@ -193,7 +193,7 @@ fn pickleball_usapa_9b_nvz_momentum_carry_in_fault_and_reestablishment() {
     k.step(&Pickleball2026Event::BallCrossedNet);
     k.step(&Pickleball2026Event::BallBounced {
         pos_x: Fixed64::from_f64(5.0),
-        pos_z: Fixed64::ZERO,
+        pos_z: Fixed64::from_f64(-1.0),
         in_bounds: true,
     });
     // 2. Return (Team 1, P2) -> Cross -> Bounce (2nd bounce -> two-bounce satisfied!)
@@ -253,7 +253,7 @@ fn pickleball_usapa_9b_nvz_momentum_carry_in_fault_and_reestablishment() {
     k.step(&Pickleball2026Event::BallCrossedNet);
     k.step(&Pickleball2026Event::BallBounced {
         pos_x: Fixed64::from_f64(5.0),
-        pos_z: Fixed64::ZERO,
+        pos_z: Fixed64::from_f64(1.0),
         in_bounds: true,
     });
     k.step(&Pickleball2026Event::PlayerHit {

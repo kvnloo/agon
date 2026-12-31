@@ -525,7 +525,7 @@ fn basketball_nba_fiba_rebounds_and_legal_vs_illegal_screens() {
     let miss_pos = Vec3Fixed::from_f64(12.38, 3.30, 0.0);
     let miss_vel = Vec3Fixed::from_f64(1.0, -2.5, 0.0);
     let miss_omega = Vec3Fixed::from_f64(0.0, 0.0, -25.0);
-    w_oreb.launch_ball(miss_pos, miss_vel, miss_omega);
+    w_oreb.launch_ball(miss_pos, miss_vel, miss_omega).unwrap();
     w_oreb.last_shooter_team = 0;
 
     // Step until rim/backboard impact and track rebound landing zone, confirming it missed.
@@ -580,7 +580,7 @@ fn basketball_nba_fiba_rebounds_and_legal_vs_illegal_screens() {
     for i in 0..10 {
         w_dreb.set_athlete_pose(i, Vec3Fixed::from_f64(-8.0, 0.0, (i as f64 - 4.5) * 1.1), Vec3Fixed::ZERO);
     }
-    w_dreb.launch_ball(miss_pos, miss_vel, miss_omega);
+    w_dreb.launch_ball(miss_pos, miss_vel, miss_omega).unwrap();
     w_dreb.last_shooter_team = 0;
     // Place Team 1 Center (#9) in the rebound pocket!
     w_dreb.set_athlete_pose(9, Vec3Fixed::new(landing_pos.x, Fixed64::ZERO, landing_pos.z), Vec3Fixed::ZERO);

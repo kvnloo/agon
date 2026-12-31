@@ -258,7 +258,7 @@ fn step_4_q32_bit_exact_parity_across_all_8_sports_active_controls_and_rates() {
         ];
         for lane in 0..4 {
             let (p, v, w) = launch_for_sport(sport, lane);
-            scalar_w[lane].launch_ball(p, v, w);
+            scalar_w[lane].launch_ball(p, v, w).unwrap();
         }
         let mut simd_w = scalar_w.clone();
         let idle_ctrl = [[AthleteInput::default(); MAX_ATHLETES]; 4];
@@ -322,7 +322,7 @@ fn step_4_q32_bit_exact_parity_across_all_8_sports_active_controls_and_rates() {
         ];
         for lane in 0..4 {
             let (p, v, w) = launch_for_sport(SportId::TennisItf, lane);
-            s_w[lane].launch_ball(p, v, w);
+            s_w[lane].launch_ball(p, v, w).unwrap();
         }
         let mut v_w = s_w.clone();
         let ctrl = [[AthleteInput::default(); MAX_ATHLETES]; 4];
@@ -345,7 +345,7 @@ fn step_4_q32_bit_exact_parity_across_all_8_sports_active_controls_and_rates() {
     for lane in 0..4 {
         let sp = het_s[lane].spec.sport_id;
         let (p, v, w) = launch_for_sport(sp, lane);
-        het_s[lane].launch_ball(p, v, w);
+        het_s[lane].launch_ball(p, v, w).unwrap();
     }
     let mut het_v = het_s.clone();
     let ctrl = [[AthleteInput::default(); MAX_ATHLETES]; 4];
@@ -381,9 +381,9 @@ fn team_rosters_odd_batch_sizes_and_1ulp_sabotage_control() {
             Vec3Fixed::ZERO,
         );
         let (p, v, w) = launch_for_sport(sport, 2);
-        s_w[2].launch_ball(p, v, w);
+        s_w[2].launch_ball(p, v, w).unwrap();
         let (p3, v3, w3) = launch_for_sport(sport, 3);
-        s_w[3].launch_ball(p3, v3, w3);
+        s_w[3].launch_ball(p3, v3, w3).unwrap();
 
         let mut v_w = s_w.clone();
         let ctrl = [[AthleteInput::default(); MAX_ATHLETES]; 4];
@@ -409,7 +409,7 @@ fn team_rosters_odd_batch_sizes_and_1ulp_sabotage_control() {
             Vec3Fixed::from_f64(-10.5, 2.5, 1.0),
             Vec3Fixed::from_f64(28.0, 2.2, -1.2),
             Vec3Fixed::from_f64(0.0, 0.0, -240.0),
-        );
+        ).unwrap();
         let mut b_tiled = b_scalar.clone();
         let mut b_par = b_scalar.clone();
         let mut b_slice = b_scalar.clone();
@@ -444,7 +444,7 @@ fn team_rosters_odd_batch_sizes_and_1ulp_sabotage_control() {
         Vec3Fixed::from_f64(-10.5, 2.5, 1.0),
         Vec3Fixed::from_f64(28.0, 2.2, -1.2),
         Vec3Fixed::from_f64(0.0, 0.0, -240.0),
-    );
+    ).unwrap();
     let mut sabotaged = clean.clone();
     sabotaged.worlds[3].ball.pos.x =
         Fixed64::from_raw(sabotaged.worlds[3].ball.pos.x.raw().wrapping_add(1));

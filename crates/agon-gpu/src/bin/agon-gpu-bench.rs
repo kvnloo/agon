@@ -96,7 +96,7 @@ fn main() {
             .expect("create GPU session");
 
         // Warmup dispatch
-        session.launch_fan(base_pos, base_vel, base_omega);
+        session.launch_fan(base_pos, base_vel, base_omega).unwrap();
         let _ = session.step(steps).expect("warmup step");
 
         let mut wall_msps = Vec::with_capacity(trials);
@@ -105,7 +105,7 @@ fn main() {
         let mut non_finite = 0usize;
 
         for _ in 0..trials {
-            session.launch_fan(base_pos, base_vel, base_omega);
+            session.launch_fan(base_pos, base_vel, base_omega).unwrap();
             let timing = session.step(steps).expect("benchmark step");
             wall_msps.push(timing.wall_steps_per_sec() / 1.0e6);
             if let Some(g) = timing.gpu_kernel_steps_per_sec() {
@@ -161,7 +161,7 @@ fn main() {
     for &sport in &SportId::ALL {
         let (p0, v0, w0) = canonical_launch_for_sport(sport);
         let mut oracle = WorldBatch::new(sport, None, acc_worlds, 0xA60_7777);
-        oracle.launch_fan(p0, v0, w0);
+        oracle.launch_fan(p0, v0, w0).unwrap();
 
         let auth_acc = RolloutAuthorization::non_authoritative_rl(&hw, acc_worlds as u32, steps)
             .expect("auth acc");
@@ -179,12 +179,12 @@ fn main() {
         let mut perf_sess = engine
             .create_session(auth_perf, sport, None, PHYSICS_HZ, perf_worlds, 0xA60_8888)
             .expect("perf session");
-        perf_sess.launch_fan(p0, v0, w0);
+        perf_sess.launch_fan(p0, v0, w0).unwrap();
         let _ = perf_sess.step(steps).expect("warm");
         let mut w_samples = Vec::with_capacity(trials);
         let mut g_samples = Vec::with_capacity(trials);
         for _ in 0..trials {
-            perf_sess.launch_fan(p0, v0, w0);
+            perf_sess.launch_fan(p0, v0, w0).unwrap();
             let t = perf_sess.step(steps).expect("perf step");
             w_samples.push(t.wall_steps_per_sec() / 1.0e6);
             if let Some(g) = t.gpu_kernel_steps_per_sec() {
@@ -216,7 +216,7 @@ fn main() {
     // 3. Direct ABAB Comparison: Bit-Exact CPU Parallel SoA (Q32.32) vs Non-Authoritative GPU (FP32)
     let cmp_worlds = if quick { 2_048 } else { 16_384 };
     let mut cpu_base = WorldBatch::new(SportId::TennisItf, None, cmp_worlds, 0xA60_ABAB);
-    cpu_base.launch_fan(base_pos, base_vel, base_omega);
+    cpu_base.launch_fan(base_pos, base_vel, base_omega).unwrap();
     let auth_cmp = RolloutAuthorization::non_authoritative_rl(&hw, cmp_worlds as u32, steps)
         .expect("auth cmp");
     let mut gpu_sess = engine
@@ -229,7 +229,7 @@ fn main() {
     let total_ws = (cmp_worlds as f64) * (steps as f64);
 
     // Steady-state warmup before ABAB loop
-    gpu_sess.launch_fan(base_pos, base_vel, base_omega);
+    gpu_sess.launch_fan(base_pos, base_vel, base_omega).unwrap();
     let _ = gpu_sess.step(steps).expect("gpu abab warm");
 
     for _ in 0..2 {
@@ -240,9 +240,9 @@ fn main() {
         cpu_msps.push((total_ws / t0.elapsed().as_secs_f64()) / 1.0e6);
 
         // B: GPU FP32 (wake GPU P-state with 1 warmup dispatch, then measure)
-        gpu_sess.launch_fan(base_pos, base_vel, base_omega);
+        gpu_sess.launch_fan(base_pos, base_vel, base_omega).unwrap();
         let _ = gpu_sess.step(steps).expect("gpu pstate warm 1");
-        gpu_sess.launch_fan(base_pos, base_vel, base_omega);
+        gpu_sess.launch_fan(base_pos, base_vel, base_omega).unwrap();
         let tg1 = gpu_sess.step(steps).expect("gpu step 1");
         gpu_wall_msps.push(tg1.wall_steps_per_sec() / 1.0e6);
         if let Some(k) = tg1.gpu_kernel_steps_per_sec() {
@@ -250,7 +250,7 @@ fn main() {
         }
 
         // B: GPU FP32 (reverse)
-        gpu_sess.launch_fan(base_pos, base_vel, base_omega);
+        gpu_sess.launch_fan(base_pos, base_vel, base_omega).unwrap();
         let tg2 = gpu_sess.step(steps).expect("gpu step 2");
         gpu_wall_msps.push(tg2.wall_steps_per_sec() / 1.0e6);
         if let Some(k) = tg2.gpu_kernel_steps_per_sec() {

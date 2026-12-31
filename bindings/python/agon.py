@@ -115,6 +115,43 @@ class AgonTennisState(ctypes.Structure):
     ]
 
 
+PICKLEBALL_NVZ_MOMENTUM_ENTRY = 11
+PICKLEBALL_NVZ_MOMENTUM_REESTABLISHED = 12
+
+
+class AgonPickleballEvent(ctypes.Structure):
+    _fields_ = [
+        ("kind", ctypes.c_uint8),
+        ("player_id", ctypes.c_uint8),
+        ("team", ctypes.c_uint8),
+        ("side", ctypes.c_uint8),
+        ("in_nvz", ctypes.c_uint8),
+        ("in_bounds", ctypes.c_uint8),
+        ("fault_reason", ctypes.c_uint8),
+        ("_reserved", ctypes.c_uint8),
+        ("pos_x", ctypes.c_double),
+        ("pos_z", ctypes.c_double),
+    ]
+
+
+class AgonPickleballState(ctypes.Structure):
+    _fields_ = [
+        ("phase", ctypes.c_uint8),
+        ("score_0", ctypes.c_uint8),
+        ("score_1", ctypes.c_uint8),
+        ("games_0", ctypes.c_uint8),
+        ("games_1", ctypes.c_uint8),
+        ("serving_team", ctypes.c_uint8),
+        ("server_number", ctypes.c_uint8),
+        ("active_server", ctypes.c_uint8),
+        ("expected_serve_side", ctypes.c_uint8),
+        ("winner", ctypes.c_uint8),
+        ("fault_triggered", ctypes.c_uint8),
+        ("state_changed", ctypes.c_uint8),
+        ("state_hash", ctypes.c_uint64),
+    ]
+
+
 def _default_lib_name() -> str:
     sys_name = platform.system()
     if sys_name == "Darwin":
@@ -187,6 +224,7 @@ class AgonLib:
         L.agon_world_last_team_telemetry.argtypes = [ctypes.c_void_p]
         L.agon_world_last_team_telemetry.restype = AgonTeamTelemetry
         L.agon_world_free.argtypes = [ctypes.c_void_p]
+        L.agon_world_launch_ball.restype = ctypes.c_uint8
         L.agon_world_launch_ball.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
         L.agon_world_step.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         L.agon_world_step.restype = AgonStepSummary
@@ -204,6 +242,7 @@ class AgonLib:
         L.agon_batch_new.argtypes = [ctypes.c_uint8, ctypes.c_uint8, ctypes.c_uint32, ctypes.c_uint64]
         L.agon_batch_new.restype = ctypes.c_void_p
         L.agon_batch_free.argtypes = [ctypes.c_void_p]
+        L.agon_batch_launch_fan.restype = ctypes.c_uint8
         L.agon_batch_launch_fan.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 9
         L.agon_batch_step_auto.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         L.agon_batch_step_auto.restype = ctypes.c_uint64
@@ -213,6 +252,19 @@ class AgonLib:
         L.agon_rule_tennis_free.argtypes = [ctypes.c_void_p]
         L.agon_rule_tennis_point.argtypes = [ctypes.c_void_p, ctypes.c_uint8]
         L.agon_rule_tennis_point.restype = AgonTennisState
+
+        L.agon_rule_pickleball_new.argtypes = [ctypes.c_uint8] * 4
+        L.agon_rule_pickleball_new.restype = ctypes.c_void_p
+        L.agon_rule_pickleball_free.argtypes = [ctypes.c_void_p]
+        L.agon_rule_pickleball_free.restype = None
+        L.agon_rule_step_pickleball.argtypes = [ctypes.c_void_p, AgonPickleballEvent]
+        L.agon_rule_step_pickleball.restype = AgonPickleballState
+
+    def pickleball_rules(
+        self, *, rally_scoring: bool = False, doubles: bool = True,
+        best_of: int = 3, target_points: int = 11,
+    ) -> AgonPickleballRules:
+        return AgonPickleballRules(self._lib, rally_scoring, doubles, best_of, target_points)
 
     def hardware_detect(self) -> AgonHardwareProfile:
         return self._lib.agon_hardware_detect()
@@ -282,7 +334,8 @@ class AgonWorld:
         return self._lib.agon_world_last_team_telemetry(self._ptr)
 
     def launch(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
-        self._lib.agon_world_launch_ball(self._ptr, *pos, *vel, *omega)
+        if not self._lib.agon_world_launch_ball(self._ptr, *pos, *vel, *omega):
+            raise ValueError("ball launch position is outside the arena")
 
     def step(self, steps: int = 1) -> AgonStepSummary:
         return self._lib.agon_world_step(self._ptr, steps)
@@ -312,7 +365,8 @@ class AgonBatch:
         self.count = count
 
     def launch_fan(self, pos: Tuple[float, float, float], vel: Tuple[float, float, float], omega: Tuple[float, float, float]) -> None:
-        self._lib.agon_batch_launch_fan(self._ptr, *pos, *vel, *omega)
+        if not self._lib.agon_batch_launch_fan(self._ptr, *pos, *vel, *omega):
+            raise ValueError("a ball launch position is outside the arena")
 
     def step_auto(self, steps: int = 240) -> int:
         return int(self._lib.agon_batch_step_auto(self._ptr, steps))
@@ -343,6 +397,35 @@ class AgonTennisRules:
             self._ptr = None
 
     def __enter__(self) -> "AgonTennisRules":
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+
+
+class AgonPickleballRules:
+    def __init__(
+        self, lib: ctypes.CDLL, rally_scoring: bool, doubles: bool, best_of: int, target_points: int,
+    ) -> None:
+        self._lib = lib
+        self._ptr = lib.agon_rule_pickleball_new(rally_scoring, doubles, best_of, target_points)
+
+    def step(self, event: AgonPickleballEvent) -> AgonPickleballState:
+        return self._lib.agon_rule_step_pickleball(self._ptr, event)
+
+    def momentum_entry(self, player_id: int, team: int) -> AgonPickleballState:
+        return self.step(AgonPickleballEvent(PICKLEBALL_NVZ_MOMENTUM_ENTRY, player_id, team))
+
+    def momentum_reestablished(self, player_id: int) -> AgonPickleballState:
+        return self.step(AgonPickleballEvent(PICKLEBALL_NVZ_MOMENTUM_REESTABLISHED, player_id))
+
+    def close(self) -> None:
+        if self._ptr:
+            self._lib.agon_rule_pickleball_free(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> AgonPickleballRules:
         return self
 
     def __exit__(self, *_args: object) -> None:

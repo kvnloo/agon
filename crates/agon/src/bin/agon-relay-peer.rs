@@ -422,7 +422,7 @@ fn build_world(
     athletes_per_team: u8,
     launch_raw: [i64; 9],
     sabotage_ulp: i64,
-) -> WorldState {
+) -> Result<WorldState, agon::LaunchOutsideArena> {
     let sport = SportId::from_u8(sport_id).unwrap_or(SportId::TennisItf);
     let surface = SurfaceKind::from_u8(surface_id);
     let mut world = WorldState::with_team_roster(sport, surface, seed, sim_hz, athletes_per_team);
@@ -442,11 +442,11 @@ fn build_world(
             Fixed64::from_raw(launch_raw[7]),
             Fixed64::from_raw(launch_raw[8]),
         ),
-    );
+    )?;
     if sabotage_ulp != 0 {
         world.ball.pos.x = Fixed64::from_raw(world.ball.pos.x.raw().wrapping_add(sabotage_ulp));
     }
-    world
+    Ok(world)
 }
 
 fn run_verify_negotiate() {
@@ -509,7 +509,7 @@ fn run_lockstep_oracle(cfg: &Config) {
         Fixed64::from_f64(12.0).raw(),
         Fixed64::from_f64(-180.0).raw(),
     ]);
-    let mut world = build_world(
+    let Ok(mut world) = build_world(
         cfg.sport,
         cfg.surface,
         cfg.oracle_seed,
@@ -517,7 +517,10 @@ fn run_lockstep_oracle(cfg: &Config) {
         cfg.athletes_per_team,
         launch_raw,
         0,
-    );
+    ) else {
+        eprintln!("ball launch position is outside the arena");
+        std::process::exit(1);
+    };
     let per_team = cfg.athletes_per_team;
     let active = (per_team as usize * 2).min(MAX_ATHLETES);
     for frame in 0..cfg.frames {
@@ -540,7 +543,7 @@ fn run_session<const WINDOW: usize>(
     start: &MatchStartMsg,
     seq: &mut u32,
 ) {
-    let world = build_world(
+    let Ok(world) = build_world(
         start.sport_id,
         start.surface_id,
         start.seed,
@@ -548,7 +551,10 @@ fn run_session<const WINDOW: usize>(
         start.athletes_per_team,
         start.launch_raw,
         cfg.sabotage_ulp,
-    );
+    ) else {
+        eprintln!("ball launch position is outside the arena");
+        std::process::exit(1);
+    };
     let mut session = RollbackSession::<WINDOW>::new_boxed(world, start.local_mask);
     let per_team = start.athletes_per_team;
     let local_start = if start.peer_slot == 0 { 0 } else { per_team };

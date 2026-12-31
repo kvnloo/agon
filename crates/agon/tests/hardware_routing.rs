@@ -75,10 +75,10 @@ fn soa_tiled_and_parallel_batch_are_bit_exact_with_scalar_across_all_5_sports() 
     for &sport in &SportId::ALL {
         let mut b_scalar = WorldBatch::new(sport, None, 64, 0xA60_999);
         b_scalar.launch_fan(
-            Vec3Fixed::from_f64(-8.0, 2.0, 0.2),
+            Vec3Fixed::from_f64(-4.0, 2.0, 0.2),
             Vec3Fixed::from_f64(22.0, 5.0, -0.4),
             Vec3Fixed::from_f64(0.0, 18.0, -140.0),
-        );
+        ).unwrap();
         let mut b_soa = b_scalar.clone();
         let mut b_par = b_scalar.clone();
 

@@ -110,7 +110,7 @@ fn randomized_100k_steps_all_sports_zero_nan_bounded_passive_bounce() {
                     Vec3Fixed::from_f64(px, py, pz),
                     Vec3Fixed::from_f64(vx, vy, vz),
                     Vec3Fixed::from_f64(wx, wy, wz),
-                );
+                ).unwrap();
                 controls[0].move_x = Fixed64::from_f64(rng.next_range(-1.0, 1.0));
                 controls[0].move_z = Fixed64::from_f64(rng.next_range(-1.0, 1.0));
                 controls[0].charge_held = (step_idx % 500) == 0;
@@ -152,7 +152,7 @@ fn ccd_zero_tunneling_high_speed_tennis_soccer_basketball() {
         Vec3Fixed::from_f64(-0.12, 0.45, 0.0),
         Vec3Fixed::from_f64(70.0, 0.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut hit_net = false;
     let mut tunneled = false;
     for _ in 0..10 {
@@ -173,7 +173,7 @@ fn ccd_zero_tunneling_high_speed_tennis_soccer_basketball() {
         Vec3Fixed::from_f64(52.1, 1.2, 3.66),
         Vec3Fixed::from_f64(35.0, 0.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     let mut hit_post = false;
     for _ in 0..8 {
         let obs = step_world(&mut soccer, &neutral);
@@ -190,7 +190,7 @@ fn ccd_zero_tunneling_high_speed_tennis_soccer_basketball() {
         Vec3Fixed::from_f64(12.85, 3.45, 0.25),
         Vec3Fixed::from_f64(25.0, 0.5, 0.0),
         Vec3Fixed::from_f64(0.0, 0.0, 15.0),
-    );
+    ).unwrap();
     let mut hit_board = false;
     let mut board_tunneled = false;
     for _ in 0..6 {
@@ -218,7 +218,7 @@ fn basketball_rim_backspin_gear_effect_and_2pt_3pt_classification() {
             Vec3Fixed::from_f64(12.40, 3.30, 0.0),
             Vec3Fixed::from_f64(2.2, -3.5, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, wz),
-        );
+        ).unwrap();
         let mut hit_rim = false;
         for _ in 0..80 {
             let obs = step_world(&mut w, &neutral);
@@ -243,7 +243,7 @@ fn basketball_rim_backspin_gear_effect_and_2pt_3pt_classification() {
         Vec3Fixed::from_f64(4.5, 3.35, 0.0),
         Vec3Fixed::from_f64(0.0, 0.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     // Launch directly above hoop from 3pt origin
     w3.ball.shot_origin = Vec3Fixed::from_f64(4.5, 2.1, 0.0); // > 7.24m from 12.75m
     w3.ball.pos = Vec3Fixed::from_f64(12.75, 3.15, 0.0);
@@ -283,7 +283,7 @@ fn sport_aerodynamics_tennis_surfaces_soccer_knuckle_football_spiral() {
             Vec3Fixed::from_f64(-6.0, 1.2, 0.0),
             Vec3Fixed::from_f64(22.0, -5.0, 0.0),
             Vec3Fixed::from_f64(0.0, 0.0, -220.0),
-        );
+        ).unwrap();
         let mut post_bounce_max_y = 0.0_f64;
         let mut bounced = false;
         let mut vx_after = 0.0_f64;
@@ -310,7 +310,7 @@ fn sport_aerodynamics_tennis_surfaces_soccer_knuckle_football_spiral() {
         Vec3Fixed::from_f64(-20.0, 0.2, 0.0),
         Vec3Fixed::from_f64(28.0, 6.0, 0.0),
         Vec3Fixed::from_f64(0.0, 45.0, 0.0), // sidespin -> curves in -z
-    );
+    ).unwrap();
     for _ in 0..180 {
         step_world(&mut free_kick, &neutral);
     }
@@ -324,7 +324,7 @@ fn sport_aerodynamics_tennis_surfaces_soccer_knuckle_football_spiral() {
         Vec3Fixed::from_f64(-20.0, 0.5, 0.0),
         Vec3Fixed::from_f64(30.0, 5.0, 0.0),
         Vec3Fixed::from_f64(0.0, 2.0, 0.0), // |omega| < 12 rad/s triggers Karman vortex flutter
-    );
+    ).unwrap();
     let mut knuckle_clone = knuckle.clone();
     for _ in 0..180 {
         step_world(&mut knuckle, &neutral);
@@ -339,13 +339,13 @@ fn sport_aerodynamics_tennis_surfaces_soccer_knuckle_football_spiral() {
         Vec3Fixed::from_f64(-25.0, 2.0, 0.0),
         Vec3Fixed::from_f64(26.0, 12.0, 0.0),
         Vec3Fixed::from_f64(60.0, 0.0, 0.0), // aligned with velocity -> tight spiral
-    );
+    ).unwrap();
     let mut tumble = WorldState::new(SportId::FootballNfl, None, 33);
     tumble.launch_ball(
         Vec3Fixed::from_f64(-25.0, 2.0, 0.0),
         Vec3Fixed::from_f64(26.0, 12.0, 0.0),
         Vec3Fixed::ZERO,
-    );
+    ).unwrap();
     // Force tumble orientation perpendicular to flight
     tumble.ball.orientation = Vec3Fixed::UNIT_Y;
 
@@ -400,7 +400,7 @@ fn chunk_size_invariance_1x240_vs_4x60_and_accumulator() {
         Vec3Fixed::from_f64(-5.0, 1.4, 0.3),
         Vec3Fixed::from_f64(14.0, 4.2, -0.5),
         Vec3Fixed::from_f64(0.0, 10.0, -40.0),
-    );
+    ).unwrap();
     let mut w_4x60 = w_240.clone();
     let mut w_acc60 = w_240.clone();
 
@@ -514,7 +514,7 @@ fn pickleball_2026_full_official_ruleset_invariants() {
     ko.step(&Pickleball2026Event::BallCrossedNet);
     ko.step(&Pickleball2026Event::BallBounced {
         pos_x: Fixed64::from_f64(3.5), // landed on Team 1 side
-        pos_z: Fixed64::from_f64(1.0),
+        pos_z: Fixed64::from_f64(-1.0),
         in_bounds: true,
     });
     // Team 1 hits first return
@@ -548,7 +548,7 @@ fn pickleball_2026_full_official_ruleset_invariants() {
     katp.step(&Pickleball2026Event::BallCrossedNet);
     katp.step(&Pickleball2026Event::BallBounced {
         pos_x: Fixed64::from_f64(4.0),
-        pos_z: Fixed64::from_f64(2.5),
+        pos_z: Fixed64::from_f64(-1.0),
         in_bounds: true,
     });
     // Team 1 hits an Around-the-Post (ATP) shot: no NetPostHit collision -> remains live!
@@ -759,7 +759,7 @@ fn ffi_roundtrip_and_export_parity_fixtures() {
             Vec3Fixed::from_f64(-4.0, 2.0, 0.25),
             Vec3Fixed::from_f64(16.0, 5.0, -0.5),
             Vec3Fixed::from_f64(0.0, 15.0, -60.0),
-        );
+        ).unwrap();
         for _ in 0..240 {
             step_world(&mut w, &neutral);
         }
@@ -802,7 +802,7 @@ fn ffi_roundtrip_and_export_parity_fixtures() {
     pb.step(&Pickleball2026Event::BallCrossedNet);
     pb.step(&Pickleball2026Event::BallBounced {
         pos_x: Fixed64::from_f64(3.0),
-        pos_z: Fixed64::from_f64(1.0),
+        pos_z: Fixed64::from_f64(-1.0),
         in_bounds: true,
     });
     pb.step(&Pickleball2026Event::NetPostHit {

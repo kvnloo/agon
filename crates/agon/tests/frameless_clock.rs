@@ -24,11 +24,11 @@ fn frameless_hermite_1000hz_display_matches_10khz_ground_truth_within_submillime
 
     // 1. Ground truth: 10,000 Hz RK4 (2,500 steps = 0.25 s)
     let mut truth = WorldState::with_sim_hz(SportId::TennisItf, Some(SurfaceKind::TennisHard), 7, 10_000);
-    truth.launch_ball(p0, v0, w0);
+    truth.launch_ball(p0, v0, w0).unwrap();
 
     // 2. 240 Hz canonical sim sampled framelessly at every 1,000 Hz display frame via Cubic Hermite
     let mut sim240 = WorldState::with_sim_hz(SportId::TennisItf, Some(SurfaceKind::TennisHard), 7, 240);
-    sim240.launch_ball(p0, v0, w0);
+    sim240.launch_ball(p0, v0, w0).unwrap();
 
     let mut max_hermite_err_m = 0.0_f64;
     let mut max_linear_err_m = 0.0_f64;
@@ -87,7 +87,7 @@ fn hardware_scaled_1000hz_and_2000hz_sim_converge_and_fit_1ms_frame() {
     // Compare 240 Hz vs 1,000 Hz vs 2,000 Hz over 0.5 seconds of real flight + bounce
     let run_at_hz = |hz: u32| -> (Vec3Fixed, f64) {
         let mut w = WorldState::with_sim_hz(SportId::TennisItf, Some(SurfaceKind::TennisClay), 99, hz);
-        w.launch_ball(p0, v0, w0);
+        w.launch_ball(p0, v0, w0).unwrap();
         let steps = hz / 2;
         let t0 = Instant::now();
         for _ in 0..steps {

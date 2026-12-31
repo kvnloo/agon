@@ -107,7 +107,7 @@ fn run_abab_route_benchmark(hw: &HardwareProfile) {
         );
 
         let mut base = WorldBatch::new(SportId::TennisItf, None, worlds, 0xA60_ABAB);
-        base.launch_fan(pos, vel, omega);
+        base.launch_fan(pos, vel, omega).unwrap();
 
         // ABAB paired-block interleaving (Mytkowicz et al., ASPLOS 2009) across 2 full cycles
         let mut scalar_ns = Vec::new();
@@ -211,13 +211,13 @@ fn main() {
     for &sport in &SportId::ALL {
         let mut world = WorldState::new(sport, None, 0xA60_2026_u64);
         let (pos, vel, omega) = initial_launch_for_sport(sport);
-        world.launch_ball(pos, vel, omega);
+        world.launch_ball(pos, vel, omega).unwrap();
 
         let mut warm = world.clone();
         for _ in 0..1_000 {
             let obs = step_world(&mut warm, &controls);
             if warm.ball.vel.norm_sq() < Fixed64::from_f64(0.25) {
-                warm.launch_ball(pos, vel, omega);
+                warm.launch_ball(pos, vel, omega).unwrap();
             }
             std::hint::black_box(obs);
         }
@@ -226,7 +226,7 @@ fn main() {
         for i in 0..STEPS_PER_SPORT {
             let obs = step_world(&mut world, &controls);
             if i % 600 == 599 {
-                world.launch_ball(pos, vel, omega);
+                world.launch_ball(pos, vel, omega).unwrap();
             }
             std::hint::black_box(obs);
         }

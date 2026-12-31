@@ -270,7 +270,7 @@ export class AgonWasmWorld {
   }
 
   launchBall(pos, vel, omega) {
-    return BigInt.asUintN(
+    const hash = BigInt.asUintN(
       64,
       this._ex.agon_wasm_world_launch_ball(
         this._ptr,
@@ -285,6 +285,8 @@ export class AgonWasmWorld {
         omega[2],
       ),
     );
+    if (hash === 0n) throw new RangeError('Ball launch position is outside the arena');
+    return hash;
   }
 
   setOrientation(ori) {
@@ -295,7 +297,7 @@ export class AgonWasmWorld {
   }
 
   launchBallRawQ32(posQ32, velQ32, omegaQ32) {
-    return BigInt.asUintN(
+    const hash = BigInt.asUintN(
       64,
       this._ex.agon_wasm_world_launch_ball_raw(
         this._ptr,
@@ -310,6 +312,8 @@ export class AgonWasmWorld {
         BigInt.asIntN(64, omegaQ32[2]),
       ),
     );
+    if (hash === 0n) throw new RangeError('Ball launch position is outside the arena');
+    return hash;
   }
 
   setInput(
@@ -505,7 +509,7 @@ export class AgonWasmBatch {
   }
 
   launchFan(pos, vel, omega) {
-    this._ex.agon_wasm_batch_launch_fan(
+    const launched = this._ex.agon_wasm_batch_launch_fan(
       this._ptr,
       pos[0],
       pos[1],
@@ -517,6 +521,7 @@ export class AgonWasmBatch {
       omega[1],
       omega[2],
     );
+    if (!launched) throw new RangeError('Ball launch position is outside the arena');
   }
 
   step(steps = 1) {
@@ -602,6 +607,7 @@ export class AgonWasmRollback {
         launchOmega[2],
       );
     }
+    if (!this._ptr) throw new RangeError('Ball launch position is outside the arena');
     this._outPtr = this._ex.agon_wasm_rollback_out_ptr(this._ptr) >>> 0;
     this._buf = null;
     this._f64 = null;
