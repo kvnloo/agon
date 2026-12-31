@@ -355,7 +355,8 @@ fn pickleball_2027_checks_volley_and_drop_serve_motion() {
         (Drop { natural_release: true, bounces_before_contact: 1 }, true),
         (Drop { natural_release: false, bounces_before_contact: 1 }, false),
         (Drop { natural_release: true, bounces_before_contact: 0 }, false),
-        (Drop { natural_release: true, bounces_before_contact: 2 }, false),
+        (Drop { natural_release: true, bounces_before_contact: 2 }, true),
+        (Drop { natural_release: false, bounces_before_contact: 2 }, false),
     ] {
         let mut rules = RuleKernel::new(Pickleball2026RuleProfile::with_edition(
             Pickleball2026Config::default(), PickleballEdition::Usapa2027,

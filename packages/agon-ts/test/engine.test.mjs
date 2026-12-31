@@ -7,9 +7,11 @@ import {
   SPORT_SOCCER,
   SPORT_FOOTBALL,
   SPORT_BASKETBALL,
+  A_X, A_Z, A_VX, A_CHARGE,
   B_X, B_Y, B_Z, B_VX, B_VY, B_VZ, B_WX, B_WY, B_WZ,
   OBS_NET_STOP, OBS_NET_CORD, OBS_NET_POST, OBS_BOUNCE, OBS_GOAL, OBS_SWISH,
-  FIXED_DT,
+  FIXED_DT, OBS_RACKET_STRIKE,
+  PHYSICAL_SPECS,
   createRuleState,
   transitionRule,
   TennisItfProfile,
@@ -103,6 +105,37 @@ test('Deterministic replay produces identical FNV-1a stateHash', () => {
     w2.step(FIXED_DT);
   }
   assert.equal(w1.stateHash(), w2.stateHash());
+});
+
+test('World stepping uses sport-specific charge and stature-scaled contact limits', () => {
+  const tennis = PHYSICAL_SPECS.tennis_itf.athlete;
+  const pickleball = PHYSICAL_SPECS.pickleball_usapa_2026.athlete;
+  for (const [sport, limits] of [[SPORT_TENNIS, tennis], [SPORT_PICKLEBALL, pickleball]]) {
+    const w = new SportWorldKernel(sport);
+    w.setInput(0, 0, true, 0, false, 0);
+    for (let i = 0; i < 12; i++) w.step(FIXED_DT);
+    assert.ok(Math.abs(w.athletes[A_CHARGE] - 12 * FIXED_DT / limits.charge_time_s) < 1e-12);
+  }
+
+  function strike(sport, height, distance, contactY) {
+    const w = new SportWorldKernel(sport);
+    if (height !== undefined) w.setAthleteHeight(0, height);
+    w.launchBall(w.athletes[A_X] + distance, contactY, w.athletes[A_Z], 0, 0, 0, 0, 0, 0);
+    w.setInput(0, 0, false, 0, true, 0);
+    w.step(FIXED_DT);
+    const count = w.drainObservations();
+    return { hit: w.obsCode.subarray(0, count).includes(OBS_RACKET_STRIKE), vx: w.athletes[A_VX] };
+  }
+
+  const short = tennis.reference_height_m * 0.8;
+  const tall = tennis.reference_height_m * 1.2;
+  assert.equal(strike(SPORT_TENNIS, short, 2.7, 1).hit, false);
+  assert.equal(strike(SPORT_PICKLEBALL, undefined, 2.7, 1).hit, false);
+  const lunge = strike(SPORT_TENNIS, tall, 2.7, 1);
+  assert.equal(lunge.hit, true);
+  assert.ok(Math.abs(lunge.vx - tennis.dive_speed_mps * 1.2) < 1e-12);
+  assert.equal(strike(SPORT_TENNIS, short, 0.1, 3.2).hit, false);
+  assert.equal(strike(SPORT_TENNIS, tall, 0.1, 3.2).hit, true);
 });
 
 test('Basketball clean arc swishes hoop and emits OBS_SWISH', () => {

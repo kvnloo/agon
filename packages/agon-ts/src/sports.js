@@ -3,6 +3,14 @@ import { ENVIRONMENT, PHYSICAL_SPECS, RIGID_PLATE } from './sport-specs.generate
 
 export { PHYSICAL_SPECS };
 
+// A linear stature model keeps stride and reach in proportion to body dimensions.
+export function athleteStatureScale(athlete, heightM = athlete.reference_height_m) {
+  if (!Number.isFinite(heightM) || heightM < 0.5 || heightM > 3) {
+    throw new RangeError('Athlete height must be between 0.5 and 3 metres');
+  }
+  return heightM / athlete.reference_height_m;
+}
+
 export const GRAVITY = ENVIRONMENT.gravity_mps2;
 export const AIR_DENSITY = ENVIRONMENT.air_density_kg_m3;
 export const AIR_VISCOSITY = ENVIRONMENT.air_viscosity_pa_s;
@@ -60,6 +68,7 @@ function sportPreset(physical, ball) {
     ballInertia: ball.inertia_factor,
     ballRestitution: ball.restitution,
     bounce: physical.bounce,
+    athlete: physical.athlete,
     cd: ball.drag_cd,
     cdBroadside: ball.drag_cd_broadside,
     clMax: ball.cl_max,

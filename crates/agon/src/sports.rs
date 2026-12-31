@@ -445,11 +445,38 @@ pub struct ContactSpec {
     pub tangential_response_s: Fixed64,
 }
 
+/// Movement envelope for an athlete of the sport's reference stature, in SI units.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct AthleteSpec {
+    pub reference_height_m: Fixed64,
+    pub run_speed_mps: Fixed64,
+    pub dive_speed_mps: Fixed64,
+    pub reach_m: Fixed64,
+    pub dive_reach_m: Fixed64,
+    pub overhead_extension_m: Fixed64,
+    pub jump_height_m: Fixed64,
+    pub charge_time_s: Fixed64,
+    pub dive_time_s: Fixed64,
+    pub recovery_time_s: Fixed64,
+    pub runoff_m: Fixed64,
+    pub wrist_speed_mps: Fixed64,
+    pub elbow_speed_mps: Fixed64,
+    pub leg_speed_mps: Fixed64,
+}
+
+impl AthleteSpec {
+    /// Standing stature plus overhead extension and maximum jump rise.
+    pub fn contact_height(&self, stature_scale: Fixed64) -> Fixed64 {
+        (self.reference_height_m + self.overhead_extension_m + self.jump_height_m) * stature_scale
+    }
+}
+
 /// Complete physical specification passed to the sport-blind `WorldKernel`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct SportSpec {
     pub sport_id: SportId,
     pub surface: SurfaceSpec,
+    pub athlete: AthleteSpec,
     pub ball: BallSpec,
     pub bounce: Option<BounceSpec>,
     pub contact: Option<ContactSpec>,

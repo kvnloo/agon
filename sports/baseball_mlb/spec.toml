@@ -35,6 +35,26 @@ athlete_max_speed = 8.9 # Agon baseline surface model (no independent surface me
 athlete_accel = 14.5 # Agon baseline surface model (no independent surface measurement)
 athlete_decel = 20.0 # Agon baseline surface model (no independent surface measurement)
 
+# Biomechanics rationale for this model envelope: Base-running, extended bat or glove reach and diving catches.
+[athlete]
+reference_height_m = 1.85 # Nominal adult stature for ratio scaling, not an eligibility criterion
+run_speed_mps = 9.4 # Nominal horizontal stride speed ceiling
+dive_speed_mps = 10.0 # Nominal peak lunge speed
+reach_m = 1.63 # Horizontal contact envelope including equipment
+dive_reach_m = 2.55 # Extended horizontal contact envelope
+overhead_extension_m = 0.65 # Vertical reach above standing stature including equipment
+jump_height_m = 0.7 # Maximum nominal rise above the playing surface
+charge_time_s = 0.27 # Controller calibration for one full shot preparation
+dive_time_s = 0.26 # Controller calibration for active lunge (zero disables diving)
+recovery_time_s = 0.7 # Controller calibration for total lunge and recovery
+runoff_m = 5.5 # Playing boundary allowance for player momentum and free zones
+wrist_speed_mps = 29 # Conservative reconstruction ceiling for wrist speed relative to hips
+elbow_speed_mps = 21 # Conservative reconstruction ceiling for elbow speed relative to hips
+leg_speed_mps = 19 # Conservative reconstruction ceiling for knee and ankle speed relative to hips
+
+[judge]
+ball_speed_mps = 60 # Conservative peak projectile speed for reconstruction (model ceiling)
+
 [arena]
 half_length_x = 61.0 # MLB Official Baseball Rules, 2.01
 half_width_z = 50.0 # MLB Official Baseball Rules, 2.01

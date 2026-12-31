@@ -153,8 +153,9 @@ function isInKitchen(x, z) {
 /** USA Pickleball 7.C–7.D. Heights are measured at contact in metres. */
 export function isLegalPickleballServe(motion) {
   if (motion?.type === 'drop') {
-    // The project's single-bounce constraint is stricter than Rule 7.D.3.
-    return motion.naturalRelease === true && motion.bouncesBeforeContact === 1;
+    // Rule 7.D.3 allows any number of bounces after the first.
+    return motion.naturalRelease === true && Number.isInteger(motion.bouncesBeforeContact)
+      && motion.bouncesBeforeContact >= 1;
   }
   return motion?.type === 'volley'
     && [motion.paddleVerticalVelocity, motion.ballHeight, motion.waistHeight,

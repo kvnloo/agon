@@ -10,77 +10,77 @@
     {
       "sport": "tennis_itf",
       "ticks": 240,
-      "state_hash": "0x94d97e20eb7a9c8e",
+      "state_hash": "0x8dd8cc132ffad336",
       "ball_pos": [9.820457515, 1.485001640, -0.271291024],
       "ball_vel": [11.918900507, -5.457788377, -0.532364503]
     },
     {
       "sport": "pickleball_usapa_2026",
       "ticks": 240,
-      "state_hash": "0xfda64ce3dd016830",
+      "state_hash": "0xce9b47fdc45d34d4",
       "ball_pos": [8.790458155, 1.296785709, -0.255234602],
       "ball_vel": [10.245727125, -5.519337494, -0.496418939]
     },
     {
       "sport": "soccer_fifa",
       "ticks": 240,
-      "state_hash": "0xeb65c7497523bd9f",
+      "state_hash": "0xc28a01d06840899f",
       "ball_pos": [10.704898004, 0.823413423, -0.489745936],
       "ball_vel": [13.213029562, -6.884646655, -0.938540390]
     },
     {
       "sport": "football_nfl",
       "ticks": 240,
-      "state_hash": "0xfd6e3451ad845491",
+      "state_hash": "0xe29f2beeda470385",
       "ball_pos": [11.311459193, 1.891075716, -0.264504778],
       "ball_vel": [14.458015179, -5.035906435, -0.521043280]
     },
     {
       "sport": "basketball_nba_fiba",
       "ticks": 240,
-      "state_hash": "0xb549cf966858ac57",
+      "state_hash": "0xc1498d710652edf7",
       "ball_pos": [9.757004506, 1.437185674, -0.279274094],
       "ball_vel": [11.801345026, -5.525344973, -0.545856485]
     },
     {
       "sport": "padel_fip",
       "ticks": 240,
-      "state_hash": "0x30432b2e71f16a9e",
+      "state_hash": "0x110610ccd90c9296",
       "ball_pos": [9.898451289, 1.552597784, -0.259292759],
       "ball_vel": [12.065600090, -5.357998632, -0.511644214]
     },
     {
       "sport": "table_tennis_ittf",
       "ticks": 240,
-      "state_hash": "0xec0761e85f62a199",
+      "state_hash": "0x5a0d3675d2a7d8ed",
       "ball_pos": [4.285601581, 0.288160223, -0.228299699],
       "ball_vel": [4.224478168, -5.746214336, -0.419443310]
     },
     {
       "sport": "volleyball_fivb",
       "ticks": 240,
-      "state_hash": "0xe95bd2a98ba7b6cc",
+      "state_hash": "0x2ad942dc2c6890b4",
       "ball_pos": [10.073339194, 0.711364300, -0.487920145],
       "ball_vel": [11.843318047, -6.819845192, -0.901048820]
     },
     {
       "sport": "badminton_bwf",
       "ticks": 240,
-      "state_hash": "0x521c4ef5d437b955",
+      "state_hash": "0x1df577612a696125",
       "ball_pos": [2.588086752, 0.911947985, 0.044122231],
       "ball_vel": [3.024974105, -4.519859051, -0.094530441]
     },
     {
       "sport": "baseball_mlb",
       "ticks": 240,
-      "state_hash": "0x3a649ce11ad87385",
+      "state_hash": "0xa26305d7d099d901",
       "ball_pos": [11.186026849, 1.781620555, -0.287572590],
       "ball_vel": [14.377819478, -5.211504720, -0.571149019]
     },
     {
       "sport": "golf_usga",
       "ticks": 240,
-      "state_hash": "0x34195a0d5e870a67",
+      "state_hash": "0xb41a7af1884446e7",
       "ball_pos": [10.907395303, 1.681372592, -0.287869713],
       "ball_vel": [13.841026491, -5.364596026, -0.570063778]
     }

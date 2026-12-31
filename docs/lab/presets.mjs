@@ -67,8 +67,8 @@ export const COLLISION_LABELS = {
 export const SIM_HZ_OPTIONS = [240, 480, 1000, 2000];
 
 /**
- * Official 8-sport canonical 100,000-step native Rust FNV-1a determinism oracles
- * (identical to `crates/agon/src/bin/agon-bench.rs` and `crates/agon/BENCHMARK.json`).
+ * Canonical 11-sport 100,000-step native Rust FNV-1a determinism oracles
+ * from the live native Rust oracle.
  */
 export const CANONICAL_BENCH_ORACLES = [
   {
@@ -78,7 +78,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-10.5, 2.5, 1.0],
     vel: [28.0, 2.2, -1.2],
     omega: [0.0, 0.0, -240.0],
-    expectedHash100k: '0xf7abb78deff5aa80',
+    expectedHash100k: '0x0e9d33b2a0919127',
   },
   {
     sportId: SPORT_PICKLEBALL_2026,
@@ -87,7 +87,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-5.8, 1.1, 0.5],
     vel: [16.0, 4.5, -0.6],
     omega: [0.0, 0.0, -70.0],
-    expectedHash100k: '0x312f4a3a38115bf3',
+    expectedHash100k: '0xf217d139aacc336a',
   },
   {
     sportId: SPORT_SOCCER_FIFA,
@@ -96,7 +96,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-22.0, 0.25, -4.0],
     vel: [28.0, 7.5, 3.2],
     omega: [0.0, 32.0, 0.0],
-    expectedHash100k: '0x9ce2a6e8fec0a931',
+    expectedHash100k: '0x153142fb6c9da012',
   },
   {
     sportId: SPORT_FOOTBALL_NFL,
@@ -105,7 +105,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-30.0, 1.8, 0.0],
     vel: [24.0, 14.0, 1.5],
     omega: [45.0, 0.0, 0.0],
-    expectedHash100k: '0xa8e0aaaf27d4548a',
+    expectedHash100k: '0x0b928d617f876ad0',
   },
   {
     sportId: SPORT_BASKETBALL_NBA_FIBA,
@@ -114,7 +114,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [4.5, 2.2, 0.2],
     vel: [6.4, 7.2, -0.1],
     omega: [0.0, 0.0, 24.0],
-    expectedHash100k: '0x5e846d26545227d2',
+    expectedHash100k: '0x6f991fa78e552ae6',
   },
   {
     sportId: SPORT_PADEL_FIP,
@@ -123,7 +123,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-7.5, 1.4, -1.2],
     vel: [22.0, 2.8, 1.5],
     omega: [0.0, 0.0, -160.0],
-    expectedHash100k: '0x450c48514992ec7b',
+    expectedHash100k: '0xbc6c1a007839d4f6',
   },
   {
     sportId: SPORT_TABLE_TENNIS_ITTF,
@@ -132,7 +132,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-1.25, 0.28, 0.1],
     vel: [14.0, 1.8, -0.5],
     omega: [0.0, 0.0, -520.0],
-    expectedHash100k: '0xb5d2b816e178a865',
+    expectedHash100k: '0x128c33f013ccbf94',
   },
   {
     sportId: SPORT_VOLLEYBALL_FIVB,
@@ -141,7 +141,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-8.2, 2.6, 0.4],
     vel: [15.5, 5.2, -0.3],
     omega: [0.0, 1.5, 0.0],
-    expectedHash100k: '0x6da2ad968a89a08d',
+    expectedHash100k: '0xd15957865f3a137a',
   },
   {
     sportId: SPORT_BADMINTON_BWF,
@@ -150,7 +150,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-5.8, 2.6, 0.2],
     vel: [55.0, 28.0, -0.8],
     omega: [35.0, 0.0, 0.0],
-    expectedHash100k: '0x3cf862b3b5162e37',
+    expectedHash100k: '0xd944e60910a732eb',
   },
   {
     sportId: SPORT_BASEBALL_MLB,
@@ -159,7 +159,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-18.44, 1.85, 0.0],
     vel: [42.5, -1.2, 0.4],
     omega: [0.0, 40.0, 240.0],
-    expectedHash100k: '0xe7dada88703b7d20',
+    expectedHash100k: '0xb01e3ab31ecd8fa4',
   },
   {
     sportId: SPORT_GOLF_USGA,
@@ -168,7 +168,7 @@ export const CANONICAL_BENCH_ORACLES = [
     pos: [-180.0, 0.05, 0.0],
     vel: [73.3, 14.1, 0.0],
     omega: [0.0, 0.0, 281.3],
-    expectedHash100k: '0x85f218a9dfa20df7',
+    expectedHash100k: '0x76d1afb3ed95d089',
   },
 ];
 

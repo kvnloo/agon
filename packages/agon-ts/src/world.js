@@ -9,6 +9,7 @@ import { RACKET_PRESETS } from './equipment.js';
 import {
   AIR_DENSITY,
   AIR_VISCOSITY,
+  athleteStatureScale,
   FIXED_DT,
   GRAVITY,
   SPORT_BASKETBALL,
@@ -160,6 +161,7 @@ export class SportWorldKernel {
     this.predLandTime = 0;
 
     this.adaptiveReceiverMask = 0;
+    this.statureScale = new Float64Array(2);
     this.resetArena(sportIndex, surfaceId, ballVariant);
   }
 
@@ -171,6 +173,12 @@ export class SportWorldKernel {
   /** @param {'outdoor' | 'indoor'} ballVariant Pickleball equipment selection */
   setBallVariant(ballVariant) {
     this.spec = sportPresetForBall(this.sportIndex, ballVariant);
+  }
+
+  /** Set the height in metres of the player (0) or opponent (1). Arena resets restore nominal stature. */
+  setAthleteHeight(who, heightM) {
+    if (who !== 0 && who !== 1) throw new RangeError('Unknown athlete');
+    this.statureScale[who] = athleteStatureScale(this.spec.athlete, heightM);
   }
 
   /** Configure the two players represented by this singles world. */
@@ -210,6 +218,7 @@ export class SportWorldKernel {
 
     this.ball.fill(0);
     this.athletes.fill(0);
+    this.statureScale.fill(1);
     this.trail.fill(0);
     this.trailHead = 0;
     this.trailCount = 0;
@@ -950,7 +959,11 @@ export class SportWorldKernel {
     if (a[A_HIT_COOLDOWN] > 0) a[A_HIT_COOLDOWN] = Math.max(0, a[A_HIT_COOLDOWN] - dt);
 
     const isRacquet = spec.hasNet;
-    const maxSpeed = spec.index === SPORT_PICKLEBALL ? 6.4 : 8.2;
+    const limits = spec.athlete;
+    const playerScale = this.statureScale[0];
+    const opponentScale = this.statureScale[1];
+    const maxSpeed = limits.run_speed_mps * playerScale;
+    const contactHeight = limits.reference_height_m + limits.overhead_extension_m + limits.jump_height_m;
     const traction = this.surface.traction;
 
     if (a[A_DIVE_T] > 0) {
@@ -989,9 +1002,9 @@ export class SportWorldKernel {
     a[A_Z] += a[A_VZ] * dt;
 
     // Keep player inside playable stadium bounds
-    const maxX = spec.doublesHalfWidth + 4.2;
+    const maxX = spec.doublesHalfWidth + limits.runoff_m;
     const minZ = isRacquet ? 0.55 : -spec.halfLength;
-    const maxZ = spec.halfLength + 4.8;
+    const maxZ = spec.halfLength + limits.runoff_m;
     if (a[A_X] < -maxX) a[A_X] = -maxX;
     if (a[A_X] > maxX) a[A_X] = maxX;
     if (a[A_Z] < minZ) a[A_Z] = minZ;
@@ -1001,7 +1014,7 @@ export class SportWorldKernel {
     if (inp[IN_CHARGE_HOLD] > 0.5 && a[A_DIVE_T] <= 0) {
       a[A_CHARGING] = 1;
       a[A_STROKE_TYPE] = inp[IN_STROKE_TYPE];
-      a[A_CHARGE] = Math.min(1.0, a[A_CHARGE] + dt / 0.42);
+      a[A_CHARGE] = Math.min(1.0, a[A_CHARGE] + dt / limits.charge_time_s);
     }
 
     // Attempt Player Strike (on release pulse OR when ball enters contact zone while charging!)
@@ -1012,13 +1025,15 @@ export class SportWorldKernel {
     if (releaseNow) inp[IN_RELEASE_PULSE] = 0;
 
     if (isRacquet) {
-      const ballApproachingPlayer = b[B_VZ] > -1.0 && b[B_Z] > 0.3 && b[B_Y] < 2.65;
+      const ballApproachingPlayer = b[B_VZ] > -1.0 && b[B_Z] > 0.3 && b[B_Y] <= contactHeight * playerScale;
       const canHitNow = a[A_HIT_COOLDOWN] <= 0 && a[A_DIVE_T] <= 0 && this.pointResolved === 0;
-      const autoContactWhileCharged = a[A_CHARGING] > 0.5 && a[A_CHARGE] >= 0.16 && distXZ <= 1.85 && ballApproachingPlayer;
-      const manualStrike = releaseNow && distXZ <= 3.25 && ballApproachingPlayer;
+      const reach = limits.reach_m * playerScale;
+      const diveReach = limits.dive_time_s > 0 ? limits.dive_reach_m * playerScale : reach;
+      const autoContactWhileCharged = a[A_CHARGING] > 0.5 && a[A_CHARGE] >= 0.16 && distXZ <= reach && ballApproachingPlayer;
+      const manualStrike = releaseNow && distXZ <= diveReach && ballApproachingPlayer;
 
       if (canHitNow && (autoContactWhileCharged || manualStrike)) {
-        const isDive = distXZ > 1.90;
+        const isDive = distXZ > reach;
         this._executeRacquetStroke(0, a[A_STROKE_TYPE] | 0, a[A_CHARGE], inp[IN_AIM_X], isDive, dxB, dzB);
         a[A_CHARGING] = 0;
         a[A_CHARGE] = 0;
@@ -1054,7 +1069,7 @@ export class SportWorldKernel {
       const odx = targetX - a[o + A_X];
       const odz = targetZ - a[o + A_Z];
       const odist = Math.sqrt(odx * odx + odz * odz);
-      const aiMax = spec.index === SPORT_TENNIS ? 7.2 : 5.8;
+      const aiMax = limits.run_speed_mps * opponentScale;
       if (odist > 0.08 && a[o + A_DIVE_T] <= 0) {
         const sp = Math.min(aiMax, odist * 4.5);
         a[o + A_VX] = (odx / odist) * sp;
@@ -1075,8 +1090,8 @@ export class SportWorldKernel {
         a[o + A_HIT_COOLDOWN] <= 0 &&
         this.lastHitter === 0 &&
         b[B_Z] < -0.5 &&
-        b[B_Y] < 2.4 &&
-        bDist < 1.95
+        b[B_Y] <= contactHeight * opponentScale &&
+        bDist <= limits.reach_m * opponentScale
       ) {
         const aim = (this._nextRand01() * 2.0 - 1.0) * 0.78;
         const shotType = this._nextRand01() > 0.78 ? STROKE_SLICE : STROKE_TOPSPIN;
@@ -1087,7 +1102,8 @@ export class SportWorldKernel {
       // Goalkeeper tracks incoming soccer shot horizontally
       const gkTarget = Math.max(-spec.goalHalfW + 0.4, Math.min(spec.goalHalfW - 0.4, b[B_X] * 0.85));
       const diff = gkTarget - a[o + A_X];
-      a[o + A_VX] = Math.max(-5.8, Math.min(5.8, diff * 4.2));
+      const aiMax = limits.run_speed_mps * opponentScale;
+      a[o + A_VX] = Math.max(-aiMax, Math.min(aiMax, diff * 4.2));
       a[o + A_X] += a[o + A_VX] * dt;
     }
   }
@@ -1157,10 +1173,11 @@ export class SportWorldKernel {
     a[o + A_SWING_SIDE] = dxB >= 0 ? 1 : -1;
 
     if (isDive) {
-      a[o + A_DIVE_T] = 0.68;
+      a[o + A_DIVE_T] = spec.athlete.recovery_time_s;
+      const diveSpeed = spec.athlete.dive_speed_mps * this.statureScale[who];
       const inv = 1.0 / Math.max(0.1, Math.sqrt(dxB * dxB + dzB * dzB));
-      a[o + A_VX] = dxB * inv * 8.6;
-      a[o + A_VZ] = dzB * inv * 8.6;
+      a[o + A_VX] = dxB * inv * diveSpeed;
+      a[o + A_VZ] = dzB * inv * diveSpeed;
       a[o + A_DIVE_DX] = dxB * inv;
       a[o + A_DIVE_DZ] = dzB * inv;
       this.cameraShake = 0.42;
@@ -1274,6 +1291,10 @@ export class SportWorldKernel {
     for (let i = 0; i < 4; i++) {
       const q = BigInt(Math.round(a[i] * 10000)) & mask;
       h ^= q;
+      h = (h * prime) & mask;
+    }
+    for (const scale of this.statureScale) {
+      h ^= BigInt(Math.round(scale * 10000));
       h = (h * prime) & mask;
     }
     return h;

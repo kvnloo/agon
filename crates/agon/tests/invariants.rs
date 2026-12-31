@@ -381,12 +381,51 @@ fn tennis_athlete_charge_sweet_spot_and_dive_recovery() {
     assert_eq!(obs.athlete_struck, 0);
     assert!(obs.sweet_spot_strike);
 
-    // Trigger dive lunge when ball is between 1.65m and 2.95m
+    // Trigger a lunge beyond the sport's ordinary reach.
     w.ball.pos = w.athletes[0].pos + Vec3Fixed::new(Fixed64::from_f64(2.4), Fixed64::ONE, Fixed64::ZERO);
     let dive_obs = step_world(&mut w, &controls);
     assert_eq!(dive_obs.athlete_struck, 0);
     assert!(w.athletes[0].diving);
     assert!(w.athletes[0].recovery_timer > Fixed64::ZERO);
+}
+
+#[test]
+fn sport_and_stature_limit_movement_in_the_world_step() {
+    let mut controls = [AthleteInput::default(); MAX_ATHLETES];
+    controls[0].charge_held = true;
+    let mut tennis = WorldState::new(SportId::TennisItf, None, 5);
+    let mut pickleball = WorldState::new(SportId::PickleballUsapa2026, None, 5);
+    for _ in 0..40 {
+        step_world(&mut tennis, &controls);
+        step_world(&mut pickleball, &controls);
+    }
+    assert!(tennis.athletes[0].charge > pickleball.athletes[0].charge);
+
+    controls[0].charge_held = false;
+    controls[0].strike_pressed = true;
+    let mut short = tennis.clone();
+    let mut tall = tennis.clone();
+    assert!(short.set_athlete_height(0, Fixed64::from_f64(1.44)));
+    assert!(tall.set_athlete_height(0, Fixed64::from_f64(2.16)));
+    assert_ne!(world_state_hash(&short), world_state_hash(&tall));
+    for w in [&mut short, &mut tall, &mut pickleball] {
+        w.ball.pos = w.athletes[0].pos + Vec3Fixed::from_f64(2.7, 1.0, 0.0);
+    }
+    assert_eq!(step_world(&mut short, &controls).athlete_struck, u8::MAX);
+    assert_eq!(step_world(&mut pickleball, &controls).athlete_struck, u8::MAX);
+    assert_eq!(step_world(&mut tall, &controls).athlete_struck, 0);
+    assert!(tall.athletes[0].diving);
+    assert!((tall.athletes[0].vel.x.to_f64() - 9.5 * 1.2).abs() < 1e-6);
+
+    let mut short = tennis.clone();
+    let mut tall = tennis;
+    assert!(short.set_athlete_height(0, Fixed64::from_f64(1.44)));
+    assert!(tall.set_athlete_height(0, Fixed64::from_f64(2.16)));
+    for w in [&mut short, &mut tall] {
+        w.ball.pos = w.athletes[0].pos + Vec3Fixed::from_f64(0.0, 3.2, 0.0);
+    }
+    assert_eq!(step_world(&mut short, &controls).athlete_struck, u8::MAX);
+    assert_eq!(step_world(&mut tall, &controls).athlete_struck, 0);
 }
 
 #[test]

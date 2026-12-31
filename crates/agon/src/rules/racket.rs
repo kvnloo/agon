@@ -20,7 +20,7 @@ pub enum PickleballServeMotion {
     Drop {
         /// True when the ball was released naturally, without upward or downward propulsion.
         natural_release: bool,
-        /// This profile uses the project’s single-bounce constraint. Rule 7.D.3 permits more.
+        /// Count of bounces before contact. Rule 7.D.3 sets no upper limit.
         bounces_before_contact: u8,
     },
 }
@@ -34,7 +34,7 @@ impl PickleballServeMotion {
                 && ball_height < waist_height
                 && paddle_head_height <= wrist_height,
             Self::Drop { natural_release, bounces_before_contact } => {
-                natural_release && bounces_before_contact == 1
+                natural_release && bounces_before_contact >= 1
             }
         }
     }

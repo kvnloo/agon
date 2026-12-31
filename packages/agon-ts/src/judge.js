@@ -1,14 +1,28 @@
 // Agon judge: says whether a reconstructed session could have happened. No video, no DOM, no rendering.
 // Input is what a replay would play: metres, x across, y up, z along the court (net at 0), 33 MediaPipe joints per body.
 // Output is a list of findings with the time, the measured value and the limit it broke, so a person or an optimiser can act on it.
-import { SPORT_SPECS, SPORT_TENNIS, SPORT_PICKLEBALL, netHeightAt } from './sports.js';
+import { PHYSICAL_SPECS, SPORT_TENNIS, athleteStatureScale, netHeightAt } from './sports.js';
 
-// Hard limits sit well above measured play, so a finding means "wrong", not "unusual".
-// Match peaks: running about 6 m/s (Australian Open Hawk-Eye); serving wrist 10.7, elbow 7.9 m/s (WTA in-match, Frontiers 2026).
-const RACKET = { run: 9, wrist: 22, elbow: 16, leg: 16, bone: 0.12, bend: 0.08, hole: 1.5, blink: 0.4, freeze: 0.5, twin: 0.3, sink: 0.08, reach: 3.2, seam: 0.35, ballGap: 0.25 };
-export const JUDGE_LIMITS = { [SPORT_TENNIS]: { ...RACKET, ball: 75 }, [SPORT_PICKLEBALL]: { ...RACKET, ball: 35 } };
+// Timing and anatomy tolerances shared across sports. Physical envelopes come from the specs.
+const TOLERANCE = { bone: 0.12, bend: 0.08, hole: 1.5, blink: 0.4, freeze: 0.5, twin: 0.3, sink: 0.08, seam: 0.35, ballGap: 0.25 };
+const PHYSICAL_BY_ID = Object.fromEntries(Object.values(PHYSICAL_SPECS).map(spec => [spec.sport.id, spec]));
+export const JUDGE_LIMITS = Object.fromEntries(Object.values(PHYSICAL_SPECS).map(({ sport, athlete, arena, judge }) => [sport.id, {
+  ...TOLERANCE,
+  run: athlete.dive_speed_mps,
+  wrist: athlete.wrist_speed_mps,
+  elbow: athlete.elbow_speed_mps,
+  leg: athlete.leg_speed_mps,
+  reach: athlete.dive_reach_m,
+  jump: athlete.jump_height_m,
+  playerX: arena.half_width_z + athlete.runoff_m,
+  playerZ: arena.half_length_x + athlete.runoff_m,
+  ball: judge.ball_speed_mps,
+  ballX: arena.containment_z,
+  ballZ: arena.containment_x,
+  ballY: arena.containment_y,
+}]));
 // Cost of one finding. Missing time is charged by the second, but deleting a body that flickers can still lower the cost: cap missing seconds too.
-export const JUDGE_COST = { teleport: 5, twin: 3, limb_speed: 1, bone_length: 2, joint_backwards: 2, frozen: 1, underground: 1, blink: 1, body_missing: 2, ball_missing: 1, ball_teleport: 3, ball_speed: 3, ball_through_net: 3, ball_underground: 2 };
+export const JUDGE_COST = { teleport: 5, twin: 3, limb_speed: 1, bone_length: 2, joint_backwards: 2, frozen: 1, underground: 1, blink: 1, body_missing: 2, ball_missing: 1, ball_teleport: 3, ball_speed: 3, ball_through_net: 3, ball_underground: 2, ball_invalid: 3, ball_bounds: 3, athlete_bounds: 2, athlete_jump: 2 };
 const PER_SECOND = new Set(['body_missing', 'ball_missing', 'frozen', 'twin']);
 
 const BONES = [[11, 13, 'left upper arm'], [13, 15, 'left forearm'], [12, 14, 'right upper arm'], [14, 16, 'right forearm'], [23, 25, 'left thigh'], [25, 27, 'left shin'], [24, 26, 'right thigh'], [26, 28, 'right shin']];
@@ -28,14 +42,21 @@ export function kneeBehind(p, h, k, a) {
 }
 
 /**
- * s = { players: [{ name, frames: [{ t, p }] }], flights: [{ t0, t1, q }], flight(f, dt) -> [x, y, z], play: [[t0, t1]], sport }
+ * s = { players: [{ name, heightM?, frames: [{ t, p }] }], flights: [{ t0, t1, q }], flight(f, dt) -> [x, y, z], play: [[t0, t1]], sport }
  * play = the spans in which everyone and the ball should be visible. Speed and anatomy are checked everywhere.
  * cuts = times where the video itself was edited. Nothing moved between the two sides, so speed is not measured across one; missing time still counts.
  * ball: false when the session never tracked a ball at all, which is reported once and not scored as if it had vanished.
  */
 export function judge(s) {
-  const sport = s.sport ?? SPORT_TENNIS, L = { ...JUDGE_LIMITS[sport], ...s.limits }, spec = SPORT_SPECS[sport], play = s.play || [], split = (a, b) => (s.cuts || []).some(c => c > a && c <= b), found = [], open = new Map();
-  if (!JUDGE_LIMITS[sport]) throw new Error(`No judge limits for sport ${sport} yet`);
+  const sport = s.sport ?? SPORT_TENNIS;
+  if (!Object.hasOwn(PHYSICAL_BY_ID, sport)) throw new RangeError(`Unknown sport ${sport}`);
+  const spec = PHYSICAL_BY_ID[sport], L = { ...JUDGE_LIMITS[sport], ...s.limits };
+  const play = s.play || [], split = (a, b) => (s.cuts || []).some(c => c > a && c <= b);
+  const found = [], open = new Map();
+  const net = spec.net;
+  const netShape = net?.present ? {
+    hasNet: true, netPostX: net.post_half_span, netCenterH: net.center_height, netPostH: net.post_height,
+  } : null;
   // consecutive bad frames of one kind on one body part are one finding, carrying the worst value
   const add = (code, who, part, t0, t1, value, limit) => {
     const key = `${code}|${who}|${part}`, last = open.get(key), worse = (a, b) => Math.abs(a - limit) > Math.abs(b - limit);
@@ -43,21 +64,32 @@ export function judge(s) {
     const f = { code, who, part, t0, t1, value, limit, frames: 1 }; open.set(key, f); found.push(f);
   };
   const playSeconds = play.reduce((n, [a, b]) => n + b - a, 0);
-  s.players.forEach(({ name, frames: F }) => {
+  s.players.forEach(({ name, heightM, frames: F }) => {
+    const stature = athleteStatureScale(spec.athlete, heightM);
+    const movement = { ...L };
+    for (const key of ['run', 'wrist', 'elbow', 'leg', 'bend', 'jump']) {
+      // Explicit caller overrides are absolute limits, as in earlier Judge reports.
+      if (!Object.hasOwn(s.limits ?? {}, key)) movement[key] *= stature;
+    }
     if (!F.length) { play.forEach(([a, b]) => add('body_missing', name, 'body', a, b, b - a, L.hole)); return; }
     const own = BONES.map(([a, b]) => median(F.filter((_, i) => i % 5 === 0).map(f => dist(f.p, a, b))));
     let still = F[0].t;
     F.forEach((f, i) => {
-      const p = f.p; let low = Infinity; for (const j of [27, 28, 29, 30, 31, 32]) low = Math.min(low, p[j * 3 + 1]);
+      const p = f.p, H = hips(p);
+      if (Math.abs(H[0]) > L.playerX) add('athlete_bounds', name, 'x', f.t, f.t, Math.abs(H[0]), L.playerX);
+      if (Math.abs(H[2]) > L.playerZ) add('athlete_bounds', name, 'z', f.t, f.t, Math.abs(H[2]), L.playerZ);
+      let low = Infinity; for (const j of [27, 28, 29, 30, 31, 32]) low = Math.min(low, p[j * 3 + 1]);
+      const maxFootHeight = movement.jump + L.sink;
+      if (low > maxFootHeight) add('athlete_jump', name, 'feet', f.t, f.t, low, maxFootHeight);
       if (low < -L.sink) add('underground', name, 'feet', f.t, f.t, low, -L.sink);
       BONES.forEach(([a, b, part], k) => { const d = Math.abs(dist(p, a, b) / own[k] - 1); if (d > L.bone) add('bone_length', name, part, f.t, f.t, d, L.bone); });
-      for (const [h, k, a, part] of KNEES) { const d = kneeBehind(p, h, k, a); if (d > L.bend) add('joint_backwards', name, part, f.t, f.t, d, L.bend); }
+      for (const [h, k, a, part] of KNEES) { const d = kneeBehind(p, h, k, a); if (d > movement.bend) add('joint_backwards', name, part, f.t, f.t, d, movement.bend); }
       if (!i) return;
       const o = F[i - 1], dt = f.t - o.t; if (!(dt > 0)) return; if (split(o.t, f.t)) { if (o.t - still > L.freeze) add('frozen', name, 'body', still, o.t, o.t - still, L.freeze); still = f.t; return; }
-      const H = hips(p), G = hips(o.p), go = Math.hypot(H[0] - G[0], H[2] - G[2]) / dt;
+      const G = hips(o.p), go = Math.hypot(H[0] - G[0], H[2] - G[2]) / dt;
       // the same speed limit applies across a hole: vanishing here and returning over there is still a teleport
-      if (go > L.run) add('teleport', name, dt > 0.2 ? 'across a gap' : 'hips', o.t, f.t, go, L.run);
-      if (dt <= 0.2) for (const [j, kind, part] of FAST) { const v = len(sub(sub(at(p, j), H), sub(at(o.p, j), G))) / dt; if (v > L[kind]) add('limb_speed', name, part, o.t, f.t, v, L[kind]); }
+      if (go > movement.run) add('teleport', name, dt > 0.2 ? 'across a gap' : 'hips', o.t, f.t, go, movement.run);
+      if (dt <= 0.2) for (const [j, kind, part] of FAST) { const v = len(sub(sub(at(p, j), H), sub(at(o.p, j), G))) / dt; if (v > movement[kind]) add('limb_speed', name, part, o.t, f.t, v, movement[kind]); }
       if (dt > 0.2 || FAST.some(([j]) => len(sub(at(p, j), at(o.p, j))) > 0.0015)) { if (o.t - still > L.freeze) add('frozen', name, 'body', still, o.t, o.t - still, L.freeze); still = f.t; }
     });
     const end = F[F.length - 1].t; if (end - still > L.freeze) add('frozen', name, 'body', still, end, end - still, L.freeze);
@@ -75,12 +107,51 @@ export function judge(s) {
   if (!tracked) notes.push('ball never tracked');
   else {
     fl.forEach((f, i) => {
-      const d = f.t1 - f.t0, v = Math.hypot(...f.q.slice(3, 6)); if (v > L.ball) add('ball_speed', 'ball', 'launch', f.t0, f.t1, v, L.ball);
-      let was = null; for (let u = 0; u <= d + 1e-9; u += 1 / 120) {
-        const p = s.flight(f, Math.min(u, d)); if (p[1] < -L.sink) add('ball_underground', 'ball', 'path', f.t0 + u, f.t0 + u, p[1], -L.sink);
-        if (was && was[2] * p[2] < 0) { const k = was[2] / (was[2] - p[2]), x = was[0] + (p[0] - was[0]) * k, y = was[1] + (p[1] - was[1]) * k, h = netHeightAt(spec, x); if (Math.abs(x) < spec.netPostX && y < h - 0.06) add('ball_through_net', 'ball', 'net', f.t0 + u, f.t0 + u, y, h); } was = p;
+      const d = f.t1 - f.t0;
+      if (!Number.isFinite(d) || d < 0 || !f.q || f.q.length < 6 || !f.q.slice(0, 6).every(Number.isFinite)) {
+        add('ball_invalid', 'ball', 'launch', f.t0, f.t0, 1, 0);
+        return;
       }
-      const n = fl[i + 1]; if (!n || split(f.t1, n.t0)) return; const gap = n.t0 - f.t1, e = s.flight(f, d), away = len(sub(n.q.slice(0, 3), e));
+      const v = Math.hypot(...f.q.slice(3, 6));
+      if (v > L.ball) add('ball_speed', 'ball', 'launch', f.t0, f.t1, v, L.ball);
+      let previous = null, previousTime = 0;
+      for (let i = 0; i <= Math.ceil(d * 120); i++) {
+        const u = Math.min(i / 120, d), t = f.t0 + u;
+        const p = s.flight(f, u);
+        if (!p || p.length < 3 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) {
+          add('ball_invalid', 'ball', 'path', t, t, 1, 0);
+          previous = null;
+          continue;
+        }
+        if (Math.abs(p[0]) > L.ballX) add('ball_bounds', 'ball', 'x', t, t, Math.abs(p[0]), L.ballX);
+        if (p[1] > L.ballY) add('ball_bounds', 'ball', 'height', t, t, p[1], L.ballY);
+        if (Math.abs(p[2]) > L.ballZ) add('ball_bounds', 'ball', 'z', t, t, Math.abs(p[2]), L.ballZ);
+        if (p[1] < -L.sink) add('ball_underground', 'ball', 'path', t, t, p[1], -L.sink);
+        if (previous) {
+          const dt = u - previousTime;
+          if (dt > 0 && v <= L.ball && !split(f.t0 + previousTime, t)) {
+            const speed = len(sub(p, previous)) / dt;
+            if (speed > L.ball + 1e-6) add('ball_speed', 'ball', 'path', f.t0 + previousTime, t, speed, L.ball);
+          }
+          if (netShape && previous[2] !== 0 && previous[2] * p[2] <= 0
+              && !split(f.t0 + previousTime, t)) {
+            const k = previous[2] / (previous[2] - p[2]);
+            const x = previous[0] + (p[0] - previous[0]) * k;
+            const y = previous[1] + (p[1] - previous[1]) * k;
+            const h = netHeightAt(netShape, x) - 0.06;
+            if (Math.abs(x) < netShape.netPostX && y >= net.bottom_height && y < h) {
+              const crossing = f.t0 + previousTime + dt * k;
+              add('ball_through_net', 'ball', 'net', crossing, crossing, y, h);
+            }
+          }
+        }
+        // Keep scalar coordinates even when the flight callback reuses a scratch array.
+        previous = [p[0], p[1], p[2]];
+        previousTime = u;
+      }
+      const n = fl[i + 1];
+      if (!previous || !n?.q || n.q.length < 3 || !n.q.slice(0, 3).every(Number.isFinite) || split(f.t1, n.t0)) return;
+      const gap = n.t0 - f.t1, away = len(sub(n.q.slice(0, 3), previous));
       if (gap < 0.05 ? away > L.seam : away / gap > L.ball) add('ball_teleport', 'ball', gap < 0.05 ? 'seam' : 'across a gap', f.t1, n.t0, away, gap < 0.05 ? L.seam : L.ball * gap);
     });
     for (const [p, q] of play) { let t = p; for (const [x, y] of [...fl.filter(f => f.t1 > p && f.t0 < q).map(f => [f.t0, f.t1]), [q, q]]) { if (x - t > L.ballGap) add('ball_missing', 'ball', `hole ${r2(t)}`, t, x, x - t, L.ballGap); t = Math.max(t, y); } }
@@ -88,9 +159,11 @@ export function judge(s) {
   const by = {}; let cost = 0;
   for (const f of found) { f.seconds = r2(f.t1 - f.t0); const c = JUDGE_COST[f.code] * (PER_SECOND.has(f.code) ? Math.max(0.1, f.t1 - f.t0) : 1); cost += c; const b = by[f.code] ||= { count: 0, seconds: 0 }; b.count++; b.seconds = r2(b.seconds + f.t1 - f.t0); f.cost = r2(c); for (const k of ['t0', 't1', 'value', 'limit']) f[k] = Math.round(f[k] * 1000) / 1000; }
   const tEnd = Math.max(0, ...s.players.map(p => p.frames.length ? p.frames[p.frames.length - 1].t - p.frames[0].t : 0)), base = playSeconds || tEnd || 1;
-  return { schema: 'agon-judge/1', sport: spec.id, score: Math.exp(-cost / base), cost: r2(cost), playSeconds: r2(playSeconds), by, notes, findings: found.sort((a, b) => b.cost - a.cost || a.t0 - b.t0) };
+  return { schema: 'agon-judge/1', sport: spec.js?.id ?? spec.sport.slug, score: Math.exp(-cost / base), cost: r2(cost), playSeconds: r2(playSeconds), by, notes, findings: found.sort((a, b) => b.cost - a.cost || a.t0 - b.t0) };
 }
 
-const SAY = { teleport: 'moves faster than a person can', twin: 'stand in the same spot', limb_speed: 'moves faster than a real swing', bone_length: 'changes length', joint_backwards: 'bends the wrong way', frozen: 'stops dead', underground: 'go through the court', blink: 'flashes up and disappears', body_missing: 'is missing during play', ball_missing: 'is missing during play', ball_teleport: 'jumps', ball_speed: 'is faster than any shot', ball_through_net: 'passes through the net', ball_underground: 'goes through the court' };
+const SAY = { teleport: 'moves faster than a person can', twin: 'stand in the same spot', limb_speed: 'moves faster than a real swing', bone_length: 'changes length', joint_backwards: 'bends the wrong way', frozen: 'stops dead', underground: 'go through the court', blink: 'flashes up and disappears', body_missing: 'is missing during play', ball_missing: 'is missing during play', ball_teleport: 'jumps', ball_speed: 'is faster than any shot', ball_through_net: 'passes through the net', ball_underground: 'goes through the court',
+  ball_invalid: 'has invalid trajectory data', ball_bounds: 'leaves the arena envelope',
+  athlete_bounds: 'leaves the playable area', athlete_jump: 'gets too high above the ground' };
 /** The worst findings in plain words: what an optimiser reads as feedback, and what a person reads as a bug list. */
 export const explain = (report, n = 12) => report.findings.slice(0, n).map(f => `${f.t0.toFixed(2)}-${f.t1.toFixed(2)} s: ${f.who} ${/^(hole|body|launch|path|seam|net)/.test(f.part) ? '' : `(${f.part}) `}${SAY[f.code]} [${f.code} ${r2(f.value)}, limit ${r2(f.limit)}]`);

@@ -169,7 +169,8 @@ test('Pickleball 2027 checks volley and drop serve motion', () => {
   for (const [serveMotion, legal] of [
     [volley(1, 0.9, 0.75), true], [volley(0, 0.9, 0.75), false],
     [volley(-1, 0.9, 0.75), false], [volley(1, 1.0, 0.75), false], [volley(1, 0.9, 0.85), false],
-    [drop(true, 1), true], [drop(false, 1), false], [drop(true, 0), false], [drop(true, 2), false],
+    [drop(true, 1), true], [drop(false, 1), false], [drop(true, 0), false], [drop(true, 2), true],
+    [drop(false, 2), false], [drop(true, 1.5), false], [drop(true, Infinity), false],
   ]) {
     const log = [start, { ...strike(0, -7.1, 1), serveMotion }];
     if (legal) log.push(ground(4, -1));

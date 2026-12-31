@@ -32,6 +32,26 @@ athlete_max_speed = 5.5 # Agon baseline surface model (no independent surface me
 athlete_accel = 18.0 # Agon baseline surface model (no independent surface measurement)
 athlete_decel = 26.0 # Agon baseline surface model (no independent surface measurement)
 
+# Biomechanics rationale for this model envelope: Compact table footwork, short bat and fast wrist rotation.
+[athlete]
+reference_height_m = 1.75 # Nominal adult stature for ratio scaling, not an eligibility criterion
+run_speed_mps = 5.5 # Nominal horizontal stride speed ceiling
+dive_speed_mps = 6.0 # Nominal peak lunge speed
+reach_m = 1.15 # Horizontal contact envelope including equipment
+dive_reach_m = 1.85 # Extended horizontal contact envelope
+overhead_extension_m = 0.34 # Vertical reach above standing stature including equipment
+jump_height_m = 0.22 # Maximum nominal rise above the playing surface
+charge_time_s = 0.16 # Controller calibration for one full shot preparation
+dive_time_s = 0.13 # Controller calibration for active lunge (zero disables diving)
+recovery_time_s = 0.38 # Controller calibration for total lunge and recovery
+runoff_m = 3.5 # Playing boundary allowance for player momentum and free zones
+wrist_speed_mps = 23 # Conservative reconstruction ceiling for wrist speed relative to hips
+elbow_speed_mps = 15 # Conservative reconstruction ceiling for elbow speed relative to hips
+leg_speed_mps = 12 # Conservative reconstruction ceiling for knee and ankle speed relative to hips
+
+[judge]
+ball_speed_mps = 45 # Conservative peak projectile speed for reconstruction (model ceiling)
+
 [arena]
 half_length_x = 1.37 # ITTF Laws of Table Tennis, §§2.1–2.2
 half_width_z = 0.7625 # ITTF Laws of Table Tennis, §§2.1–2.2

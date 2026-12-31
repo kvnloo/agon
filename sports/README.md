@@ -35,6 +35,14 @@ To add a new sport, copy `sports/_template/` to `sports/<your_sport>/` and wire:
 3. **Formal Laws + Sabotage Control (`proofs/bend/LAWS.bend` + `proofs/invariants/verify_all_sports.mjs`)** — At least 3 algebraic/reachability laws plus at least 1 intentional sabotage negative control proving the verifier rejects bugs.
 4. **Empirical Trajectory Test (`crates/agon/tests/empirical_validation.rs`)** — At least 1 published real-world measurement check (wind tunnel, Hawk-Eye, TrackMan, Statcast, or rulebook drop-bounce test).
 
+## Movement and reconstruction
+
+Each sport sets a nominal adult stature, sprint and lunge caps, horizontal reach, overhead extension, jump height, and charge and recovery times under `[athlete]`. These are controller and reconstruction assumptions based on the movements of the sport. Run `python3 tools/sync_sport_specs.py` after editing a spec.
+
+To model a shorter or taller athlete, pass their height in metres to Rust's `WorldState::set_athlete_height`, the JS controller's `setAthleteHeight`, or the Judge's per-player `heightM` field. Reach, jump and stride bounds scale linearly with height relative to the sport's reference. Charge and recovery times belong to the sport. The ground controllers use jump height as part of the vertical contact envelope.
+
+The Judge uses stable numeric sport IDs, `[arena]` playing dimensions and ball containment, `[athlete]` movement caps and runoff, and `[judge].ball_speed_mps`. Judge coordinates are metres, with x across the playing area, y up, and z along its length.
+
 ## Tennis and pickleball model validation
 
 The tennis presets share the measured rigid-concrete speed attenuation in the tennis spec. Each court retains its own baseline restitution and friction. For a 2.54 m drop, the effective COR below is the square root of rebound height divided by drop height. The published averages pool courts by surface type. [Ebdon et al. (2021)](https://doi.org/10.1002/csc2.20277)

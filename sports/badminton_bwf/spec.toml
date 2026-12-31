@@ -37,6 +37,26 @@ athlete_max_speed = 7.8 # Agon baseline surface model (no independent surface me
 athlete_accel = 19.0 # Agon baseline surface model (no independent surface measurement)
 athlete_decel = 26.0 # Agon baseline surface model (no independent surface measurement)
 
+# Biomechanics rationale for this model envelope: Split-step footwork, long racket lunges and overhead jump smashes.
+[athlete]
+reference_height_m = 1.76 # Nominal adult stature for ratio scaling, not an eligibility criterion
+run_speed_mps = 7.8 # Nominal horizontal stride speed ceiling
+dive_speed_mps = 8.8 # Nominal peak lunge speed
+reach_m = 1.55 # Horizontal contact envelope including equipment
+dive_reach_m = 2.7 # Extended horizontal contact envelope
+overhead_extension_m = 0.71 # Vertical reach above standing stature including equipment
+jump_height_m = 0.8 # Maximum nominal rise above the playing surface
+charge_time_s = 0.19 # Controller calibration for one full shot preparation
+dive_time_s = 0.23 # Controller calibration for active lunge (zero disables diving)
+recovery_time_s = 0.63 # Controller calibration for total lunge and recovery
+runoff_m = 3.0 # Playing boundary allowance for player momentum and free zones
+wrist_speed_mps = 30 # Conservative reconstruction ceiling for wrist speed relative to hips
+elbow_speed_mps = 20 # Conservative reconstruction ceiling for elbow speed relative to hips
+leg_speed_mps = 17 # Conservative reconstruction ceiling for knee and ankle speed relative to hips
+
+[judge]
+ball_speed_mps = 160 # Conservative peak projectile speed for reconstruction (model ceiling)
+
 [arena]
 half_length_x = 6.70 # BWF Laws of Badminton, Law 1
 half_width_z = 3.05 # BWF Laws of Badminton, Law 1

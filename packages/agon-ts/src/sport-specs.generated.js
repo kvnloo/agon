@@ -108,6 +108,25 @@ export const PHYSICAL_SPECS = {
         "js_slide_factor": 0.24
       }
     },
+    "athlete": {
+      "reference_height_m": 1.8,
+      "run_speed_mps": 8.2,
+      "dive_speed_mps": 9.5,
+      "reach_m": 1.85,
+      "dive_reach_m": 3.25,
+      "overhead_extension_m": 0.78,
+      "jump_height_m": 0.4,
+      "charge_time_s": 0.2222222222,
+      "dive_time_s": 0.22,
+      "recovery_time_s": 0.65,
+      "runoff_m": 4.8,
+      "wrist_speed_mps": 22,
+      "elbow_speed_mps": 16,
+      "leg_speed_mps": 16
+    },
+    "judge": {
+      "ball_speed_mps": 75
+    },
     "arena": {
       "half_length_x": 11.885,
       "half_width_z": 5.485,
@@ -210,6 +229,25 @@ export const PHYSICAL_SPECS = {
         "js_slide_factor": 0.12
       }
     },
+    "athlete": {
+      "reference_height_m": 1.75,
+      "run_speed_mps": 6.4,
+      "dive_speed_mps": 7.2,
+      "reach_m": 1.35,
+      "dive_reach_m": 2.25,
+      "overhead_extension_m": 0.44,
+      "jump_height_m": 0.25,
+      "charge_time_s": 0.3,
+      "dive_time_s": 0.18,
+      "recovery_time_s": 0.53,
+      "runoff_m": 3.0,
+      "wrist_speed_mps": 15,
+      "elbow_speed_mps": 12,
+      "leg_speed_mps": 13
+    },
+    "judge": {
+      "ball_speed_mps": 35
+    },
     "arena": {
       "half_length_x": 6.7056,
       "half_width_z": 3.048,
@@ -307,6 +345,25 @@ export const PHYSICAL_SPECS = {
         "athlete_decel": 14.5
       }
     },
+    "athlete": {
+      "reference_height_m": 1.8,
+      "run_speed_mps": 10.2,
+      "dive_speed_mps": 11.0,
+      "reach_m": 1.0,
+      "dive_reach_m": 1.5,
+      "overhead_extension_m": 0.35,
+      "jump_height_m": 0.8,
+      "charge_time_s": 0.32,
+      "dive_time_s": 0.2,
+      "recovery_time_s": 0.6,
+      "runoff_m": 4.0,
+      "wrist_speed_mps": 18,
+      "elbow_speed_mps": 14,
+      "leg_speed_mps": 23
+    },
+    "judge": {
+      "ball_speed_mps": 45
+    },
     "arena": {
       "half_length_x": 52.5,
       "half_width_z": 34.0,
@@ -400,6 +457,25 @@ export const PHYSICAL_SPECS = {
         "js_traction": 22.0,
         "js_slide_factor": 0.18
       }
+    },
+    "athlete": {
+      "reference_height_m": 1.88,
+      "run_speed_mps": 10.8,
+      "dive_speed_mps": 11.6,
+      "reach_m": 1.15,
+      "dive_reach_m": 1.75,
+      "overhead_extension_m": 0.62,
+      "jump_height_m": 0.85,
+      "charge_time_s": 0.36,
+      "dive_time_s": 0.24,
+      "recovery_time_s": 0.68,
+      "runoff_m": 5.0,
+      "wrist_speed_mps": 24,
+      "elbow_speed_mps": 19,
+      "leg_speed_mps": 21
+    },
+    "judge": {
+      "ball_speed_mps": 45
     },
     "arena": {
       "half_length_x": 54.865,
@@ -499,6 +575,25 @@ export const PHYSICAL_SPECS = {
         "js_traction": 28.0,
         "js_slide_factor": 0.08
       }
+    },
+    "athlete": {
+      "reference_height_m": 1.98,
+      "run_speed_mps": 9.0,
+      "dive_speed_mps": 9.3,
+      "reach_m": 0.95,
+      "dive_reach_m": 1.42,
+      "overhead_extension_m": 0.68,
+      "jump_height_m": 1.15,
+      "charge_time_s": 0.34,
+      "dive_time_s": 0.2,
+      "recovery_time_s": 0.62,
+      "runoff_m": 3.0,
+      "wrist_speed_mps": 20,
+      "elbow_speed_mps": 16,
+      "leg_speed_mps": 18
+    },
+    "judge": {
+      "ball_speed_mps": 32
     },
     "arena": {
       "half_length_x": 14.325,
@@ -608,6 +703,25 @@ export const PHYSICAL_SPECS = {
         "js_slide_factor": 0.12
       }
     },
+    "athlete": {
+      "reference_height_m": 1.78,
+      "run_speed_mps": 7.2,
+      "dive_speed_mps": 8.0,
+      "reach_m": 1.48,
+      "dive_reach_m": 2.5,
+      "overhead_extension_m": 0.56,
+      "jump_height_m": 0.44,
+      "charge_time_s": 0.29,
+      "dive_time_s": 0.2,
+      "recovery_time_s": 0.57,
+      "runoff_m": 2.0,
+      "wrist_speed_mps": 21,
+      "elbow_speed_mps": 15,
+      "leg_speed_mps": 15
+    },
+    "judge": {
+      "ball_speed_mps": 60
+    },
     "arena": {
       "half_length_x": 10.0,
       "half_width_z": 5.0,
@@ -694,6 +808,25 @@ export const PHYSICAL_SPECS = {
         "athlete_decel": 26.0
       }
     },
+    "athlete": {
+      "reference_height_m": 1.75,
+      "run_speed_mps": 5.5,
+      "dive_speed_mps": 6.0,
+      "reach_m": 1.15,
+      "dive_reach_m": 1.85,
+      "overhead_extension_m": 0.34,
+      "jump_height_m": 0.22,
+      "charge_time_s": 0.16,
+      "dive_time_s": 0.13,
+      "recovery_time_s": 0.38,
+      "runoff_m": 3.5,
+      "wrist_speed_mps": 23,
+      "elbow_speed_mps": 15,
+      "leg_speed_mps": 12
+    },
+    "judge": {
+      "ball_speed_mps": 45
+    },
     "arena": {
       "half_length_x": 1.37,
       "half_width_z": 0.7625,
@@ -758,6 +891,25 @@ export const PHYSICAL_SPECS = {
         "athlete_accel": 16.5,
         "athlete_decel": 23.0
       }
+    },
+    "athlete": {
+      "reference_height_m": 1.93,
+      "run_speed_mps": 7.6,
+      "dive_speed_mps": 8.5,
+      "reach_m": 1.02,
+      "dive_reach_m": 2.05,
+      "overhead_extension_m": 0.63,
+      "jump_height_m": 1.1,
+      "charge_time_s": 0.24,
+      "dive_time_s": 0.27,
+      "recovery_time_s": 0.72,
+      "runoff_m": 4.0,
+      "wrist_speed_mps": 25,
+      "elbow_speed_mps": 18,
+      "leg_speed_mps": 17
+    },
+    "judge": {
+      "ball_speed_mps": 45
     },
     "arena": {
       "half_length_x": 9.0,
@@ -824,6 +976,25 @@ export const PHYSICAL_SPECS = {
         "athlete_accel": 19.0,
         "athlete_decel": 26.0
       }
+    },
+    "athlete": {
+      "reference_height_m": 1.76,
+      "run_speed_mps": 7.8,
+      "dive_speed_mps": 8.8,
+      "reach_m": 1.55,
+      "dive_reach_m": 2.7,
+      "overhead_extension_m": 0.71,
+      "jump_height_m": 0.8,
+      "charge_time_s": 0.19,
+      "dive_time_s": 0.23,
+      "recovery_time_s": 0.63,
+      "runoff_m": 3.0,
+      "wrist_speed_mps": 30,
+      "elbow_speed_mps": 20,
+      "leg_speed_mps": 17
+    },
+    "judge": {
+      "ball_speed_mps": 160
     },
     "arena": {
       "half_length_x": 6.7,
@@ -892,6 +1063,25 @@ export const PHYSICAL_SPECS = {
         "athlete_decel": 20.0
       }
     },
+    "athlete": {
+      "reference_height_m": 1.85,
+      "run_speed_mps": 9.4,
+      "dive_speed_mps": 10.0,
+      "reach_m": 1.63,
+      "dive_reach_m": 2.55,
+      "overhead_extension_m": 0.65,
+      "jump_height_m": 0.7,
+      "charge_time_s": 0.27,
+      "dive_time_s": 0.26,
+      "recovery_time_s": 0.7,
+      "runoff_m": 5.5,
+      "wrist_speed_mps": 29,
+      "elbow_speed_mps": 21,
+      "leg_speed_mps": 19
+    },
+    "judge": {
+      "ball_speed_mps": 60
+    },
     "arena": {
       "half_length_x": 61.0,
       "half_width_z": 50.0,
@@ -945,6 +1135,25 @@ export const PHYSICAL_SPECS = {
         "athlete_accel": 10.0,
         "athlete_decel": 14.0
       }
+    },
+    "athlete": {
+      "reference_height_m": 1.78,
+      "run_speed_mps": 5.0,
+      "dive_speed_mps": 5.0,
+      "reach_m": 1.58,
+      "dive_reach_m": 1.58,
+      "overhead_extension_m": 0.33,
+      "jump_height_m": 0.2,
+      "charge_time_s": 0.58,
+      "dive_time_s": 0.0,
+      "recovery_time_s": 0.0,
+      "runoff_m": 5.0,
+      "wrist_speed_mps": 21,
+      "elbow_speed_mps": 15,
+      "leg_speed_mps": 10
+    },
+    "judge": {
+      "ball_speed_mps": 110
     },
     "arena": {
       "half_length_x": 200.0,

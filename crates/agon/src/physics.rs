@@ -112,6 +112,8 @@ pub struct AthleteState {
     pub dive_timer: Fixed64,
     pub recovery_timer: Fixed64,
     pub stamina: Fixed64,
+    /// Athlete height divided by the sport's nominal height.
+    pub stature_scale: Fixed64,
 }
 
 impl Default for AthleteState {
@@ -130,6 +132,7 @@ impl Default for AthleteState {
             dive_timer: Fixed64::ZERO,
             recovery_timer: Fixed64::ZERO,
             stamina: Fixed64::ONE,
+            stature_scale: Fixed64::ONE,
         }
     }
 }
@@ -577,8 +580,8 @@ impl WorldState {
         if idx >= active_n || !self.athletes[idx].active {
             return false;
         }
-        let runoff_x = self.spec.arena.half_length_x + Fixed64::from_int(3);
-        let runoff_z = self.spec.arena.half_width_z + Fixed64::from_int(3);
+        let runoff_x = self.spec.arena.half_length_x + self.spec.athlete.runoff_m;
+        let runoff_z = self.spec.arena.half_width_z + self.spec.athlete.runoff_m;
         let a = &mut self.athletes[idx];
         a.pos = Vec3Fixed::new(
             pos.x.clamp(-runoff_x, runoff_x),
@@ -589,6 +592,21 @@ impl WorldState {
         if a.vel.x != Fixed64::ZERO || a.vel.z != Fixed64::ZERO {
             a.facing = a.vel.normalized();
         }
+        true
+    }
+
+    /// Set stature in metres for an active athlete. Nominal stature is used at spawn.
+    /// The 0.5–3 m range bounds the linear stride and reach model.
+    pub fn set_athlete_height(&mut self, athlete_idx: u8, height_m: Fixed64) -> bool {
+        let idx = athlete_idx as usize;
+        if idx >= (self.active_athlete_count as usize).min(MAX_ATHLETES)
+            || !self.athletes[idx].active
+            || height_m < Fixed64::HALF
+            || height_m > Fixed64::from_int(3)
+        {
+            return false;
+        }
+        self.athletes[idx].stature_scale = height_m / self.spec.athlete.reference_height_m;
         true
     }
 
@@ -926,6 +944,7 @@ pub fn world_state_hash(world: &WorldState) -> u64 {
         h.write_fixed(a.dive_timer);
         h.write_fixed(a.recovery_timer);
         h.write_fixed(a.stamina);
+        h.write_fixed(a.stature_scale);
     }
 
     h.finish()
@@ -1403,28 +1422,17 @@ pub(crate) fn step_athletes(
     let surf = world.spec.surface;
     let arena = world.spec.arena;
     let tp = world.spec.team_physics;
-    const CHARGE_RATE: Fixed64 = Fixed64::from_raw(19_327_352_832); // 4.5
-    const DIVE_SPEED: Fixed64 = Fixed64::from_raw(40_802_189_312); // 9.5
-    const DIVE_DUR: Fixed64 = Fixed64::from_raw(944_892_805); // 0.22
-    const RECOVERY_DUR: Fixed64 = Fixed64::from_raw(2_791_728_742); // 0.65
+    let limits = world.spec.athlete;
     let dt = world.dt;
     const SWEET_MIN: Fixed64 = Fixed64::from_raw(3_350_074_491); // 0.78
     const SWEET_MAX: Fixed64 = Fixed64::from_raw(4_080_218_931); // 0.95
-    const NORMAL_REACH: Fixed64 = Fixed64::from_raw(7_086_696_038); // 1.65
-    const DIVE_REACH: Fixed64 = Fixed64::from_raw(12_670_153_523); // 2.95
-    let charge_rate = CHARGE_RATE;
-    let dive_speed = DIVE_SPEED;
-    let dive_dur = DIVE_DUR;
-    let recovery_dur = RECOVERY_DUR;
     let sweet_min = SWEET_MIN;
     let sweet_max = SWEET_MAX;
-    let normal_reach = NORMAL_REACH;
-    let dive_reach = DIVE_REACH;
 
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
     let mut pending_offside_snapshot: Option<(u8, u8)> = None;
-    let runoff_x = arena.half_length_x + Fixed64::from_int(3);
-    let runoff_z = arena.half_width_z + Fixed64::from_int(3);
+    let runoff_x = arena.half_length_x + limits.runoff_m;
+    let runoff_z = arena.half_width_z + limits.runoff_m;
     let dt_nonneg = dt.0 >= 0;
 
     for idx in 0..active_n {
@@ -1503,11 +1511,8 @@ pub(crate) fn step_athletes(
                 }
             }
         } else {
-            let max_speed = if is_carrier {
-                surf.athlete_max_speed * tp.carrier_speed_scale
-            } else {
-                surf.athlete_max_speed
-            };
+            let run_speed = surf.athlete_max_speed.min(limits.run_speed_mps) * a.stature_scale;
+            let max_speed = if is_carrier { run_speed * tp.carrier_speed_scale } else { run_speed };
             let target_vx = if has_move { move_dir.x * max_speed } else { Fixed64::ZERO };
             let target_vz = if has_move { move_dir.z * max_speed } else { Fixed64::ZERO };
             let dx = target_vx - a.vel.x;
@@ -1536,12 +1541,16 @@ pub(crate) fn step_athletes(
         // Early charge accumulation
         if inp.charge_held && a.recovery_timer == Fixed64::ZERO {
             a.charging = true;
-            a.charge = (a.charge + charge_rate * dt).min(Fixed64::ONE);
+            a.charge = (a.charge + dt / limits.charge_time_s).min(Fixed64::ONE);
             a.sweet_spot_active = a.charge >= sweet_min && a.charge <= sweet_max;
         } else if !inp.strike_pressed {
             a.charging = false;
             a.sweet_spot_active = false;
         }
+
+        let normal_reach = limits.reach_m * a.stature_scale;
+        let dive_reach = limits.dive_reach_m * a.stature_scale;
+        let within_contact_height = world.ball.pos.y <= limits.contact_height(a.stature_scale);
 
         // Fast-path: skip ball-distance norm() unless strike or dive was requested
         let mut dist_xz = Fixed64::MAX;
@@ -1552,11 +1561,14 @@ pub(crate) fn step_athletes(
             let should_dive = inp.dive_pressed
                 || (!is_carrier
                     && inp.strike_pressed
+                    && within_contact_height
                     && dist_xz > normal_reach
                     && dist_xz <= dive_reach
                     && a.recovery_timer == Fixed64::ZERO);
 
-            if should_dive && !a.diving && a.recovery_timer == Fixed64::ZERO {
+            if should_dive && limits.dive_time_s > Fixed64::ZERO
+                && !a.diving && a.recovery_timer == Fixed64::ZERO
+            {
                 let dir = if dist_xz > Fixed64::EPSILON {
                     Vec3Fixed::new(to_ball.x, Fixed64::ZERO, to_ball.z).div_scalar(dist_xz)
                 } else if has_move {
@@ -1564,11 +1576,11 @@ pub(crate) fn step_athletes(
                 } else {
                     a.facing
                 };
-                a.vel = dir.scale(dive_speed);
+                a.vel = dir.scale(limits.dive_speed_mps * a.stature_scale);
                 a.facing = dir;
                 a.diving = true;
-                a.dive_timer = dive_dur;
-                a.recovery_timer = recovery_dur;
+                a.dive_timer = limits.dive_time_s;
+                a.recovery_timer = limits.recovery_time_s;
             }
         }
 
@@ -1669,6 +1681,7 @@ pub(crate) fn step_athletes(
         let ball_is_free = !tp.enabled || world.ball.carrier_id == u8::MAX;
         let reach_limit = if a.diving { dive_reach } else { normal_reach };
         if ball_is_free
+            && within_contact_height
             && inp.strike_pressed
             && dist_xz <= reach_limit
             && (a.recovery_timer == Fixed64::ZERO || a.diving)
@@ -1757,8 +1770,8 @@ fn resolve_athlete_collisions_and_screens(
     let min_dist_sq_q64 = (min_dist.0 as i128) * (min_dist.0 as i128);
     let e = tp.body_restitution.clamp(Fixed64::ZERO, Fixed64::ONE);
     let one_plus_e = Fixed64::ONE + e;
-    let runoff_x = world.spec.arena.half_length_x + Fixed64::from_int(3);
-    let runoff_z = world.spec.arena.half_width_z + Fixed64::from_int(3);
+    let runoff_x = world.spec.arena.half_length_x + world.spec.athlete.runoff_m;
+    let runoff_z = world.spec.arena.half_width_z + world.spec.athlete.runoff_m;
     let carrier_id = world.ball.carrier_id;
     let carrier_team = if (carrier_id as usize) < active_n && world.athletes[carrier_id as usize].active {
         Some(world.athletes[carrier_id as usize].team & 1)
@@ -2098,16 +2111,11 @@ fn resolve_ball_capture_and_sensors(
         return;
     }
     let tp = world.spec.team_physics;
-    if world.ball.pos.y > tp.control_height_m {
-        return;
-    }
+    let limits = world.spec.athlete;
     let active_n = (world.active_athlete_count as usize).min(MAX_ATHLETES);
     let live_team_play = world.ball.pass_origin_id != u8::MAX
         || world.ball.touched_rim_or_board
         || (active_n > 2 && world.ball.last_hitter_id != u8::MAX);
-
-    let normal_r = tp.control_radius_m;
-    let dive_r = (tp.control_radius_m * Fixed64::from_f64(1.45)).max(Fixed64::from_f64(1.65));
 
     let mut best_idx: Option<usize> = None;
     let mut best_dist_sq: i128 = i128::MAX;
@@ -2132,7 +2140,13 @@ fn resolve_ball_capture_and_sensors(
             continue;
         }
 
-        let reach = if a.diving { dive_r } else { normal_r };
+        let control_height = (tp.control_height_m * a.stature_scale)
+            .min(limits.contact_height(a.stature_scale));
+        if world.ball.pos.y > control_height {
+            continue;
+        }
+        let reach = if a.diving { limits.dive_reach_m } else { tp.control_radius_m }
+            * a.stature_scale;
         let dx = world.ball.pos.x - a.pos.x;
         if dx.abs() > reach {
             continue;
