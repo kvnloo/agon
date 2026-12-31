@@ -7,6 +7,7 @@ use core::fmt::Debug;
 
 use crate::fixed::{Fixed64, Fnv1a64};
 use crate::sports::SportId;
+use crate::sports::generated::{TENNIS_BALL_RADIUS, TENNIS_SERVICE_LINE_X, TENNIS_SINGLES_HALF_WIDTH_Z};
 
 /// Explicit player identity (`0..=3`, `u8::MAX` = none). Never derived from score parity.
 #[repr(transparent)]
@@ -255,9 +256,9 @@ impl TennisRuleProfile {
         if foot_fault {
             return TennisServeOutcome::FaultFoot;
         }
-        let service_line = Fixed64::from_f64(6.40);
-        let singles_half_w = Fixed64::from_f64(4.115);
-        let r_tol = Fixed64::from_f64(0.0335);
+        let service_line = TENNIS_SERVICE_LINE_X;
+        let singles_half_w = TENNIS_SINGLES_HALF_WIDTH_Z;
+        let r_tol = TENNIS_BALL_RADIUS;
 
         let in_box = if (server_team & 1) == 0 {
             // Team 0 serves from -x into +x half.

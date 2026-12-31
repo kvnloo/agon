@@ -9,33 +9,99 @@ citations = [
   "Cross, R. (2000) — The bounce of a spinning ball, Am. J. Phys. 68(11)",
   "Stepanek, A. (1988) — The aerodynamics of tennis balls: the topspin lob, Am. J. Phys.",
 ]
+id = 0 # Stable engine and C ABI ID
+rust_variant = "TennisItf"
+default_surface = "hard"
 
 [ball]
-mass_kg = 0.0577
-radius_m = 0.0335
-inertia_factor = 0.6667
-drag_cd = 0.55
-magnus_cl_scale = 0.28
-aero_model = "spherical_magnus"
+mass_kg = 0.0577 # ITF Rules of Tennis, Appendix I
+radius_m = 0.0335 # ITF Rules of Tennis, Appendix I
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.55 # Brody, Cross & Lindsey (2002)
+cl_max = 0.45 # Agon lift approximation; flight reference: Brody, Cross & Lindsey (2002)
+magnus_cl_scale = 1.0 # Agon model parameter; flight reference: Brody, Cross & Lindsey (2002)
+spin_decay_rate = 0.18 # Agon model parameter; flight reference: Brody, Cross & Lindsey (2002)
+aero_model = "StandardSphere" # Brody, Cross & Lindsey (2002)
+restitution = 0.78 # Agon model coefficient for the test in ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+
+[drop_test]
+release_height_m = 2.54 # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+rebound_min_m = 1.35 # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+rebound_max_m = 1.47 # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+release_to_top = false # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+rebound_to_top = false # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+surface = "rigid_plate" # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
+units = "m" # ITF Rules of Tennis, Appendix I (Type 2); ITF TB 04/01
 
 [surfaces.hard]
-cor = 0.78
-mu = 0.58
-athlete_max_speed_mps = 7.8
+rust_variant = "TennisHard" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.58 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 7.8 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 16.0 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 22.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "melbourne_hard" # Agon baseline surface model (no independent surface measurement)
+label = "Melbourne Hard" # Agon baseline surface model (no independent surface measurement)
+js_traction = 24.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.14 # Agon baseline surface model (no independent surface measurement)
+
+[surfaces.tokyo_night]
+restitution_scale = 0.9871794871794871 # Agon JS court preset
+mu = 0.50 # Agon JS court preset
+js_id = "tokyo_night" # Agon JS court preset
+label = "Tokyo Night Hard" # Agon JS court preset
+js_traction = 26.0 # Agon JS court preset
+js_slide_factor = 0.10 # Agon JS court preset
 
 [surfaces.clay]
-cor = 0.82
-mu = 0.78
-athlete_max_speed_mps = 7.4
+rust_variant = "TennisClay" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0512820512820513 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.78 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 7.4 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 14.0 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 15.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "roland_clay" # Agon baseline surface model (no independent surface measurement)
+label = "Paris Terracotta Clay" # Agon baseline surface model (no independent surface measurement)
+js_traction = 14.5 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.42 # Agon baseline surface model (no independent surface measurement)
 
 [surfaces.grass]
-cor = 0.72
-mu = 0.42
-athlete_max_speed_mps = 8.0
+rust_variant = "TennisGrass" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 0.9230769230769231 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.42 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 8.0 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 15.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 19.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "wimbledon_grass" # Agon baseline surface model (no independent surface measurement)
+label = "London Grass" # Agon baseline surface model (no independent surface measurement)
+js_traction = 19.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.24 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 11.885
-half_width_singles_z_m = 4.115
-half_width_doubles_z_m = 5.485
-net_center_height_m = 0.914
-net_post_height_m = 1.07
+half_length_x = 11.885 # ITF Rules of Tennis, Rules 1–2
+half_width_z = 5.485 # ITF Rules of Tennis, Rules 1–2
+singles_half_width_z = 4.115 # ITF Rules of Tennis, Rules 1–2
+service_line_x = 6.40 # ITF Rules of Tennis, Rules 1–2
+endzone_line_x = 11.885 # ITF Rules of Tennis, Rules 1–2
+containment_x = 32.0 # Agon baseline simulation parameter
+containment_z = 18.0 # Agon baseline simulation parameter
+containment_y = 35.0 # Agon baseline simulation parameter
+
+[net]
+present = true # ITF Rules of Tennis, Rules 1–2
+center_height = 0.914 # ITF Rules of Tennis, Rules 1–2
+post_height = 1.070 # ITF Rules of Tennis, Rules 1–2
+bottom_height = 0.0 # ITF Rules of Tennis, Rules 1–2
+post_half_span = 6.399 # ITF Rules of Tennis, Rules 1–2
+post_radius = 0.045 # ITF Rules of Tennis, Rules 1–2
+cor_mesh = 0.16 # Agon baseline simulation parameter
+cor_cord = 0.45 # Agon baseline simulation parameter
+cor_post = 0.65 # Agon baseline simulation parameter
+nvz_depth = 0.0 # ITF Rules of Tennis, Rules 1–2
+
+[js]
+id = "tennis" # Agon JS presentation or arcade model parameter
+name = "Tennis (ITF)" # Agon JS presentation or arcade model parameter
+tagline = "ITF Grand Slam • 240Hz Magnus + Early-Charge & Dive" # Agon JS presentation or arcade model parameter
+s0 = 0.35 # Agon JS presentation or arcade model parameter
+net_post_half_span = 5.485 # Agon JS presentation or arcade model parameter

@@ -24,6 +24,7 @@ check_cmd() {
 check_cmd cargo "Rust/Cargo (edition 2024, rustc >= 1.85)"
 check_cmd rustc "Rust compiler (rustc >= 1.85)"
 check_cmd node "Node.js (>= 20)"
+check_cmd python3 "Python (>= 3.11 for sport spec parity)"
 check_cmd cc "C compiler (clang or gcc for agon.h verification)"
 
 if [ "${#MISSING[@]}" -gt 0 ]; then
@@ -40,6 +41,11 @@ if [ "${NODE_MAJOR}" -lt 20 ]; then
   exit 1
 fi
 
+if ! python3 -c 'import tomllib' >/dev/null 2>&1; then
+  echo "MISSING required Python >= 3.11 (found $(python3 --version))"
+  exit 1
+fi
+
 RUSTC_VER="$(rustc --version 2>/dev/null || true)"
 CARGO_VER="$(cargo --version 2>/dev/null || true)"
 if [ -z "${RUSTC_VER}" ] || [ -z "${CARGO_VER}" ]; then
@@ -51,6 +57,7 @@ echo "Doctor OK:"
 echo "  rustc: ${RUSTC_VER}"
 echo "  cargo: ${CARGO_VER}"
 echo "  node:  $(node -v)"
+echo "  python: $(python3 --version)"
 echo "  cc:    $(cc --version | head -n 1)"
 
 if [ -x ".tools/bend/bend/bin/bend" ]; then

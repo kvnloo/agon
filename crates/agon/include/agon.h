@@ -40,6 +40,7 @@ extern "C" {
 #define AGON_SURFACE_BADMINTON_SYNTH   12
 #define AGON_SURFACE_BASEBALL_TURF     13
 #define AGON_SURFACE_GOLF_FAIRWAY      14
+#define AGON_SURFACE_RIGID_PLATE       15
 
 /* Collision Kinds */
 #define AGON_COLLISION_NONE            0

@@ -2,7 +2,7 @@
 slug = "volleyball_fivb"
 name = "Volleyball (FIVB)"
 ruleset = "FIVB Official Volleyball Rules (2025-2028)"
-regulation_athletes_per_team = 6
+regulation_athletes_per_team = 6 # Governing-body rules above
 citations = [
   "FIVB Official Volleyball Rules — Rule 1 (18m x 9m court, 3m attack line), Rule 2 (2.43m men's net, 1.00m deep band, antennae), Rule 3 (260-280g, 65-67cm circumference)",
   "FIVB Official Volleyball Rules — Rules 6, 9.1, 9.3.4 & 14.4.1 (25-pt sets / 15-pt 5th set, 3-touch limit, Double-contact fault, Block exempt from 3-touch count)",
@@ -10,31 +10,49 @@ citations = [
   "Asai, T., Ito, S., Seo, K., & Hitotsubashi, A. (2010) & Cairns, T. (2011) — Aerodynamics & Reynolds drag crisis of float-serve volleyballs",
   "Goff, J. E. (2013) — A review of recent research into aerodynamics of sport projectiles, Sports Engineering",
 ]
+id = 7 # Stable engine and C ABI ID
+rust_variant = "VolleyballFivb"
+default_surface = "indoor_hardwood"
 
 [ball]
-mass_kg = 0.270                # 270 g official FIVB indoor ball
-radius_m = 0.105               # 210 mm diameter (66.0 cm circumference)
-inertia_factor = 0.6667        # Hollow pressurized sphere (2/3 m r^2)
-drag_cd_subcritical = 0.49
-drag_cd_supercritical = 0.20   # Reynolds drag crisis across Re in [1.3e5, 2.3e5] (~9-16 m/s float serves)
-cl_max = 0.36
-magnus_cl_scale = 0.90
-spin_decay_rate = 0.14
-aero_model = "drag_crisis_float"
+knuckleball_spin_threshold_rad_s = 12.0 # Agon low-spin model parameter, Asai et al. (2007)
+mass_kg = 0.270 # FIVB Official Volleyball Rules, §3.1
+radius_m = 0.105 # FIVB Official Volleyball Rules, §3.1
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.49 # Wei et al. (1988), volleyball aerodynamics
+drag_cd_broadside = 0.20 # Wei et al. (1988), volleyball aerodynamics
+cl_max = 0.36 # Agon lift approximation; flight reference: Wei et al. (1988), volleyball aerodynamics
+magnus_cl_scale = 0.90 # Agon model parameter; flight reference: Wei et al. (1988), volleyball aerodynamics
+spin_decay_rate = 0.14 # Agon model parameter; flight reference: Wei et al. (1988), volleyball aerodynamics
+aero_model = "SoccerDragCrisis" # Wei et al. (1988), volleyball aerodynamics
+restitution = 0.76 # Agon baseline effective rebound, pending a rigid-plate calibration
 
 [surfaces.indoor_hardwood]
-cor = 0.76
-mu = 0.48
-athlete_max_speed_mps = 7.6
-athlete_accel_mps2 = 16.5
-athlete_decel_mps2 = 23.0
+rust_variant = "VolleyballHardwood" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.48 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 7.6 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 16.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 23.0 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 9.0          # 18.0 m official court length
-half_width_z_m = 4.5           # 9.0 m official court width
-attack_line_x_m = 3.0          # 3.0 m front-zone attack line
-net_center_height_m = 2.43     # 2.43 m FIVB men's net (women's: 2.24 m)
-net_post_height_m = 2.43
-net_bottom_height_m = 1.43     # 1.00 m vertical net band (open below 1.43 m)
-net_post_half_span_m = 4.5     # Sideline antennae at z = +/-4.5 m
-walled_enclosure = false
+half_length_x = 9.0 # FIVB Official Volleyball Rules, §§1–2
+half_width_z = 4.5 # FIVB Official Volleyball Rules, §§1–2
+singles_half_width_z = 4.5 # FIVB Official Volleyball Rules, §§1–2
+service_line_x = 3.0 # FIVB Official Volleyball Rules, §§1–2
+endzone_line_x = 9.0 # FIVB Official Volleyball Rules, §§1–2
+containment_x = 22.0 # Agon baseline simulation parameter
+containment_z = 14.0 # Agon baseline simulation parameter
+containment_y = 25.0 # Agon baseline simulation parameter
+
+[net]
+present = true # FIVB Official Volleyball Rules, §§1–2
+center_height = 2.43 # FIVB Official Volleyball Rules, §§1–2
+post_height = 2.43 # FIVB Official Volleyball Rules, §§1–2
+bottom_height = 1.43 # FIVB Official Volleyball Rules, §§1–2
+post_half_span = 4.5 # FIVB Official Volleyball Rules, §§1–2
+post_radius = 0.035 # FIVB Official Volleyball Rules, §§1–2
+cor_mesh = 0.20 # Agon baseline simulation parameter
+cor_cord = 0.50 # Agon baseline simulation parameter
+cor_post = 0.65 # Agon baseline simulation parameter
+nvz_depth = 0.0 # FIVB Official Volleyball Rules, §§1–2

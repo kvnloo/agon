@@ -13,9 +13,10 @@ import {
   GRAVITY,
   SPORT_BASKETBALL,
   SPORT_FOOTBALL,
+  SPORT_PADEL,
   SPORT_PICKLEBALL,
   SPORT_SOCCER,
-  SPORT_SPECS,
+  sportPresetForBall,
   SPORT_TENNIS,
   SURFACE_PRESETS,
 } from './sports.js';
@@ -96,11 +97,9 @@ export class SportWorldKernel {
   /**
    * @param {number} [sportIndex]
    * @param {string | null} [surfaceId]
+   * @param {'outdoor' | 'indoor' | null} [ballVariant] Pickleball equipment selection
    */
-  constructor(sportIndex = SPORT_TENNIS, surfaceId = null) {
-    this.sportIndex = sportIndex;
-    this.spec = SPORT_SPECS[sportIndex];
-    this.surface = SURFACE_PRESETS[surfaceId || this.spec.defaultSurface];
+  constructor(sportIndex = SPORT_TENNIS, surfaceId = null, ballVariant = null) {
     // Equipped historical racket physics (zero-alloc scalars copied on setRacket)
     this.racketId = 'babolat_aeropro_pure_aero';
     this.racketPowerMult = 1.05;
@@ -155,12 +154,17 @@ export class SportWorldKernel {
     this.predLandValid = 0;
     this.predLandTime = 0;
 
-    this.resetArena(sportIndex, surfaceId);
+    this.resetArena(sportIndex, surfaceId, ballVariant);
   }
 
   setSurface(surfaceId) {
     const s = SURFACE_PRESETS[surfaceId];
     if (s) this.surface = s;
+  }
+
+  /** @param {'outdoor' | 'indoor'} ballVariant Pickleball equipment selection */
+  setBallVariant(ballVariant) {
+    this.spec = sportPresetForBall(this.sportIndex, ballVariant);
   }
 
   /** @param {string} racketId */
@@ -177,11 +181,14 @@ export class SportWorldKernel {
   /**
    * @param {number} [sportIndex]
    * @param {string | null} [surfaceId]
+   * @param {'outdoor' | 'indoor' | null} [ballVariant]
    */
-  resetArena(sportIndex = this.sportIndex, surfaceId = null) {
+  resetArena(sportIndex = this.sportIndex, surfaceId = null, ballVariant = null) {
+    const defaultVariant = sportIndex === SPORT_PICKLEBALL && surfaceId === 'pb_indoor' ? 'indoor' : null;
+    const spec = sportPresetForBall(sportIndex, ballVariant ?? defaultVariant);
     this.sportIndex = sportIndex;
-    this.spec = SPORT_SPECS[sportIndex];
-    this.surface = SURFACE_PRESETS[surfaceId || this.spec.defaultSurface];
+    this.spec = spec;
+    this.surface = SURFACE_PRESETS[surfaceId || spec.defaultSurface];
     // Equipped historical racket physics (zero-alloc scalars copied on setRacket)
     this.racketId = 'babolat_aeropro_pure_aero';
     this.racketPowerMult = 1.05;
@@ -209,7 +216,11 @@ export class SportWorldKernel {
     this.predLandValid = 0;
 
     const a = this.athletes;
-    if (sportIndex === SPORT_TENNIS) {
+    if (sportIndex === SPORT_PADEL) {
+      a[A_Z] = this.spec.halfLength - 1.0;
+      a[A_STRIDE + A_Z] = -a[A_Z];
+      this.launchBall(0, 2.0, -a[A_Z], 0, 2.8, 14, 0, 0, 0);
+    } else if (sportIndex === SPORT_TENNIS) {
       // Player at near baseline (+Z), AI opponent at far baseline (-Z)
       a[A_X] = 0.4;
       a[A_Z] = 10.6;
@@ -389,7 +400,7 @@ export class SportWorldKernel {
       if (spec.hasDragCrisis) {
         const re = (AIR_DENSITY * speed * (spec.ballRadius * 2.0)) / AIR_VISCOSITY;
         const t = 1.0 / (1.0 + Math.exp((re - 180000.0) / 18000.0));
-        cd = 0.21 + 0.26 * t;
+        cd = spec.cdBroadside + (spec.cd - spec.cdBroadside) * t;
       }
 
       // American Football Prolate Spheroid orientation-dependent drag
@@ -397,10 +408,8 @@ export class SportWorldKernel {
         const invSpd = 1.0 / speed;
         const dot = Math.max(-1.0, Math.min(1.0, (nx * vx + ny * vy + nz * vz) * invSpd));
         const sin2 = 1.0 - dot * dot;
-        cd = 0.14 + 0.44 * sin2;
-        const aNose = 0.140;
-        const bWaist = 0.085;
-        area = Math.PI * bWaist * bWaist * (dot * dot) + Math.PI * aNose * bWaist * sin2;
+        cd = spec.cd + (spec.cdBroadside - spec.cd) * sin2;
+        area = spec.ballArea * (dot * dot) + spec.ballBroadsideArea * sin2;
       }
 
       // Quadratic aerodynamic drag
@@ -417,7 +426,7 @@ export class SportWorldKernel {
       if (cMag > 1e-6) {
         const wMag = Math.sqrt(wx * wx + wy * wy + wz * wz);
         const spinRatio = (spec.ballRadius * wMag) / speed;
-        const cl = (spec.clMax * spinRatio) / (spinRatio + spec.s0);
+        const cl = (spec.clMax * spec.magnusScale * spinRatio) / (spinRatio + spec.s0);
         const magnusFactor = (0.5 * AIR_DENSITY * cl * area * speedSq) / (spec.ballMass * cMag);
         ax += cx * magnusFactor;
         ay += cy * magnusFactor;
@@ -427,8 +436,8 @@ export class SportWorldKernel {
       // Soccer deterministic knuckleball vortex flutter when spin < 12 rad/s & speed > 16 m/s
       if (spec.hasDragCrisis) {
         const wMag = Math.sqrt(wx * wx + wy * wy + wz * wz);
-        if (wMag < 12.0 && speed > 16.0) {
-          const flutterGain = (1.0 - wMag / 12.0) * 6.8;
+        if (wMag < spec.knuckleSpinThreshold && speed > 16.0) {
+          const flutterGain = (1.0 - wMag / spec.knuckleSpinThreshold) * 6.8;
           const phase = this.simTime * 11.5 + this.shotSeed * 1.618;
           const lat = Math.sin(phase) * 0.65 + Math.cos(phase * 1.73) * 0.35;
           const invH = 1.0 / Math.max(1e-4, Math.sqrt(vx * vx + vz * vz));
@@ -791,11 +800,11 @@ export class SportWorldKernel {
       const hz = z0 + (b[B_Z] - z0) * t;
 
       const vnIn = Math.abs(b[B_VY]);
-      const cor = this.surface.cor;
+      const cor = Math.min(1, spec.ballRestitution * this.surface.restitutionScale);
       const mu = this.surface.mu;
 
       // Pre-bounce total kinetic energy (translational + hollow/solid sphere rotational)
-      const Icoeff = spec.index === SPORT_TENNIS || spec.index === SPORT_PICKLEBALL ? 0.6667 : 0.4;
+      const Icoeff = spec.ballInertia;
       const eBefore =
         0.5 * (b[B_VX] * b[B_VX] + b[B_VY] * b[B_VY] + b[B_VZ] * b[B_VZ]) +
         0.5 * Icoeff * r * r * (b[B_WX] * b[B_WX] + b[B_WY] * b[B_WY] + b[B_WZ] * b[B_WZ]);
@@ -867,7 +876,7 @@ export class SportWorldKernel {
         this._emitObs(OBS_BOUNCE, hx, r, hz, vnIn);
 
         // Court line / double-bounce adjudication for racquet sports
-        if (spec.index === SPORT_TENNIS || spec.index === SPORT_PICKLEBALL) {
+        if (spec.hasNet) {
           const inWidth = Math.abs(hx) <= spec.halfWidth + r;
           const inLength = Math.abs(hz) <= spec.halfLength + r;
           const onExpectedSide = this.lastHitter === 0 ? hz < 0 : hz > 0;
@@ -906,7 +915,7 @@ export class SportWorldKernel {
     if (a[A_SWING_T] > 0) a[A_SWING_T] = Math.max(0, a[A_SWING_T] - dt);
     if (a[A_HIT_COOLDOWN] > 0) a[A_HIT_COOLDOWN] = Math.max(0, a[A_HIT_COOLDOWN] - dt);
 
-    const isRacquet = spec.index === SPORT_TENNIS || spec.index === SPORT_PICKLEBALL;
+    const isRacquet = spec.hasNet;
     const maxSpeed = spec.index === SPORT_PICKLEBALL ? 6.4 : 8.2;
     const traction = this.surface.traction;
 
@@ -1001,7 +1010,8 @@ export class SportWorldKernel {
     if (a[o + A_DIVE_T] > 0) a[o + A_DIVE_T] = Math.max(0, a[o + A_DIVE_T] - dt);
 
     if (isRacquet && !this.externalOpponentAi) {
-      const homeZ = spec.index === SPORT_TENNIS ? -10.8 : -6.1;
+      const homeZ = spec.index === SPORT_PADEL ? -spec.halfLength + 1.0
+        : spec.index === SPORT_TENNIS ? -10.8 : -6.1;
       const targetX = b[B_VZ] < -0.5 && this.predLandValid > 0.5 && this.predLandZ < 0 ? this.predLandX * 0.94 : b[B_X] * 0.45;
       const targetZ = b[B_VZ] < -0.5 && this.predLandValid > 0.5 && this.predLandZ < 0
         ? Math.max(-spec.halfLength - 1.6, Math.min(-1.2, this.predLandZ - 1.1))

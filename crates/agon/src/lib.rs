@@ -62,6 +62,7 @@ pub use simd_q32::{
     step_4_slice_q32,
 };
 pub use sports::{
-    AeroModel, ArenaBounds, BallSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, SportId,
+    AeroModel, ArenaBounds, BallSpec, EnclosureSpec, GoalSpec, HoopSpec, NetColliderSpec, OfficialDropTest,
+    PickleballBall, SportId,
     SportSpec, SurfaceKind, SurfaceSpec, TeamPhysicsSpec,
 };

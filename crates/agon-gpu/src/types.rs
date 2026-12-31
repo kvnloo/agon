@@ -143,7 +143,7 @@ impl GpuSportParams {
             magnus_k_r: spec.ball.magnus_k_r.to_f64() as f32,
             knuckle_freq_k: spec.ball.knuckle_freq_k.to_f64() as f32,
 
-            surface_cor: spec.surface.cor.to_f64() as f32,
+            surface_cor: spec.ground_restitution().to_f64() as f32,
             surface_mu: spec.surface.mu.to_f64() as f32,
             half_length_x: spec.arena.half_length_x.to_f64() as f32,
             half_width_z: spec.arena.half_width_z.to_f64() as f32,

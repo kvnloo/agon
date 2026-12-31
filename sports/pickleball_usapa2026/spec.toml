@@ -1,32 +1,86 @@
 [sport]
-slug = "pickleball_usapa2026"
+slug = "pickleball_usapa_2026"
 name = "Pickleball (USAPA 2026)"
 ruleset = "USA Pickleball 2026 Official Rulebook (Side-Out & Rally, Explicit PlayerId, Best-of-N)"
 citations = [
   "USA Pickleball 2026 Official Rulebook — Sections 2, 4, 7, 9, 11.L (ATP vs Net Post)",
 ]
+id = 1 # Stable engine and C ABI ID
+rust_variant = "PickleballUsapa2026"
+default_surface = "outdoor"
 
 [ball]
-mass_kg = 0.025
-radius_m = 0.037
-inertia_factor = 0.6667
-drag_cd = 0.68
-magnus_cl_scale = 0.14
-aero_model = "perforated_drag"
+mass_kg = 0.026 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.3–2.D.4
+radius_m = 0.037 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.3–2.D.4
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.33 # Agon outdoor nominal value, informed by Lindsey (TWU) and Steyn et al. (2025)
+cl_max = 0.22 # Agon lift approximation; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
+magnus_cl_scale = 0.35 # Agon model parameter; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
+spin_decay_rate = 0.32 # Agon model parameter; flight reference: Lindsey, Tennis Warehouse University (86 free flights)
+aero_model = "PerforatedPickleball" # Lindsey, Tennis Warehouse University (86 free flights)
+restitution = 0.66 # Agon model coefficient for the test in USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+
+[ball_variants.indoor]
+drag_cd = 0.45 # Agon indoor nominal value, informed by Lindsey (TWU), 26-hole ball
+restitution = 0.66 # Agon model coefficient for the test in USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+
+[drop_test]
+release_height_m = 1.9812 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+rebound_min_m = 0.762 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+rebound_max_m = 0.8636 # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+release_to_top = true # 78 in measured to the top in prior USA Pickleball editions; Jan 2025 leaves the release reference implicit
+rebound_to_top = true # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+surface = "rigid_plate" # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
+units = "in" # USA Pickleball Equipment Standards Manual (Jan 2025), 2.D.5
 
 [surfaces.outdoor]
-cor = 0.65
-mu = 0.45
-athlete_max_speed_mps = 6.8
+rust_variant = "PickleballOutdoor" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 0.99 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.45 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 6.8 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 16.0 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 24.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "pb_outdoor" # Agon baseline surface model (no independent surface measurement)
+label = "Outdoor Acrylic" # Agon baseline surface model (no independent surface measurement)
+js_traction = 24.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.12 # Agon baseline surface model (no independent surface measurement)
 
 [surfaces.indoor]
-cor = 0.60
-mu = 0.38
-athlete_max_speed_mps = 6.9
+rust_variant = "PickleballIndoor" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 0.97 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.38 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 6.9 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 16.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 24.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "pb_indoor" # Agon baseline surface model (no independent surface measurement)
+label = "Indoor Court" # Agon baseline surface model (no independent surface measurement)
+js_traction = 24.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.12 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 6.7056
-half_width_z_m = 3.048
-nvz_depth_x_m = 2.1336
-net_center_height_m = 0.8636
-net_post_height_m = 0.9144
+half_length_x = 6.7056 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+half_width_z = 3.048 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+singles_half_width_z = 3.048 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+service_line_x = 2.1336 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+endzone_line_x = 6.7056 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+containment_x = 20.0 # Agon baseline simulation parameter
+containment_z = 12.0 # Agon baseline simulation parameter
+containment_y = 25.0 # Agon baseline simulation parameter
+
+[net]
+present = true # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+center_height = 0.8636 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+post_height = 0.9144 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+bottom_height = 0.0 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+post_half_span = 3.3528 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+post_radius = 0.040 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+cor_mesh = 0.14 # Agon baseline simulation parameter
+cor_cord = 0.42 # Agon baseline simulation parameter
+cor_post = 0.62 # Agon baseline simulation parameter
+nvz_depth = 2.1336 # USA Pickleball Official Rulebook, court and net specifications (44 × 20 ft)
+
+[js]
+id = "pickleball" # Agon JS presentation or arcade model parameter
+name = "Pickleball 2026" # Agon JS presentation or arcade model parameter
+tagline = "USAPA 2026 Verified • Kitchen NVZ + Two-Bounce + Perforated Drag" # Agon JS presentation or arcade model parameter
+s0 = 0.42 # Agon JS presentation or arcade model parameter

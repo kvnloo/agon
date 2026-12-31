@@ -1,0 +1,17 @@
+[environment]
+gravity_mps2 = 9.80665 # BIPM SI Brochure, conventional standard acceleration due to gravity
+sim_hz = 240 # Agon default simulation clock
+air_density_kg_m3 = 1.225 # ISO 2533 Standard Atmosphere, mean sea level
+air_viscosity_pa_s = 1.81e-5 # Dynamic viscosity of air at 20 °C, Sutherland equation
+
+[surfaces.rigid_plate]
+rust_variant = "RigidPlate"
+js_id = "rigid_plate"
+label = "Rigid Test Plate"
+restitution_scale = 1.0 # Reference surface for ITF TB 04/01, FIP Rule 2, USA Pickleball 2.D.5
+mu = 0.0 # Tangential coefficient irrelevant to zero-spin vertical drops
+athlete_max_speed = 0.0 # Lab fixture, no locomotion
+athlete_accel = 0.0 # Lab fixture, no locomotion
+athlete_decel = 0.0 # Lab fixture, no locomotion
+js_traction = 0.0 # Lab fixture, no locomotion
+js_slide_factor = 0.0 # Lab fixture, no locomotion

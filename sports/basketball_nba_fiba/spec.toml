@@ -6,26 +6,91 @@ citations = [
   "NBA Official Rulebook — Rule 1 (Court Dimensions & Equipment)",
   "Okubo, H. & Hubbard, M. (2006) — Dynamics of the basketball shot with application to the free throw, J. Sports Sciences 24(12)",
 ]
+id = 4 # Stable engine and C ABI ID
+rust_variant = "BasketballNbaFiba"
+default_surface = "hardwood"
 
 [ball]
-mass_kg = 0.624
-radius_m = 0.1193
-inertia_factor = 0.6667
-drag_cd = 0.50
-magnus_cl_scale = 0.16
-aero_model = "basketball_rim"
+mass_kg = 0.624 # NBA Rule 1, Section II / FIBA Basketball Equipment §2
+radius_m = 0.1213 # NBA Rule 1, Section II / FIBA Basketball Equipment §2
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.47 # Brancazio (1981), Physics of basketball
+cl_max = 0.28 # Agon lift approximation; flight reference: Brancazio (1981), Physics of basketball
+magnus_cl_scale = 0.65 # Agon model parameter; flight reference: Brancazio (1981), Physics of basketball
+spin_decay_rate = 0.14 # Agon model parameter; flight reference: Brancazio (1981), Physics of basketball
+aero_model = "StandardSphere" # Brancazio (1981), Physics of basketball
+restitution = 0.79 # Agon model coefficient for the test in FIBA Basketball Equipment (2024), §2.1
+
+[drop_test]
+release_height_m = 1.80 # FIBA Basketball Equipment (2024), §2.1
+rebound_min_m = 1.035 # FIBA Basketball Equipment (2024), §2.1
+rebound_max_m = 1.085 # FIBA Basketball Equipment (2024), §2.1
+release_to_top = false # FIBA Basketball Equipment (2024), §2.1
+rebound_to_top = false # FIBA Basketball Equipment (2024), §2.1
+surface = "hardwood" # FIBA Basketball Equipment (2024), §2.1
+units = "m" # FIBA Basketball Equipment (2024), §2.1
 
 [surfaces.hardwood]
-cor = 0.81
-mu = 0.50
-athlete_max_speed_mps = 8.6
+rust_variant = "BasketballHardwood" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.50 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 8.6 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 16.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 25.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "maple_hardwood" # Agon baseline surface model (no independent surface measurement)
+label = "Maple Hardwood" # Agon baseline surface model (no independent surface measurement)
+js_traction = 28.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.08 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 14.325
-half_width_z_m = 7.62
-hoop_x_m = 12.75
-rim_y_m = 3.048
-rim_radius_m = 0.2286
-rim_tube_radius_m = 0.010
-backboard_x_m = 13.106
-three_point_radius_m = 7.24
+half_length_x = 14.325 # NBA Rule 1, Court Dimensions and Equipment
+half_width_z = 7.62 # NBA Rule 1, Court Dimensions and Equipment
+singles_half_width_z = 7.62 # NBA Rule 1, Court Dimensions and Equipment
+service_line_x = 7.0 # NBA Rule 1, Court Dimensions and Equipment
+endzone_line_x = 14.325 # NBA Rule 1, Court Dimensions and Equipment
+containment_x = 24.0 # Agon baseline simulation parameter
+containment_z = 14.0 # Agon baseline simulation parameter
+containment_y = 25.0 # Agon baseline simulation parameter
+
+[hoop]
+present = true # NBA Rule 1, Court Dimensions and Equipment
+hoop_x = 12.75 # NBA Rule 1, Court Dimensions and Equipment
+rim_y = 3.048 # NBA Rule 1, Court Dimensions and Equipment
+rim_radius = 0.2286 # NBA Rule 1, Court Dimensions and Equipment
+tube_radius = 0.010 # NBA Rule 1, Court Dimensions and Equipment
+backboard_x = 13.106 # NBA Rule 1, Court Dimensions and Equipment
+backboard_half_w = 0.915 # NBA Rule 1, Court Dimensions and Equipment
+backboard_min_y = 2.90 # NBA Rule 1, Court Dimensions and Equipment
+backboard_max_y = 3.97 # NBA Rule 1, Court Dimensions and Equipment
+cor_rim = 0.76 # Agon baseline simulation parameter
+cor_backboard = 0.78 # Agon baseline simulation parameter
+mu_rim = 0.48 # Agon baseline simulation parameter
+three_pt_radius = 7.24 # NBA Rule 1, Court Dimensions and Equipment
+three_pt_corner_z = 6.71 # NBA Rule 1, Court Dimensions and Equipment
+
+[team_physics]
+enabled = true # Agon baseline simulation parameter
+body_radius_m = 0.34 # Agon baseline simulation parameter
+body_restitution = 0.15 # Agon baseline simulation parameter
+control_radius_m = 0.95 # Agon baseline simulation parameter
+control_height_m = 3.25 # Agon baseline simulation parameter
+dribble_offset_m = 0.48 # Agon baseline simulation parameter
+carry_height_m = 0.92 # Agon baseline simulation parameter
+dribble_bounces = true # Agon baseline simulation parameter
+carrier_speed_scale = 0.93 # Agon baseline simulation parameter
+pass_speed_mps = 13.5 # Agon baseline simulation parameter
+pass_loft_mps = 2.2 # Agon baseline simulation parameter
+pass_axial_spin = 0.0 # Agon baseline simulation parameter
+tackle_reach_m = 1.15 # Agon baseline simulation parameter
+screen_max_speed_mps = 0.45 # Agon baseline simulation parameter
+offside_enabled = false # Agon baseline simulation parameter
+rebound_enabled = true # Agon baseline simulation parameter
+forward_pass_enabled = false # Agon baseline simulation parameter
+
+[js]
+id = "basketball" # Agon JS presentation or arcade model parameter
+name = "Basketball Shootout" # Agon JS presentation or arcade model parameter
+tagline = "NBA Hardwood • Swept Rim Torus + Backspin Gear-Effect + 24s Clock" # Agon JS presentation or arcade model parameter
+s0 = 0.40 # Agon JS presentation or arcade model parameter
+hoop_z = -12.73 # Agon JS presentation or arcade model parameter
+board_z = -13.11 # Agon JS presentation or arcade model parameter

@@ -7,22 +7,78 @@ citations = [
   "Rae, W. J. & Streit, R. J. (2002) — Wind-tunnel measurements of the aerodynamic loads on an American football, Sports Engineering",
   "Rae, W. J. (2003) — Flight dynamics of an American football in a forward pass, Sports Engineering 6(3)",
 ]
+id = 3 # Stable engine and C ABI ID
+rust_variant = "FootballNfl"
+default_surface = "turf"
 
 [ball]
-mass_kg = 0.410
-major_radius_m = 0.141
-minor_radius_m = 0.088
-inertia_factor = 0.40
-drag_cd_spiral = 0.14
-drag_cd_broadside = 0.62
-aero_model = "football_prolate"
+mass_kg = 0.415 # NFL Rule 2, Section 1
+radius_m = 0.085 # NFL Rule 2, Section 1
+semi_major_m = 0.140 # NFL Rule 2, Section 1
+inertia_factor = 0.42 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.14 # Rae (2003), Flight dynamics of an American football in a forward pass
+drag_cd_broadside = 0.58 # Rae (2003), Flight dynamics of an American football in a forward pass
+cl_max = 0.20 # Agon lift approximation; flight reference: Rae (2003), Flight dynamics of an American football in a forward pass
+magnus_cl_scale = 0.45 # Agon model parameter; flight reference: Rae (2003), Flight dynamics of an American football in a forward pass
+spin_decay_rate = 0.08 # Agon model parameter; flight reference: Rae (2003), Flight dynamics of an American football in a forward pass
+aero_model = "FootballProlate" # Rae (2003), Flight dynamics of an American football in a forward pass
+restitution = 0.64 # Agon baseline effective rebound, pending a rigid-plate calibration
 
 [surfaces.turf]
-cor = 0.64
-mu = 0.60
-athlete_max_speed_mps = 9.8
+rust_variant = "FootballTurf" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.60 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 9.8 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 14.0 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 20.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "football_turf" # Agon baseline surface model (no independent surface measurement)
+label = "Gridiron Turf" # Agon baseline surface model (no independent surface measurement)
+js_traction = 22.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.18 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 54.864
-half_width_z_m = 24.384
-endzone_depth_m = 9.144
+half_length_x = 54.865 # NFL Rule 1, The Field
+half_width_z = 24.38 # NFL Rule 1, The Field
+singles_half_width_z = 24.38 # NFL Rule 1, The Field
+service_line_x = 45.72 # NFL Rule 1, The Field
+endzone_line_x = 45.72 # NFL Rule 1, The Field
+containment_x = 75.0 # Agon baseline simulation parameter
+containment_z = 40.0 # Agon baseline simulation parameter
+containment_y = 60.0 # Agon baseline simulation parameter
+
+[goal]
+present = true # NFL Rule 1, The Field
+is_upright_above_crossbar = true # NFL Rule 1, The Field
+goal_line_x = 54.865 # NFL Rule 1, The Field
+half_width_z = 2.82 # NFL Rule 1, The Field
+crossbar_y = 3.048 # NFL Rule 1, The Field
+upright_top_y = 10.67 # NFL Rule 1, The Field
+post_radius = 0.055 # NFL Rule 1, The Field
+cor_post = 0.72 # Agon baseline simulation parameter
+
+[team_physics]
+enabled = true # Agon baseline simulation parameter
+body_radius_m = 0.42 # Agon baseline simulation parameter
+body_restitution = 0.25 # Agon baseline simulation parameter
+control_radius_m = 1.15 # Agon baseline simulation parameter
+control_height_m = 2.65 # Agon baseline simulation parameter
+dribble_offset_m = 0.32 # Agon baseline simulation parameter
+carry_height_m = 1.35 # Agon baseline simulation parameter
+dribble_bounces = false # Agon baseline simulation parameter
+carrier_speed_scale = 0.95 # Agon baseline simulation parameter
+pass_speed_mps = 23.0 # Agon baseline simulation parameter
+pass_loft_mps = 6.5 # Agon baseline simulation parameter
+pass_axial_spin = 55.0 # Agon baseline simulation parameter
+tackle_reach_m = 1.45 # Agon baseline simulation parameter
+screen_max_speed_mps = 0.0 # Agon baseline simulation parameter
+offside_enabled = false # Agon baseline simulation parameter
+rebound_enabled = false # Agon baseline simulation parameter
+forward_pass_enabled = true # Agon baseline simulation parameter
+
+[js]
+id = "football" # Agon JS presentation or arcade model parameter
+name = "Football Spiral" # Agon JS presentation or arcade model parameter
+tagline = "NFL Gridiron • Prolate Spheroid Gyroscopic Precession + 4-Down Kernel" # Agon JS presentation or arcade model parameter
+s0 = 0.50 # Agon JS presentation or arcade model parameter
+half_length = 45.72 # Agon JS presentation or arcade model parameter
+service_line = 9.144 # Agon JS presentation or arcade model parameter

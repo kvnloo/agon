@@ -2,36 +2,54 @@
 slug = "table_tennis_ittf"
 name = "Table Tennis (ITTF)"
 ruleset = "ITTF Laws of Table Tennis (2025/2026)"
-regulation_athletes_per_team = 1
+regulation_athletes_per_team = 1 # Governing-body rules above
 citations = [
   "ITTF Statutes — Law 2.1 (Table: 2.74m x 1.525m, 23cm bounce from 30cm drop), Law 2.2 (Net: 15.25cm height + 15.25cm overhang), Law 2.3 (40+ ABS Ball: 2.7g, 40.0mm)",
   "ITTF Statutes — Laws 2.6, 2.7, 2.9, 2.11, 2.13 (Own-half serve bounce, No-volley, Service Let, 11-pt Win-by-2, 2-serve rotation & 1-serve deuce)",
   "Cross, R. (2011) — Physics of Baseball & Softball / Bounce and Magnus Physics of Table Tennis Balls",
   "Iizuka, Y., et al. (2012) & Nakashima, H., et al. (2018) — Aerodynamic forces & ultra-high-spin Magnus lift on 40mm table tennis balls",
 ]
+id = 6 # Stable engine and C ABI ID
+rust_variant = "TableTennisIttf"
+default_surface = "ittf_wood_table"
 
 [ball]
-mass_kg = 0.0027               # 2.7 g 40+ ABS plastic ball (A/m = 0.465 m^2/kg, 7.6x Tennis!)
-radius_m = 0.020               # 40.0 mm official diameter
-inertia_factor = 0.6667        # Thin-walled hollow sphere (2/3 m r^2)
-drag_cd = 0.48
-cl_max = 0.46
-magnus_cl_scale = 1.0
-spin_decay_rate = 0.25
-aero_model = "spherical_magnus"
+mass_kg = 0.0027 # ITTF Laws of Table Tennis, §2.3
+radius_m = 0.020 # ITTF Laws of Table Tennis, §2.3
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.48 # Cross (2011), Physics of sports balls
+cl_max = 0.46 # Agon lift approximation; flight reference: Cross (2011), Physics of sports balls
+magnus_cl_scale = 1.0 # Agon model parameter; flight reference: Cross (2011), Physics of sports balls
+spin_decay_rate = 0.25 # Agon model parameter; flight reference: Cross (2011), Physics of sports balls
+aero_model = "StandardSphere" # Cross (2011), Physics of sports balls
+restitution = 0.91 # Agon baseline effective rebound, pending a rigid-plate calibration
 
 [surfaces.ittf_wood_table]
-cor = 0.91                     # Yields ~0.230 m rebound from 0.30 m drop (ITTF Law 2.1.3: ~23 cm)
-mu = 0.25
-athlete_max_speed_mps = 5.5
-athlete_accel_mps2 = 18.0
-athlete_decel_mps2 = 26.0
+rust_variant = "TableTennisWood" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.25 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 5.5 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 18.0 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 26.0 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 1.37         # 2.74 m official table length (surface normalized at y = 0)
-half_width_z_m = 0.7625        # 1.525 m official table width
-net_center_height_m = 0.1525   # 15.25 cm official net height
-net_post_height_m = 0.1525
-net_post_half_span_m = 0.915   # 0.7625 m + 0.1525 m official sideline overhang
-net_bottom_height_m = 0.0
-walled_enclosure = false
+half_length_x = 1.37 # ITTF Laws of Table Tennis, §§2.1–2.2
+half_width_z = 0.7625 # ITTF Laws of Table Tennis, §§2.1–2.2
+singles_half_width_z = 0.7625 # ITTF Laws of Table Tennis, §§2.1–2.2
+service_line_x = 0.0 # ITTF Laws of Table Tennis, §§2.1–2.2
+endzone_line_x = 1.37 # ITTF Laws of Table Tennis, §§2.1–2.2
+containment_x = 8.0 # Agon baseline simulation parameter
+containment_z = 6.0 # Agon baseline simulation parameter
+containment_y = 6.0 # Agon baseline simulation parameter
+
+[net]
+present = true # ITTF Laws of Table Tennis, §§2.1–2.2
+center_height = 0.1525 # ITTF Laws of Table Tennis, §§2.1–2.2
+post_height = 0.1525 # ITTF Laws of Table Tennis, §§2.1–2.2
+bottom_height = 0.0 # ITTF Laws of Table Tennis, §§2.1–2.2
+post_half_span = 0.915 # ITTF Laws of Table Tennis, §§2.1–2.2
+post_radius = 0.012 # ITTF Laws of Table Tennis, §§2.1–2.2
+cor_mesh = 0.12 # Agon baseline simulation parameter
+cor_cord = 0.38 # Agon baseline simulation parameter
+cor_post = 0.60 # Agon baseline simulation parameter
+nvz_depth = 0.0 # ITTF Laws of Table Tennis, §§2.1–2.2

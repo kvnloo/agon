@@ -7,30 +7,88 @@ citations = [
   "Goff, J. E. & Carré, M. J. (2010) — Soccer ball lift coefficients via trajectory analysis, Eur. J. Phys.",
   "Asai, T. et al. (2007) — Fundamental aerodynamics of the soccer ball, Sports Engineering",
 ]
+id = 2 # Stable engine and C ABI ID
+rust_variant = "SoccerFifa"
+default_surface = "turf"
 
 [ball]
-mass_kg = 0.430
-radius_m = 0.110
-inertia_factor = 0.6667
-drag_cd_subcritical = 0.47
-drag_cd_supercritical = 0.19
-magnus_cl_scale = 0.32
-knuckleball_spin_threshold_rad_s = 12.0
-aero_model = "soccer_drag_crisis"
+knuckleball_spin_threshold_rad_s = 12.0 # Agon low-spin model parameter, Asai et al. (2007)
+mass_kg = 0.430 # IFAB Laws of the Game, Law 2
+radius_m = 0.110 # IFAB Laws of the Game, Law 2
+inertia_factor = 0.6666667 # Agon rigid-body approximation for this ball construction
+drag_cd = 0.47 # Goff & Carré (2009), Soccer ball lift coefficients
+drag_cd_broadside = 0.21 # Goff & Carré (2009), Soccer ball lift coefficients
+cl_max = 0.40 # Agon lift approximation; flight reference: Goff & Carré (2009), Soccer ball lift coefficients
+magnus_cl_scale = 1.0 # Agon model parameter; flight reference: Goff & Carré (2009), Soccer ball lift coefficients
+spin_decay_rate = 0.12 # Agon model parameter; flight reference: Goff & Carré (2009), Soccer ball lift coefficients
+aero_model = "SoccerDragCrisis" # Goff & Carré (2009), Soccer ball lift coefficients
+restitution = 0.68 # Agon baseline effective rebound, pending a rigid-plate calibration
 
 [surfaces.turf]
-cor = 0.68
-mu = 0.52
-athlete_max_speed_mps = 9.4
+rust_variant = "SoccerTurf" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.52 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 9.4 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 12.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 18.0 # Agon baseline surface model (no independent surface measurement)
+js_id = "soccer_turf" # Agon baseline surface model (no independent surface measurement)
+label = "Stadium Pitch" # Agon baseline surface model (no independent surface measurement)
+js_traction = 20.0 # Agon baseline surface model (no independent surface measurement)
+js_slide_factor = 0.22 # Agon baseline surface model (no independent surface measurement)
 
 [surfaces.wet_turf]
-cor = 0.70
-mu = 0.34
-athlete_max_speed_mps = 9.2
+rust_variant = "SoccerWetTurf" # Agon baseline surface model (no independent surface measurement)
+restitution_scale = 1.0294117647058822 # Agon court response relative to the reference plate; court measurement pending
+mu = 0.34 # Agon baseline surface model (no independent surface measurement)
+athlete_max_speed = 9.2 # Agon baseline surface model (no independent surface measurement)
+athlete_accel = 11.5 # Agon baseline surface model (no independent surface measurement)
+athlete_decel = 14.5 # Agon baseline surface model (no independent surface measurement)
 
 [arena]
-half_length_x_m = 52.5
-half_width_z_m = 34.0
-goal_width_m = 7.32
-goal_height_m = 2.44
-post_radius_m = 0.06
+half_length_x = 52.5 # IFAB Laws of the Game, Law 1
+half_width_z = 34.0 # IFAB Laws of the Game, Law 1
+singles_half_width_z = 34.0 # IFAB Laws of the Game, Law 1
+service_line_x = 36.0 # IFAB Laws of the Game, Law 1
+endzone_line_x = 52.5 # IFAB Laws of the Game, Law 1
+containment_x = 75.0 # Agon baseline simulation parameter
+containment_z = 50.0 # Agon baseline simulation parameter
+containment_y = 60.0 # Agon baseline simulation parameter
+
+[goal]
+present = true # IFAB Laws of the Game, Law 1
+is_upright_above_crossbar = false # IFAB Laws of the Game, Law 1
+goal_line_x = 52.5 # IFAB Laws of the Game, Law 1
+half_width_z = 3.66 # IFAB Laws of the Game, Law 1
+crossbar_y = 2.44 # IFAB Laws of the Game, Law 1
+upright_top_y = 2.44 # IFAB Laws of the Game, Law 1
+post_radius = 0.060 # IFAB Laws of the Game, Law 1
+cor_post = 0.76 # Agon baseline simulation parameter
+
+[team_physics]
+enabled = true # Agon baseline simulation parameter
+body_radius_m = 0.36 # Agon baseline simulation parameter
+body_restitution = 0.20 # Agon baseline simulation parameter
+control_radius_m = 0.95 # Agon baseline simulation parameter
+control_height_m = 2.15 # Agon baseline simulation parameter
+dribble_offset_m = 0.58 # Agon baseline simulation parameter
+carry_height_m = 0.110 # Agon baseline simulation parameter
+dribble_bounces = false # Agon baseline simulation parameter
+carrier_speed_scale = 0.92 # Agon baseline simulation parameter
+pass_speed_mps = 18.5 # Agon baseline simulation parameter
+pass_loft_mps = 1.2 # Agon baseline simulation parameter
+pass_axial_spin = 0.0 # Agon baseline simulation parameter
+tackle_reach_m = 1.30 # Agon baseline simulation parameter
+screen_max_speed_mps = 0.0 # Agon baseline simulation parameter
+offside_enabled = true # Agon baseline simulation parameter
+rebound_enabled = false # Agon baseline simulation parameter
+forward_pass_enabled = false # Agon baseline simulation parameter
+
+[js]
+id = "soccer" # Agon JS presentation or arcade model parameter
+name = "Soccer Free-Kick" # Agon JS presentation or arcade model parameter
+tagline = "FIFA Pitch • Reynolds Drag Crisis + Banana Magnus + Knuckleball" # Agon JS presentation or arcade model parameter
+s0 = 0.30 # Agon JS presentation or arcade model parameter
+half_width = 18.0 # Agon JS presentation or arcade model parameter
+half_length = 24.0 # Agon JS presentation or arcade model parameter
+service_line = 16.5 # Agon JS presentation or arcade model parameter
+goal_z = -20.0 # Agon JS presentation or arcade model parameter

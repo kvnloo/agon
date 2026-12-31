@@ -39,7 +39,7 @@ impl Fixed64 {
     pub const EPSILON: Self = Self(4_295);
 
     /// Standard sea-level gravity `9.80665 m/s^2` in Q32.32.
-    pub const GRAVITY: Self = Self(42_119_238_681);
+    pub const GRAVITY: Self = Self(crate::sports::generated::STANDARD_GRAVITY_Q32);
 
     /// Construct from raw Q32.32 backing integer.
     #[inline(always)]

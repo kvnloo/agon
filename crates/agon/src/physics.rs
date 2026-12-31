@@ -10,7 +10,7 @@ use crate::sports::{AeroModel, SportId, SportSpec, SurfaceKind};
 
 /// Default mobile-safe simulation rate: 240 Hz (`dt = 1/240 s`).
 /// Use `WorldState::with_sim_hz` (e.g. 480, 1000, 2000, 4800, 10000 Hz) to scale with hardware.
-pub const PHYSICS_HZ: u32 = 240;
+pub const PHYSICS_HZ: u32 = crate::sports::generated::STANDARD_SIM_HZ;
 
 /// Minimum supported simulation tick rate (preserves swept CCD & Magnus RK4 accuracy).
 pub const MIN_SIM_HZ: u32 = 60;
@@ -25,13 +25,13 @@ pub const MAX_ATHLETES: usize = 22;
 const MAX_SUB_IMPACTS: usize = 4;
 
 /// `dt = 1 / 240` s in Q32.32.
-pub const DT_FIXED: Fixed64 = Fixed64::from_raw(17_895_697);
+pub const DT_FIXED: Fixed64 = Fixed64::from_raw(crate::sports::generated::STANDARD_DT_Q32);
 
 /// Half of `dt` in Q32.32.
-const HALF_DT: Fixed64 = Fixed64::from_raw(8_947_849);
+const HALF_DT: Fixed64 = Fixed64::from_raw(crate::sports::generated::STANDARD_HALF_DT_Q32);
 
 /// One-sixth of `dt` in Q32.32 for RK4 combination.
-const SIXTH_DT: Fixed64 = Fixed64::from_raw(2_982_616);
+const SIXTH_DT: Fixed64 = Fixed64::from_raw(crate::sports::generated::STANDARD_SIXTH_DT_Q32);
 
 /// Shot type grammar shared across all 5 sports.
 #[repr(u8)]
@@ -2203,15 +2203,12 @@ const PROLATE_ALIGN_RATE: Fixed64 = Fixed64::from_raw(13_743_895_347); // round(
 const PROLATE_PRECESS_RATE: Fixed64 = Fixed64::from_raw(6_012_954_214); // round(1.4 * 2^32)
 const RE_LOW_FIXED: Fixed64 = Fixed64::from_int(130_000);
 const INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(42_950); // round(2^32 / 100_000)
-const SHUTTLE_FLIP_RATE: Fixed64 = Fixed64::from_int(32);
 const SHUTTLE_ANTI_ALIGN_THRESH: Fixed64 = Fixed64::from_raw(-4_080_218_931); // round(-0.95 * 2^32)
 const SHUTTLE_KICK_RATE: Fixed64 = Fixed64::from_int(12);
 const BASEBALL_SPIN_DRAG_NORM: Fixed64 = Fixed64::from_raw(10_737_418_240); // exact 2.5 * 2^32
-const BASEBALL_SSW_COEFF: Fixed64 = Fixed64::from_raw(365_072_220); // round(0.085 * 2^32)
 const BASEBALL_SSW_SPIN_HALF: Fixed64 = Fixed64::from_int(60);
 const GOLF_RE_LOW_FIXED: Fixed64 = Fixed64::from_int(45_000);
 const GOLF_INV_RE_SPAN_FIXED: Fixed64 = Fixed64::from_raw(85_899); // round(2^32 / 50_000)
-const GOLF_SPIN_DRAG_SLOPE: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
 const GOLF_MAGNUS_FLOOR: Fixed64 = Fixed64::from_raw(773_094_113); // round(0.18 * 2^32)
 
 /// 4th-order Runge-Kutta ball integrator over `world.dt`, specialized by aerodynamic regime
@@ -2486,6 +2483,11 @@ fn rk4_drag_crisis(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3
     let t_sec = Fixed64::from_int(world.tick as i64) * dt;
     let phase_seed = Fixed64::from_raw(((world.rng_seed ^ 0x9e37_79b9_7f4a_7c15) & 0xFFFF_FFFF) as i64);
     let neg_decay = -ball.spin_decay_rate;
+    let knuckle_spin_threshold = if spec.sport_id == SportId::VolleyballFivb {
+        crate::sports::generated::VOLLEYBALL_FIVB_KNUCKLEBALL_SPIN_THRESHOLD_RAD_S
+    } else {
+        crate::sports::generated::SOCCER_FIFA_KNUCKLEBALL_SPIN_THRESHOLD_RAD_S
+    };
 
     let (w2, w3, w4, w_out, wn1, wn2, wn3, wn4) =
         if w0.x.0 == 0 && w0.y.0 == 0 && w0.z.0 == 0 {
@@ -2533,7 +2535,7 @@ fn rk4_drag_crisis(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3
                 accel = accel + omega.cross(vel).scale(magnus_coeff);
             }
             if (spec.sport_id == SportId::SoccerFifa || spec.sport_id == SportId::VolleyballFivb)
-                && w_norm < Fixed64::from_int(12)
+                && w_norm < knuckle_spin_threshold
                 && v_norm > Fixed64::from_int(8)
             {
                 let inv_v = Fixed64::ONE / v_norm;
@@ -2704,7 +2706,7 @@ fn rk4_badminton_shuttle(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed
             let drag_k = ball.drag_k_base.lerp(ball.drag_k_broadside, misalign);
             let drag_scalar = drag_k * v_norm;
             accel = accel - vel.scale(drag_scalar);
-            dori = (v_hat - ori).scale(SHUTTLE_FLIP_RATE);
+            dori = (v_hat - ori).scale(crate::sports::generated::BADMINTON_BWF_TURNOVER_FLIP_RATE_HZ);
             if align < SHUTTLE_ANTI_ALIGN_THRESH {
                 let perp = Vec3Fixed::new(v_hat.z, Fixed64::ZERO, -v_hat.x);
                 let kick_dir = if perp.norm() > Fixed64::EPSILON {
@@ -2788,7 +2790,7 @@ fn rk4_baseball_seam_wake(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixe
             (w2, w3, w4, w0 + dw, wn[0], wn[1], wn[2], wn[3])
         };
 
-    let ssw_k = ball.half_rho_area_inv_mass * BASEBALL_SSW_COEFF;
+    let ssw_k = ball.half_rho_area_inv_mass * crate::sports::generated::BASEBALL_MLB_SSW_COEFF;
 
     let eval_stage = |vel: Vec3Fixed, omega: Vec3Fixed, w_norm: Fixed64| -> Vec3Fixed {
         let v_norm = vel.norm();
@@ -2891,7 +2893,7 @@ fn rk4_golf_dimple(world: &WorldState) -> (Vec3Fixed, Vec3Fixed, Vec3Fixed, Vec3
             let cd_re = ball.cd_base.lerp(ball.cd_broadside, smooth);
             let cd = if w_norm > Fixed64::EPSILON {
                 let spin_ratio = (ball.radius_m * w_norm) / v_norm;
-                cd_re + GOLF_SPIN_DRAG_SLOPE * spin_ratio.min(Fixed64::HALF)
+                cd_re + crate::sports::generated::GOLF_USGA_SPIN_DRAG_SLOPE * spin_ratio.min(Fixed64::HALF)
             } else {
                 cd_re
             };
@@ -3052,7 +3054,7 @@ fn swept_ground(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) 
             toi,
             kind: CollisionKind::Ground,
             normal: Vec3Fixed::UNIT_Y,
-            cor: spec.surface.cor,
+            cor: spec.ground_restitution(),
             mu: spec.surface.mu,
             pos: Vec3Fixed::new(pos.x, r, pos.z),
         });
@@ -3062,7 +3064,7 @@ fn swept_ground(spec: &SportSpec, p0: Vec3Fixed, p1: Vec3Fixed, vel: Vec3Fixed) 
             toi: Fixed64::ZERO,
             kind: CollisionKind::Ground,
             normal: Vec3Fixed::UNIT_Y,
-            cor: spec.surface.cor,
+            cor: spec.ground_restitution(),
             mu: spec.surface.mu,
             pos: Vec3Fixed::new(p0.x, r, p0.z),
         });
